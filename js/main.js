@@ -10,7 +10,7 @@ import { createAudio } from './audio.js';
 import { loadProgress, saveProgress } from './storage.js';
 
 const $ = s => document.querySelector(s);
-const testing = location.search.includes('test');
+const testing = new URLSearchParams(location.search).has('test');
 
 let levels;
 try {
@@ -166,6 +166,7 @@ $('#submit').onclick = () => {
   if (res.assisted) return toast(`PASS with preset · no pay (${err})`);
   if (paid.has(l.id)) return toast(`PASS · already paid for this order (${err})`);
   paid.add(l.id);
+  $('#order').append(' · paid');
   progress.score += res.accuracy;
   progress.cash += res.payout;
   if (!testing) saveProgress({ ...progress, paid: [...paid] });

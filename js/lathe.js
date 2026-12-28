@@ -52,6 +52,7 @@ export class LatheEngine {
     this.insert.material.color.set(LATHE_TOOLS[k].color);
   }
   load(level) {
+    this.tolerance = level.tolerance;
     this.targetRadii = latheTarget(level);
     swapGeo(this.targetMesh, barGeo(this.targetRadii, .015));
     this.reset();
@@ -96,12 +97,12 @@ export class LatheEngine {
     if (this.toolX > under + .02) this.crashed = false; // clear of the stock
     if (!depth) return;
     if (this.rpm <= 50) return this.crash('tool hit stationary stock');
+    if (depth > tool.maxDoc + 1e-6) return this.crash(`depth of cut ${depth.toFixed(2)} exceeds ${tool.maxDoc}`);
     for (let i = 0; i < SLICES; i++) {
       if (Math.abs((i + .5) * LEN / SLICES - this.toolZ) <= half && this.toolX < this.radii[i]) this.radii[i] = Math.max(MIN_R, this.toolX);
     }
     if (this.heated) this.showHeat(false);
     this.dirty = true;
-    if (depth > tool.maxDoc + 1e-6) return this.crash(`depth of cut ${depth.toFixed(2)} exceeds ${tool.maxDoc}`);
     this.hooks.sound('cut');
     emitSparks(this.group.position.x + this.toolZ, 0, this.toolX, 3, 0xfbbf24);
   }
@@ -109,7 +110,7 @@ export class LatheEngine {
     const geo = barGeo(this.radii);
     if (this.heated) {
       const ring = 2 * SLICES + 2; // profile points per lathe segment
-      paint(geo, v => { const i = Math.max(0, Math.min(SLICES - 1, Math.floor((v % ring - 1) / 2))); return heatColor(this.radii[i], this.targetRadii[i]); });
+      paint(geo, v => { const i = Math.max(0, Math.min(SLICES - 1, Math.floor((v % ring - 1) / 2))); return heatColor(this.radii[i], this.targetRadii[i], this.tolerance); });
     }
     swapGeo(this.stockMesh, geo);
     this.dirty = false;

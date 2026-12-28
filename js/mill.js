@@ -58,6 +58,7 @@ export class CncMillEngine {
   }
   moveTo(p) { this.pos = p; this.spindleGroup.position.copy(toWorld(p)); }
   load(level) {
+    this.tolerance = level.tolerance;
     this.targetHeights = millTarget(level);
     setHeights(this.targetMesh.geometry, this.targetHeights, .015);
     this.reset();
@@ -73,7 +74,7 @@ export class CncMillEngine {
   showHeat(on) {
     this.heated = on;
     this.stockMesh.material = on ? this.heat : this.stockMaterial;
-    if (on) paint(this.stockMesh.geometry, v => heatColor(this.heights[vertexCell(v)], this.targetHeights[vertexCell(v)]));
+    if (on) paint(this.stockMesh.geometry, v => heatColor(this.heights[vertexCell(v)], this.targetHeights[vertexCell(v)], this.tolerance));
     this.dirty = true;
   }
   crash(msg) {

@@ -12,4 +12,4 @@ export function evaluate(level, actual, target, { crashes = 0, assisted = false 
 }
 
 // Heatmap colour for one point: green in band, amber = material left, red = cut too deep.
-export const heatColor = (actual, target) => Math.abs(actual - target) <= HEAT_BAND ? 0x22c55e : actual > target ? 0xf59e0b : 0xef4444;
+export const heatColor = (actual, target, tolerance = HEAT_BAND) => Math.abs(actual - target) <= Math.min(HEAT_BAND, tolerance) ? 0x22c55e : actual > target ? 0xf59e0b : 0xef4444;

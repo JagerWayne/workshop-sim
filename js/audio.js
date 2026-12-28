@@ -40,7 +40,7 @@ export function createAudio() {
       if (!ctx || r === lastRpm) return;
       lastRpm = r;
       ramp(hum.frequency, 40 + (r / 2000) * 160);
-      ramp(humGain.gain, live() && r > 0 ? 0.04 : 0);
+      ramp(humGain.gain, r > 0 ? 0.04 : 0); // the master gain handles mute and hidden tabs
     });
   }
 
