@@ -48,7 +48,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
   // the bench slab the dial foot stands on, now the machine body is out of the way
   add(new THREE.BoxGeometry(3.2, .3, 3.0), metal(0x3b2f24, { roughness: .8 }), DIAL_X, DIAL_FOOT - .15, DIAL_Z + .3);
   const steel = metal(0xd4d9e0), black = metal(0x1f2933);
-  const ghost = metal(0xcbd5e1, { transparent: true, opacity: .22, depthWrite: false });
+  const ghost = metal(0x7dd3fc, { transparent: true, opacity: .5, depthWrite: false }); // see-through, so the jaws show
   let ghosted = null;
   const KEEP = c => c === lathe.chuckGroup || c === lathe.stockScale || c === lathe.carriage || c === dial;
   add(new THREE.BoxGeometry(1.1, .16, .9), black, DIAL_X, DIAL_FOOT + .08, DIAL_Z);
@@ -240,7 +240,9 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     lathe.stockMesh.material = ghosted.stock; lathe.stub.material = ghosted.stub;
     key.removeFromParent();
     $('#chuck-panel').hidden = true; $('#lathe-panel').hidden = false; $('#actions').hidden = false;
-    if (st.saved) moveCamera(st.saved);
+    // jump back: update() stops running once chucking ends, so an eased move would never play
+    st.cam = null;
+    if (st.saved) { camera.position.copy(st.saved.pos); controls.target.copy(st.saved.target); }
     done({ n: st.n, clamp: clampOut, axis: snapped ? null : axis, offset: snapped ? 0 : offsetMm(axis) });
   }
 

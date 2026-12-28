@@ -344,7 +344,7 @@ function chuckDone({ clamp, axis, offset }) {
   lathe.reset();
   rebuildMachine();
   toolSpeed();
-  showTab(false);
+  openPanel(); // back to the control screen and its view of the lathe
   toast(`Chucked on the ${lathe.jawN}-jaw chuck: ${offset > 0 ? `offset ${offset.toFixed(2)} mm` : 'centred'}.`);
 }
 async function startFree({ len, r, part, model, name, wood = false }) {
