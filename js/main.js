@@ -9,11 +9,12 @@ import { createOverheadCamera } from './render/overheadCamera.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
-import { partFile, download } from './export.js';
+import { bakeWood } from './wood.js';
+import { createExportDialog } from './exportdialog.js';
 import { createWorkshop, setSceneryLevel } from './workshop.js';
 import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
-import { LatheEngine } from './lathe.js';
+import { LatheEngine, WOOD } from './lathe.js';
 import { CncMillEngine, GCodeSimulator } from './mill.js';
 import { evaluate } from './scoring.js';
 import { blueprintSVG } from './blueprint.js';
@@ -261,7 +262,7 @@ function loadOrder() {
   $('#lathe-panel').hidden = !isLathe();
   $('#mill-panel').hidden = isLathe();
   $('#topbox').hidden = !isLathe();
-  $('#save-glb').hidden = $('#save-obj').hidden = !isLathe();
+  $('#save-part').hidden = !isLathe();
   $('#heat').hidden = !isLathe();
   $('#legend').hidden = true;
   closeSheet();
@@ -288,7 +289,7 @@ function rebuildMachine() {
   machine = createMachine(lathe.group); // its bed and tailstock are sized for the stock length
   placeLamp();
 }
-async function startFree({ len, r, part, name }) {
+async function startFree({ len, r, part, name, wood = false }) {
   if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
   let profile = [{ z0: 0, z1: len, r0: r, r1: r }];
   if (part) {
@@ -298,10 +299,10 @@ async function startFree({ len, r, part, name }) {
     profile.at(-1).z1 = len;
   }
   free = { id: 'free', name, machine: 'lathe', tolerance: .05, payout: 0, profile, features: [] };
-  lathe.setStock(len, r);
+  lathe.setStock(len, r, { free: true, wood });
   rebuildMachine();
   loadOrder();
-  toast(`Free stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
+  toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
 }
 async function exitFree() {
   if (hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode')) return;
@@ -363,17 +364,16 @@ $('#mute-btn').onclick = e => {
   audio.setMuted(muted);
   setPressed(e.currentTarget, !muted);
 };
-for (const format of ['glb', 'obj']) {
-  $(`#save-${format}`).onclick = async () => {
-    const name = `${level().id}.${format}`;
-    try {
-      download(await partFile(lathe.partGeometry(), format), name);
-      toast(`Saved your part as ${name}`);
-    } catch {
-      toast('Export failed. Check the connection and try again.');
-    }
-  };
+// the machined part for export; wood gets its grain baked into a texture (STL has none, so it skips the bake)
+function makePart(format) {
+  const geometry = lathe.partGeometry(), name = `${level().id}${lathe.wood ? '-wood' : ''}`;
+  if (!lathe.wood || format === 'stl') return { geometry, name };
+  const baked = bakeWood(geometry, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
+  geometry.dispose();
+  return { geometry: baked.geometry, textureCanvas: baked.canvas, name };
 }
+const exportDialog = createExportDialog({ toast, makePart });
+$('#save-part').onclick = () => exportDialog.open();
 $('#zoom-btn').onclick = () => topView.zoom();
 $('#top-btn').onclick = e => {
   const box = $('#topscreen');

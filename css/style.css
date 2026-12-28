@@ -206,3 +206,11 @@ dialog::backdrop{background:#020617b3}
 #leds.over b{color:#ef4444;animation:blink .5s steps(2,start) infinite}
 @keyframes blink{to{visibility:hidden}}
 @media(prefers-reduced-motion:reduce){#leds.over b{animation:none}}
+
+/* export part dialog: one choice per format, with its note */
+.export-formats{border:0;padding:0;margin:0 0 10px;display:grid;gap:8px}
+.export-formats legend{font-size:13px;margin-bottom:6px;color:var(--ink)}
+.export-opt{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;padding:10px 12px;border:1px solid var(--acc);border-radius:10px;cursor:pointer}
+.export-opt input{margin-top:4px;width:20px;height:20px}
+.export-opt small{grid-column:2;color:#94a3b8;font-size:12px;line-height:1.35}
+#export-busy{min-height:1.4em}

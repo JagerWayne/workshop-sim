@@ -129,8 +129,7 @@
     <button type="button" id="zoom-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>Zoom top view</button>
     <button type="button" id="free-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg>Free stock (any size, SVG)</button>
     <button type="button" id="next-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></svg>Next order</button>
-    <button type="button" id="save-glb" data-close aria-label="Export my part as GLB"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part GLB</button>
-    <button type="button" id="save-obj" data-close aria-label="Export my part as OBJ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part OBJ</button>
+    <button type="button" id="save-part" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part…</button>
   </div>
   <fieldset class="gfx" id="gfx">
     <legend>Graphics</legend>
@@ -163,11 +162,26 @@
     <div class="free-row" id="free-dia" role="group" aria-label="Stock diameter"></div>
     <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span></div>
     <input type="file" id="free-file" accept=".svg,image/svg+xml" hidden>
+    <div class="free-row" id="free-mat" role="group" aria-label="Stock material"></div>
     <div class="free-row" id="free-axis" role="group" aria-label="Axis of the part"></div>
     <div class="free-row"><button type="button" id="free-flip" aria-pressed="false">Flip the part</button></div>
     <p class="menu-note" id="free-warn" aria-live="polite"></p>
     <p class="menu-note" id="free-fit" aria-live="polite"></p>
     <div class="dlg-actions"><button type="button" id="free-cancel">Cancel</button><button type="button" id="free-start" class="primary">Start</button></div>
+  </form>
+</dialog>
+<dialog id="export" aria-labelledby="export-title" aria-describedby="export-busy">
+  <form method="dialog">
+    <div class="dlg-head"><h2 id="export-title">Export part</h2></div>
+    <fieldset class="export-formats">
+      <legend>Format</legend>
+      <label class="export-opt"><input type="radio" name="fmt" value="3mf" checked aria-describedby="fmt-3mf"> <b>3MF</b><small id="fmt-3mf">Millimetres, for slicers and CAD. Wood carries its grain texture.</small></label>
+      <label class="export-opt"><input type="radio" name="fmt" value="obj" aria-describedby="fmt-obj"> <b>OBJ</b><small id="fmt-obj">Millimetres. A wood part downloads as a .zip with the .obj, .mtl and .png.</small></label>
+      <label class="export-opt"><input type="radio" name="fmt" value="glb" aria-describedby="fmt-glb"> <b>GLB</b><small id="fmt-glb">Metres, for 3D viewers and game engines. Wood carries its grain texture.</small></label>
+      <label class="export-opt"><input type="radio" name="fmt" value="stl" aria-describedby="fmt-stl"> <b>STL</b><small id="fmt-stl">Millimetres, shape only. STL has no texture.</small></label>
+    </fieldset>
+    <p class="menu-note" id="export-busy" role="status" aria-live="polite"></p>
+    <div class="dlg-actions"><button type="button" id="export-cancel">Cancel</button><button type="button" id="export-go" class="primary">Export</button></div>
   </form>
 </dialog>
 <dialog id="modal" aria-labelledby="bp-title">
