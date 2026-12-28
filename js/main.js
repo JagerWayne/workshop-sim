@@ -1,5 +1,5 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, mm } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, CHUCK_Z, CHUCK_R, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
 import { snapKeyShadow, setShadowSize } from './render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
@@ -513,6 +513,20 @@ function update(dt) {
   }
   $('#run').textContent = sim.running ? 'Pause' : 'Run';
 }
+// Orbit, pan and zoom must not put the camera inside the chuck or the bar (view units, bar axis = world X).
+// The target stays over the bar's length; a camera inside the cylinder around the chuck and bar is pushed out.
+function keepOrbitClear() {
+  const g = lathe.group.position.x, t = controls.target;
+  const x0 = g + CHUCK_Z - 1.2, x1 = g + LEN / K + .5;
+  t.x = Math.min(x1, Math.max(x0, t.x));
+  const rIn = Math.max(CHUCK_R + .1, BAR_R / K + lathe.off.e / K + .3); // jaws reach CHUCK_R; bar plus offset
+  const p = camera.position;
+  if (p.x < x0 || p.x > x1) return;
+  const r = Math.hypot(p.y, p.z);
+  if (r >= rIn) return;
+  if (r < 1e-6) p.y = rIn; else { const s = rIn / r; p.y *= s; p.z *= s; }
+  camera.lookAt(t);
+}
 let drawnDro = '';
 let last = performance.now();
 let fpsFrames = 0, fpsSince = performance.now();
@@ -522,6 +536,7 @@ renderer.setAnimationLoop(now => {
   last = now;
   update(dt);
   controls.update();
+  if (isLathe()) keepOrbitClear();
   snapKeyShadow(keyLight, controls.target);
   pipeline.render({ lathe: isLathe(), heated: engine().heated });
   if (isLathe()) {
