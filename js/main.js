@@ -62,7 +62,7 @@ function toast(msg) {
 }
 let swarf;
 const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear(),
-  severed: () => { setRpm(0); if (!testing) exportDialog.open(); } };
+  severed: () => { setRpm(0); rebuildMachine(); if (!testing) exportDialog.open(); } };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
@@ -360,7 +360,10 @@ $('#next-btn').onclick = async () => {
 };
 $('#reset').onclick = async () => {
   if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
-  isLathe() ? lathe.reset() : restart();
+  if (!isLathe()) return restart();
+  const held = lathe.center;
+  lathe.reset();
+  if (lathe.center !== held) rebuildMachine(); // a parted bar is whole again: the centre comes back
 };
 
 $('#submit').onclick = () => {
@@ -529,7 +532,7 @@ function update(dt) {
   if (sim.pc !== drawnPc) markDone();
   updateSparks(dt);
   $('#legend').hidden = !engine().heated;
-  engine().targetMesh.visible = meshOn && !engine().heated && !measuring && !(isLathe() && lathe.bar); // the wireframe would muddy the heatmap; a grid part has no round target
+  engine().targetMesh.visible = meshOn && !engine().heated && !measuring && !(isLathe() && (lathe.bar || lathe.parted)); // the wireframe would muddy the heatmap; a grid part has no round target
   const p = mill.pos;
   const dro = isLathe()
     ? `Z ${mm(lathe.toolZ)}<small>${lathe.toolZ.toFixed(3)} cm</small>  Ø ${mm(lathe.toolX * 2)}<small>mm</small>`

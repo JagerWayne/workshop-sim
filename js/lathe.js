@@ -39,6 +39,25 @@ function column(poly, dz) {
   });
   return m;
 }
+// Drops the faces lying wholly on the axis (where a parted piece used to be) and the points only they used.
+function solidOnly(g) {
+  const p = g.attributes.position, index = g.index?.array ?? Uint32Array.from({ length: p.count }, (_, i) => i);
+  const onAxis = i => Math.hypot(p.getX(i), p.getZ(i)) < 1e-3;
+  const id = new Int32Array(p.count).fill(-1), used = [], kept = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const tri = [index[t], index[t + 1], index[t + 2]];
+    if (tri.every(onAxis) && tri.some(i => p.getY(i) > 1e-3)) continue;
+    for (const i of tri) { if (id[i] < 0) { id[i] = used.length; used.push(i); } kept.push(id[i]); }
+  }
+  if (kept.length === index.length) return g;
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const out = new a.array.constructor(used.length * a.itemSize);
+    used.forEach((v, k) => out.set(a.array.subarray(v * a.itemSize, (v + 1) * a.itemSize), k * a.itemSize));
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
+  }
+  g.setIndex(new THREE.BufferAttribute(Uint32Array.from(kept), 1));
+  return g;
+}
 function shapeOf(t, degrees) {
   const c = Math.cos(degrees * Math.PI / 180), s = Math.sin(degrees * Math.PI / 180);
   const turn = poly => poly.map(([z, x]) => [(z * c + x * s) * K, (x * c - z * s) * K]); // real cm = native x K
@@ -235,7 +254,7 @@ export class LatheEngine {
     this.stopCycle();
     setStock(len, r);
     this.free = free;
-    this.center = tailSupport({ free, len, r });
+    this.supported = tailSupport({ free, len, r });
     this.wood = wood;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
     this.long = free && SLICES > 1000;
@@ -394,6 +413,8 @@ export class LatheEngine {
     if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
   }
   reset() {
+    this.center = this.supported;
+    this.parted = false;
     this.bar = null; this.shaped = false; this.indexed = false; this.indexRad = 0;
     this.offsetCm = 0; this.off = { e: 0, dir: 0 }; this.barGroup.position.set(0, 0, 0);
     this.updateJaws();
@@ -459,11 +480,25 @@ export class LatheEngine {
       if (dx > 0 || (!hit.depth && !marked)) this.crashed = false;
       if (through) { // cut to diameter 0: the spindle stops and the game offers to save the part
         this.rpm = 0; this.feed = null;
+        this.dropFarPiece();
         this.hooks.severed?.();
         return false;
       }
     }
     return true;
+  }
+  // parted: everything beyond the cut falls away, and the centre that held it backs off
+  dropFarPiece() {
+    const [lo, hi] = span(this.toolZ, LATHE_TOOLS[this.toolKey].width * K);
+    let from = lo;
+    while (from <= hi && this.radii[from] > 1e-3) from++;
+    if (from > hi) return;
+    if (this.bar) this.bar.turn(from, SLICES, 1e-4);
+    for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
+    this.radii.fill(0, from);
+    this.center = false;
+    this.parted = true; // the ghost outline of the whole bar would look like the piece is still there
+    this.dirty = true;
   }
   press(x) {
     if (this.shaped || this.bar) return false;
@@ -584,9 +619,9 @@ export class LatheEngine {
   }
   // the bar as machined so far, with threads and knurl teeth as real surface
   partGeometry() {
-    if (this.bar) return this.bar.geometry().clone().rotateZ(Math.PI / 2); // exported along Y, like the round bar
+    if (this.bar) return solidOnly(this.bar.geometry().clone().rotateZ(Math.PI / 2)); // exported along Y, like the round bar
     const segments = this.knurl.includes(1) ? 288 : 96; // about six points across each knurl tooth
-    return barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments });
+    return solidOnly(barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments }));
   }
   // what the measuring tools touch
   surface(z) {

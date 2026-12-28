@@ -250,6 +250,8 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     while (lathe.toolX > 0 && lathe.move(0, -.1)) lathe.heat = 0;
     check(lathe.toolX === 0 && lathe.radii[Math.round(len / 2 / .01)] < 2e-4, `${len} cm bar did not cut to diameter 0`);
     check(lathe.rpm === 0, 'spindle still running after cutting to diameter 0');
+    const part = lathe.partGeometry(); part.computeBoundingBox();
+    check(!lathe.center && part.boundingBox.max.y < len / 2 + .5, `${len} cm bar kept the far piece: ${part.boundingBox.max.y}`);
   }
   lathe.coolant = false;
   // tailstock centre: over 50 cm on the bench lathe, over 5 cm on the desk lathe, never on orders
