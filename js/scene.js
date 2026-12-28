@@ -1,6 +1,7 @@
 // Renderer, camera, lights, sparks and the small mesh helpers.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export const view = document.querySelector('#view');
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -10,21 +11,35 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 view.append(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
-export const camera = new THREE.PerspectiveCamera(45, 1, .1, 100);
+export const camera = new THREE.PerspectiveCamera(45, 1, .1, 200);
+camera.layers.enable(1); // the work lamp: seen here, hidden from the top-down screen
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = .07;
 controls.minDistance = 5; // closer than this the camera ends up inside the part
-controls.maxDistance = 40;
-const key = new THREE.DirectionalLight(0xffffff, 1.7);
+controls.maxDistance = 26;
+// keep the camera out of the bench and the walls
+controls.minPolarAngle = .15;
+controls.maxPolarAngle = 1.5;
+controls.minAzimuthAngle = -1.2;
+controls.maxAzimuthAngle = 1.2;
+const key = new THREE.DirectionalLight(0xffffff, 1.2);
 key.position.set(4, 9, 6);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
 key.shadow.normalBias = .03; // stops the jagged self-shadow on curved faces
 Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
-const rim = new THREE.DirectionalLight(0x22d3ee, 1.2);
+const rim = new THREE.DirectionalLight(0x22d3ee, .35);
 rim.position.set(-6, 3, -5);
-scene.add(new THREE.AmbientLight(0xffffff, .7), key, rim);
+scene.add(new THREE.AmbientLight(0xffffff, .25), key, rim);
+
+// something for the metal to reflect
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .35;
+// the machine's work lamp, aimed at wherever the tool is
+export const lamp = new THREE.SpotLight(0xffe2b0, 45, 20, .55, .5, 1.6);
+lamp.position.set(-.2, 4.2, -3.2);
+scene.add(lamp, lamp.target);
 
 export function frame() {
   const w = view.clientWidth, h = view.clientHeight;

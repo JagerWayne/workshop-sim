@@ -102,6 +102,8 @@ export class LatheEngine {
     this.targetMesh = overlay(this.stockPivot);
     this.stockMesh.rotation.z = this.targetMesh.rotation.z = -Math.PI / 2;
     this.carriage = new THREE.Group(); // origin = cutting tip
+    this.toolParts = new THREE.Group(); // swapped on tool change; anything else on the carriage stays
+    this.carriage.add(this.toolParts);
     this.group.add(this.chuckGroup, this.stockPivot, this.carriage);
     scene.add(this.group);
     this.reset();
@@ -110,15 +112,15 @@ export class LatheEngine {
   // Mesh and collision use the same numbers from LATHE_TOOLS.
   buildTool() {
     const t = LATHE_TOOLS[this.toolKey];
-    for (const m of [...this.carriage.children]) { m.geometry.dispose(); m.material.dispose(); this.carriage.remove(m); }
-    const box = (w, h, from, to, color) => { mesh(new THREE.BoxGeometry(w, h, to - from), metal(color), this.carriage).position.z = (from + to) / 2; };
+    for (const m of [...this.toolParts.children]) { m.geometry.dispose(); m.material.dispose(); this.toolParts.remove(m); }
+    const box = (w, h, from, to, color) => { mesh(new THREE.BoxGeometry(w, h, to - from), metal(color), this.toolParts).position.z = (from + to) / 2; };
     if (t.kind === 'knurl') {
-      const wheel = mesh(new THREE.CylinderGeometry(.2, .2, t.width, 24), metal(t.color), this.carriage);
+      const wheel = mesh(new THREE.CylinderGeometry(.2, .2, t.width, 24), metal(t.color), this.toolParts);
       wheel.rotation.z = Math.PI / 2;
       wheel.position.z = .2;
       box(.2, .2, .2, t.reach, 0x64748b);
     } else if (t.kind === 'thread') {
-      const tip = mesh(new THREE.ConeGeometry(t.width / 2, .25, 4), metal(t.color), this.carriage);
+      const tip = mesh(new THREE.ConeGeometry(t.width / 2, .25, 4), metal(t.color), this.toolParts);
       tip.rotation.x = -Math.PI / 2;
       tip.position.z = .125;
       box(t.width, .14, .25, t.reach, 0x94a3b8);
@@ -127,8 +129,8 @@ export class LatheEngine {
       box(t.width, .12, 0, head, t.color);
       if (t.reach > head) box(t.width * .9, .12, head, t.reach, 0x94a3b8); // parting blade, thinner than its insert
     }
-    box(t.block, .35, t.reach, t.reach + 1.2, 0x334155);
-    mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.carriage).position.set(0, .55, .45); // coolant nozzle
+    box(t.block, .35, t.reach, 2.6, 0x334155); // shank runs back into the tool post, which starts 1.75 behind the tip
+    mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts).position.set(0, .55, .45); // coolant nozzle
   }
   selectTool(k) {
     this.stopCycle();

@@ -1,6 +1,7 @@
 // Measuring tools for the turned part: vernier caliper, outside micrometer, steel rule, thread pitch gauge.
 // surface(z) works in cm (1 unit = 1 cm = 10 mm); positions and readings here are mm.
 import * as THREE from 'three';
+import { buildGauges } from './gauges.js';
 
 const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3];
 const KNIFE = .03, ANVIL = .6, STEP = .005;   // cm: 0.3 mm knife jaw, 6 mm flat anvil, 0.05 mm sample spacing
@@ -128,50 +129,19 @@ export function createMeasure({ panel, group, surface, ready }) {
   const big = el('b', valRow), small = el('small', valRow);
   const status = el('p', panel, { className: 'ms-status' }, { role: 'status' });
 
-  /* ---------- 3D gauge: x = along the bar, y = radial (up), z = width ---------- */
+  /* ---------- 3D gauge: models in gauges.js; here only the radii the readings use are passed in ---------- */
   const gauge = new THREE.Group();
   gauge.visible = false;
   group.add(gauge);
-  // Gauges are deliberately oversized, outlined and drawn over the part so they read on a phone.
-  const part = (w, h, d, color) => {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthTest: false }));
-    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x0b1020, transparent: true, depthTest: false })));
-    m.renderOrder = 5;
-    m.children[0].renderOrder = 6;
-    m.visible = false; gauge.add(m); return m;
-  };
-  const YELLOW = 0xfacc15, ORANGE = 0xfb923c, CYAN = 0x22d3ee;
-  const jaws = [part(.1, .7, .4, YELLOW), part(.1, .7, .4, YELLOW)];
-  const anvils = [part(.6, .3, .4, CYAN), part(.6, .3, .4, CYAN)];
-  const arms = [part(.16, .2, 1, ORANGE), part(.16, .2, 1, ORANGE)];
-  const beam = part(.3, 1, .16, ORANGE), head = part(.7, .55, .24, YELLOW);
-  const marks = [part(.14, 1, .14, CYAN), part(.14, 1, .14, ORANGE)];
-  const bar = part(1, .34, .08, YELLOW), drop = part(.22, 1, .22, ORANGE), leaf = part(.8, .14, .7, 0x34d399);
+  const models = buildGauges(gauge);
   function place(kind) {
     const [a, b] = st.pos.map(p => p / 10);
-    const at = (m, x, y, z) => { m.visible = true; m.position.set(x, y, z); return m; };
-    gauge.children.forEach(m => { m.visible = false; });
-    const ra = maxRadius(surface, mid(a), KNIFE), rb = maxRadius(surface, mid(b), KNIFE);
-    // jaws or anvils touch at +-r; the frame passes in front of the part (+Z, towards the camera)
-    const frame = (tips, r, height) => {
-      const out = r + height, front = r + .6;
-      tips.forEach((m, i) => at(m, a, (i ? -1 : 1) * (r + height / 2), 0));
-      arms.forEach((m, i) => { at(m, a, (i ? -1 : 1) * (out - .1), front / 2).scale.z = front; });
-      at(beam, a, 0, front).scale.y = 2 * out;
-      at(head, a, out + .15, front);
-    };
-    if (kind === 'cal-od') frame(jaws, ra, .7);
-    else if (kind === 'mic') frame(anvils, maxRadius(surface, mid(a), ANVIL), .3);
-    else if (kind === 'pitch') at(leaf, a, ra + .07, .2);
-    else {
-      const top = Math.max(ra, rb) + .7;
-      const post = (m, x, r) => { at(m, x, (r + top) / 2, 0).scale.y = top - r; };
-      post(marks[0], a, ra);
-      if (KIND[kind].pts > 1) post(marks[1], b, rb);
-      if (kind === 'cal-depth') at(drop, a, (ra + rb) / 2, .2).scale.y = Math.max(Math.abs(ra - rb), .04);
-      if (KIND[kind].pts > 1) at(bar, (a + b) / 2, top, 0).scale.x = Math.max(Math.abs(b - a), .15);
-    }
+    const s = surface(mid(a));
+    models.pose(kind, {
+      a, b,
+      ra: maxRadius(surface, mid(a), KNIFE), rb: maxRadius(surface, mid(b), KNIFE),
+      rm: maxRadius(surface, mid(a), ANVIL), pitch: s.depth ? s.pitch : null,
+    });
   }
 
   /* ---------- reading and DOM ---------- */

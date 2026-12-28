@@ -1,6 +1,9 @@
 // App wiring: HUD, side panels, input and the frame loop.
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, mm } from './config.js';
-import { renderer, scene, camera, controls, aim, updateSparks, clearSparks } from './scene.js';
+import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
+import { createMachine } from './machine.js';
+import { createWorkshop } from './workshop.js';
+import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
 import { LatheEngine } from './lathe.js';
 import { CncMillEngine, GCodeSimulator } from './mill.js';
@@ -44,6 +47,9 @@ const hooks = { toast, sound: name => audio[name]() };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
+const machine = createMachine(lathe.group);
+createWorkshop(scene);
+const topView = createTopView($('#topscreen'));
 const engine = () => isLathe() ? lathe : mill;
 
 const showCash = () => { $('#score').textContent = progress.score; $('#cash').textContent = progress.cash; };
@@ -112,7 +118,7 @@ function showTab(m) {
   measure.show(m && isLathe());
 }
 // seen from the tailstock side and closer, the gauge frames show their shape
-const lookAtLathe = m => aim([.8, 0, 0], m ? [5.5, 3, 6] : [1, 4.5, 10]);
+const lookAtLathe = m => aim([.8, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
 $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
 $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
 $('#stop-spindle').onclick = () => {
@@ -189,6 +195,7 @@ function loadOrder() {
   mill.group.visible = !isLathe();
   $('#lathe-panel').hidden = !isLathe();
   $('#mill-panel').hidden = isLathe();
+  $('#topbox').hidden = !isLathe();
   $('#legend').hidden = true;
   held.clear();
   showTab(false);
@@ -242,6 +249,16 @@ $('#mute-btn').onclick = e => {
   e.target.textContent = muted ? '🔇' : '🔊';
   e.target.setAttribute('aria-label', `Sound ${muted ? 'off' : 'on'}`);
 };
+$('#zoom-btn').onclick = () => topView.zoom();
+$('#top-btn').onclick = e => {
+  const box = $('#topscreen');
+  box.hidden = !box.hidden;
+  e.target.setAttribute('aria-pressed', !box.hidden);
+};
+$('#lamp-btn').onclick = e => {
+  lamp.visible = !lamp.visible;
+  e.target.setAttribute('aria-pressed', lamp.visible);
+};
 addEventListener('pointerdown', () => audio.unlock());
 addEventListener('keydown', () => audio.unlock());
 
@@ -279,6 +296,10 @@ function update(dt) {
     for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
   } else sim.tick(dt);
   engine().step(dt);
+  if (isLathe()) {
+    machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring);
+    lamp.target.position.set(lathe.toolZ + lathe.group.position.x, 0, lathe.toolX * .5);
+  }
   audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);
   if (sim.pc !== drawnPc) markDone();
   updateSparks(dt);
@@ -307,6 +328,11 @@ renderer.setAnimationLoop(now => {
   update(dt);
   controls.update();
   renderer.render(scene, camera);
+  if (isLathe()) {
+    // follow the tool, or the gauge while measuring
+    const z = measuring ? Number($('#measure input[type=range]')?.value ?? 0) / 10 : lathe.toolZ;
+    topView.render(z + lathe.group.position.x, measuring ? 0 : lathe.toolX); // crosshair = tool tip
+  }
 });
 
 showCash();

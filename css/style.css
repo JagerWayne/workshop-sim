@@ -61,3 +61,20 @@ meter{flex:1;height:14px}
   .body{padding:8px}
   .row{margin-bottom:6px}
 }
+#topbox{position:fixed;top:68px;right:348px;width:260px}
+#topbar-view{display:flex;gap:4px;align-items:center;justify-content:flex-end;font:700 10px 'JetBrains Mono',monospace;color:#94a3b8;margin-bottom:3px}
+#topbar-view span{margin-right:auto;white-space:nowrap}
+#topbar-view button{padding:3px 8px;font-size:12px}
+#topbar-view button[aria-pressed="false"]{opacity:.45}
+#topscreen{height:160px;border:3px solid #0b0f19;border-radius:6px;box-shadow:0 0 0 1px #475569;cursor:pointer;position:relative}
+#topscreen::before,#topscreen::after{content:'';position:absolute;background:#4ade8055}
+#topscreen::before{left:50%;top:0;bottom:0;width:1px}
+#topscreen::after{top:50%;left:0;right:0;height:1px}
+#topscreen.big{height:240px}
+@media(max-width:768px){
+  #topbox{top:110px;right:6px;width:150px}
+  #topscreen{height:100px}
+  #topbar-view span{display:none}
+  #topscreen.big{height:170px}
+  #toast{top:auto;bottom:calc(44vh + 38px)}
+}
