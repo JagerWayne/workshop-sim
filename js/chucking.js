@@ -130,6 +130,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
   }
   function setType(n) {
     if (n === st.n) return;
+    if (n === 3 && lathe.section) return toast('A 3-jaw chuck cannot hold square or rectangular stock.');
     st.n = n; lathe.setChuck(n);
     st.a = Array(n).fill(0); st.vis = [0, 0, 0, 0]; st.sel = 0;
     select(0);
@@ -223,7 +224,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     const kk = st.n === 3 ? 0 : st.sel;
     key.rotation.y = -2 * Math.PI * st.vis[kk]; // a full range of the screw is one turn of the key
     // the plunger rides on the stock's top and the needle shows the reading (one revolution per mm)
-    const tipY = (BAR_R + worldUp(ax, st.visRot)) / K; // the stock's top, in lathe group units
+    const tipY = (lathe.sectionR(-st.visRot) + worldUp(ax, st.visRot)) / K; // the stock's top, in lathe group units
     plunger.position.y = tipY;
     plunger.scale.y = DIAL_TOP - tipY;
     needle.rotation.z = -2 * Math.PI * readMm(ax, st.visRot);

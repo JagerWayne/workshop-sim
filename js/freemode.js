@@ -1,11 +1,10 @@
-// Free mode dialog: pick a stock length and diameter, or import an SVG drawing of a part and check its size and axis
+// Free mode dialog: type the stock's shape and size in mm, or import an SVG drawing of a part and check its size and axis
 // before it is cut. Only builds choices and previews; main.js owns the state and the engine.
 import { parseSVGProfile } from './svgprofile.js';
-import { readModel, modelStock } from './modelimport.js';
+import { readModel, modelStock, rectStock } from './modelimport.js';
 
 const $ = s => document.querySelector(s);
-const LENGTHS = [[40, '40 mm'], [80, '80 mm'], [100, '100 mm'], [200, '200 mm'], [500, '500 mm'], [1000, '1000 mm']]; // mm; 100 mm runs on the desk lathe
-const DIAMETERS = [[15, 'Ø15'], [30, 'Ø30'], [60, 'Ø60'], [100, 'Ø100'], [120, 'Ø120'], [250, 'Ø250']];           // mm, 25 cm at most
+const SHAPES = [['round', 'Round'], ['square', 'Square'], ['rect', 'Rectangle']];
 const AXES = [['auto', 'Auto'], ['centre', 'Centre'], ['bottom', 'Bottom']];
 const MODEL_AXES = [['auto', 'Auto'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']];
 const MATERIALS = [['steel', 'Steel'], ['wood', 'Wood']];
@@ -26,14 +25,16 @@ function chipRow(sel, entries, current, onPick) {
 }
 
 export function createFreeDialog({ onStart, toast }) {
-  const st = { len: 80, dia: 30, axis: 'auto', flip: false, text: null, part: null, tri: null, model: null, mat: 'steel' };
+  const st = { shape: 'round', len: 80, dia: 30, h: 30, axis: 'auto', flip: false, text: null, part: null, tri: null, model: null, mat: 'steel' };
   const dlg = $('#free');
 
   const refresh = () => {
-    chipRow('#free-len', LENGTHS, st.len, v => { st.len = v; refresh(); });
-    chipRow('#free-dia', DIAMETERS, st.dia, v => { st.dia = v; refresh(); });
+    chipRow('#free-shape', SHAPES, st.shape, v => { st.shape = v; refresh(); });
+    $('#free-dia-label').textContent = { round: 'Diameter mm', square: 'Side mm', rect: 'Width mm' }[st.shape];
+    $('#free-h-field').hidden = st.shape !== 'rect';
     chipRow('#free-axis', st.tri ? MODEL_AXES : AXES, st.axis, v => { st.axis = v; st.tri ? shape() : parse(); });
-    $('#free-len').hidden = $('#free-dia').hidden = !!st.tri; // a model brings its own size
+    $('#free-size').hidden = !!st.tri; // a model brings its own size
+    $('#free-shape').hidden = !!st.tri || st.text != null; // drawings are turned from round bar
     chipRow('#free-mat', st.model?.coloured ? [['own', 'Model colours'], ...MATERIALS] : MATERIALS, st.mat, v => { st.mat = v; refresh(); });
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
@@ -41,10 +42,18 @@ export function createFreeDialog({ onStart, toast }) {
   };
 
   // the part must fit the stock: longer or fatter parts are refused before any cut
+  // why the typed size cannot be stock, or ''
+  function sizeProblem() {
+    if (!(st.len >= 10 && st.len <= 1000)) return 'Length must be 10 to 1000 mm.';
+    const sides = st.shape === 'round' || st.text != null ? [st.dia] : [st.dia, st.shape === 'square' ? st.dia : st.h];
+    if (!sides.every(v => v >= 5 && v <= 250)) return 'Each size across must be 5 to 250 mm.';
+    if (sides.length === 2 && Math.hypot(...sides) > 250) return 'Corner to corner must be 250 mm or less.';
+    return '';
+  }
   function checkFit() {
     const part = st.part, start = $('#free-start');
-    let why = '';
-    if (st.text != null && !part) why = 'This SVG could not be read. Import another file.'; // never start plain stock by mistake
+    let why = st.tri ? '' : sizeProblem();
+    if (why) {} else if (st.text != null && !part) why = 'This SVG could not be read. Import another file.'; // never start plain stock by mistake
     else if (part) {
       if (part.length * 10 > st.len + 1e-6) why = `The part is ${Math.round(part.length * 100) / 10} mm long. Choose a longer stock.`;
       else if (part.maxRadius * 20 > st.dia + 1e-6) why = `The part is Ø${Math.round(part.maxRadius * 200) / 10} mm. Choose a thicker stock.`;
@@ -80,6 +89,8 @@ export function createFreeDialog({ onStart, toast }) {
     refresh();
   }
 
+  for (const [id, key] of [['#free-len', 'len'], ['#free-dia', 'dia'], ['#free-h', 'h']]) $(id).oninput = e => { st[key] = e.target.valueAsNumber; checkFit(); };
+
   $('#free-model-btn').onclick = () => $('#free-model').click();
   $('#free-model').onchange = async e => {
     const files = [...e.target.files];
@@ -109,9 +120,10 @@ export function createFreeDialog({ onStart, toast }) {
     checkFit();
     if ($('#free-start').disabled) return;
     dlg.close();
-    const m = st.model;
+    let m = st.model;
     if (m) m.own = st.mat === 'own';
-    onStart({ len: m ? m.length : st.len / 10, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || m ? st.name : 'Free stock', wood: st.mat === 'wood' });
+    else if (!st.part && st.shape !== 'round') m = rectStock(Math.round(st.len * 10) / 100, st.dia / 10, (st.shape === 'square' ? st.dia : st.h) / 10);
+    onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : 'Free stock', wood: st.mat === 'wood' });
   };
   $('#free-cancel').onclick = () => dlg.close();
 

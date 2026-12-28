@@ -1,4 +1,4 @@
-import { paintMaterial } from './modelimport.js';
+import { paintMaterial, rectRadius } from './modelimport.js';
 import * as THREE from 'three';
 import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_BODY_R, CHUCK_JAW_R, CHUCK_OFF_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
@@ -228,7 +228,8 @@ export class LatheEngine {
     this.knurl = new Uint8Array(SLICES);
     this.stockScale.scale.setScalar(1 / K);
     // the gripped end runs from the drum face to the bar start, so it stays in the jaws at any scale (0.8 view cm)
-    swapGeo(this.stub, new THREE.CylinderGeometry(BAR_R, BAR_R, .8 * K, 96));
+    const sec = this.section; // the stub turns its local +y onto the axis, so x stays across the width
+    swapGeo(this.stub, sec ? new THREE.BoxGeometry(2 * sec[0], .8 * K, 2 * sec[1]) : new THREE.CylinderGeometry(BAR_R, BAR_R, .8 * K, 96));
     this.stub.position.x = -.4 * K;
     // steel, or wood grain (wood.js). The grain axis follows each geometry: barGeo runs along Y, the grid along X
     this.woodStub ??= woodMaterial();
@@ -246,10 +247,10 @@ export class LatheEngine {
   // along it, so the face sits at (bar axis . direction + bar radius) plus the opening of a loose screw.
   updateJaws() {
     if (!this.chuck) return;
-    const n = this.jawN, r = BAR_R / K, c = this.barGroup.position, cy = c.y / K, cz = c.z / K;
+    const n = this.jawN, c = this.barGroup.position, cy = c.y / K, cz = c.z / K;
     this.faces = Array.from({ length: n }, (_, k) => {
       const a = 2 * Math.PI * k / n, gap = (1 - (this.clamp?.[k] ?? 1)) * JAW_OPEN;
-      return cy * Math.cos(a) + cz * Math.sin(a) + r + gap;
+      return cy * Math.cos(a) + cz * Math.sin(a) + this.sectionR(a) / K + gap;
     });
     this.chuck.setJaws(this.faces);
   }
@@ -267,6 +268,8 @@ export class LatheEngine {
   // the chuck turns with the stock (both about the bar axis)
   spinTo(rad) { this.chuckGroup.rotation.x = this.stockPivot.rotation.x = rad; }
   // chucking: the bar axis and the jaws show a clamp state without building the stock grid
+  // the stock's own surface at angle a, cm
+  sectionR(a) { return this.section ? rectRadius(this.section, a) : BAR_R; }
   showClamp(y, z, clamp) {
     this.clamp = clamp;
     this.barGroup.position.set(0, y, z);
@@ -305,8 +308,9 @@ export class LatheEngine {
     this.stopCycle();
     setStock(len, r);
     this.free = free;
-    this.clamp = null; this.chuckAxis = null; this.offDir = [-1, 0]; // a new stock starts unchucked, on the 3-jaw chuck
-    this.setChuck(3);
+    this.clamp = null; this.chuckAxis = null; this.offDir = [-1, 0]; // a new stock starts unchucked
+    this.section = model?.section ?? null; // square and rectangular bar: only the 4-jaw can hold it on its flats
+    this.setChuck(this.section ? 4 : 3);
     this.supported = tailSupport({ free, len, r });
     this.wood = wood;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid

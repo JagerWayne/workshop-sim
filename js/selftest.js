@@ -3,7 +3,7 @@ import { LEN, SLICES, BAR_R, K, CHUCK_OFF_R } from './config.js';
 import { LATHE_TOOLS, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
 import * as THREE from 'three';
-import { modelStock, triangles, bakePaint } from './modelimport.js';
+import { modelStock, triangles, bakePaint, rectStock } from './modelimport.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -319,6 +319,12 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     check(cut && cut.min.y > len / 2 - .5 && Math.abs(cut.max.y - len) < .02, `${len} cm offset ${e}: cut-off piece ${cut && [cut.min.y, cut.max.y]}`);
     lathe.coolant = false;
   }
+  // rectangular stock of any size: 33.3 x 21 mm, held on its flats by the 4-jaw
+  const bar = rectStock(8, 3.33, 2.1);
+  lathe.setStock(bar.length, bar.radius, { free: true, model: bar });
+  check(lathe.jawN === 4 && Math.abs(lathe.faces[0] - 1.665 / K) < .11 && Math.abs(lathe.faces[1] - 1.05 / K) < .11, `rect jaws ${lathe.faces}`);
+  const sec = lathe.bar.minMax(300);
+  check(Math.abs(sec[0] - 1.05) < 1e-3 && Math.abs(sec[1] - bar.radius) < .05, `rect section ${sec}`);
   lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));

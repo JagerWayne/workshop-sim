@@ -223,3 +223,12 @@ export function bakePaint(geometry, { data, cols, length }) {
   flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return { geometry: flat, canvas };
 }
+
+// Square or rectangular bar stock (cm): w lies along +Y, h along +Z. Every slice is the same section, so they share one row.
+export function rectStock(length, w, h) {
+  const section = [w / 2, h / 2];
+  const row = Float32Array.from({ length: ANGLES }, (_, k) => rectRadius(section, TAU * k / ANGLES));
+  return { length, radius: Math.hypot(...section), section, own: false, rows: slices => Array(slices).fill(row) };
+}
+// distance from the axis to the face of the section at angle a (from +Y toward +Z)
+export const rectRadius = ([hw, hh], a) => Math.min(hw / Math.abs(Math.cos(a)), hh / Math.abs(Math.sin(a)));

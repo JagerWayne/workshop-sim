@@ -361,7 +361,7 @@ async function startFree({ len, r, part, model, name, wood = false }) {
   lathe.setStock(len, r, { free: true, wood, model });
   rebuildMachine();
   loadOrder();
-  toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
+  toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, ${model?.section ? model.section.map(v => Math.round(v * 200) / 10).join(' × ') : `Ø${Math.round(r * 200) / 10}`} mm. Nothing is paid or saved.`);
   startChucking();
 }
 async function exitFree() {
