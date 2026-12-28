@@ -86,8 +86,8 @@ let feedRate = .1, pitch = 2;
 chips($('#feeds'), FEEDS.map(f => [f, `${f}`]), f => { feedRate = f; }, 1);
 chips($('#pitches'), PITCHES.map(v => [v, `${v}`]), v => { pitch = v; }, 3);
 $('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; };
-$('#feed-btn').onclick = () => lathe.feed ? lathe.stopCycle() : lathe.startFeed(feedRate);
-$('#thread-btn').onclick = () => lathe.cycle ? lathe.stopCycle() : lathe.startThread(pitch);
+$('#feed-btn').onclick = () => held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(feedRate);
+$('#thread-btn').onclick = () => held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(pitch);
 const showCoolant = () => {
   $('#coolant-btn').textContent = `Coolant ${lathe.coolant ? 'ON' : 'OFF'}`;
   $('#coolant-btn').classList.toggle('on', lathe.coolant);
@@ -105,6 +105,7 @@ let measuring = false;
 function showTab(m) {
   measuring = m;
   held.clear();
+  lathe.stopCycle();
   $('#cut-tab').hidden = m;
   $('#measure-tab').hidden = !m;
   select($('#tab-cut').parentElement, $(m ? '#tab-measure' : '#tab-cut'));

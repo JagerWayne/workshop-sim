@@ -23,7 +23,10 @@ function barGeo(radii, { depth, pitch, offset = 0, segments = 96, key = () => 0,
     const threaded = depth?.[from] > 0;
     if (!threaded && i + 1 < SLICES && !(depth?.[i + 1] > 0) && Math.abs(radii[i + 1] - radii[from]) < 1e-4 && key(i + 1) === key(from)) continue;
     const hard = j => j < 0 || j >= SLICES || Math.abs(radii[j] - radii[from]) > .02 || key(j) !== key(from);
-    if (threaded) { add(from * DZ, from); add((i + 1) * DZ, from); }
+    if (threaded) {
+      add(from * DZ, from);
+      if (!(depth[i + 1] > 0) || Math.abs(radii[i + 1] - radii[i]) > 1e-4 || key(i + 1) !== key(i)) add((i + 1) * DZ, from);
+    }
     else if (i === from && !hard(from - 1) && !hard(i + 1)) add(sliceZ(from), from);
     else { corner(from * DZ, from); corner((i + 1) * DZ, from); }
     from = i + 1;
@@ -188,7 +191,7 @@ export class LatheEngine {
     for (let i = lo; i <= hi; i++) depth = Math.max(depth, this.radii[i] - x);
     const [blo, bhi] = span(z, t.block / 2);
     for (let i = blo; i <= bhi; i++) if (this.radii[i] > x + t.reach + 1e-6) return { why: 'tool holder hit the part' };
-    if (depth <= 1e-6) return { depth: 0 };
+    if (depth <= 1e-6 || (z === this.toolZ && x > this.toolX)) return { depth: 0 };
     const why = t.kind === 'thread' ? 'the threading tool only cuts with the Thread cycle'
       : this.rpm <= 50 ? 'tool hit stationary stock'
       : t.kind === 'knurl' && depth > KNURL_PRESS + 1e-6 ? `knurl pressed more than ${mm(KNURL_PRESS)} mm`
@@ -220,7 +223,7 @@ export class LatheEngine {
     for (let i = lo; i <= hi; i++) {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
-      if (!this.knurl[i]) { this.knurl[i] = 1; this.dirty = true; }
+      if (!this.knurl[i]) { if (this.heated) this.showHeat(false); this.knurl[i] = 1; this.dirty = true; }
     }
     return touched;
   }
@@ -265,7 +268,7 @@ export class LatheEngine {
     const z0 = this.stopZ, z1 = this.toolZ;
     if (z1 <= z0 + .1) return no('Set the stop nearer the chuck, then move to the start of the thread.');
     if (z0 - LATHE_TOOLS.thread.block / 2 < CHUCK_Z) return no('The stop is too close to the chuck.');
-    const [lo, hi] = [span(Math.max(0, z0), 0)[0], Math.min(SLICES - 1, Math.floor(z1 / DZ))];
+    const half = LATHE_TOOLS.thread.width / 2, [lo, hi] = [span(z0, half)[0], span(z1, half)[1]];
     let min = 9, max = 0;
     for (let i = lo; i <= hi; i++) { min = Math.min(min, this.radii[i]); max = Math.max(max, this.radii[i]); }
     if (max - min > .01) return no('Turn one constant diameter between the start and the stop first.');
@@ -292,6 +295,7 @@ export class LatheEngine {
       this.knurl[i] = 0;
     }
     if (hi >= lo) {
+      if (this.heated) this.showHeat(false);
       this.dirty = true;
       this.hooks.sound('cut');
       emitSparks(this.group.position.x + to, 0, this.toolX, 2, 0xfbbf24);
@@ -308,6 +312,7 @@ export class LatheEngine {
     const [lo, hi] = [Math.ceil(f.z0 / DZ), Math.floor(f.z1 / DZ) - 1];
     let ok = 0;
     for (let i = lo; i <= hi; i++) {
+      if (Math.abs(this.radii[i] - this.targetRadii[i]) > this.tolerance) continue;
       ok += f.type === 'knurl' ? this.knurl[i] : this.pitch[i] === f.pitch && this.threadDepth[i] >= THREAD_DEPTH * f.pitch / 10 * .98;
     }
     return ok / (hi - lo + 1) >= .9;
@@ -346,9 +351,11 @@ export class LatheEngine {
     this.chuckGroup.rotation.x += spin;
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
-      const left = this.stopZ - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt;
+      const t = LATHE_TOOLS[this.toolKey], jaws = this.toolX + t.reach < CHUCK_R ? Math.max(t.width, t.block) : t.width;
+      const stop = Math.max(this.stopZ, this.toolX < CHUCK_R ? CHUCK_Z + jaws / 2 : -.5);
+      const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt;
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);
-      if (!ok || this.rpm <= 50 || Math.abs(this.stopZ - this.toolZ) < 1e-4) this.feed = null;
+      if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;
     }
     this.idle += dt;
     if (this.idle > .4) this.heat = Math.max(0, this.heat - dt * (this.coolant ? .6 : .2));

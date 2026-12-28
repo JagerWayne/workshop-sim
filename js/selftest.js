@@ -21,6 +21,12 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.reset(); lathe.toolZ = 8.4; lathe.toolX = 1; check(!lathe.move(-1, 0) && lathe.toolZ > 8.3, 'over-deep cut went in');
   lathe.reset(); lathe.toolZ = 1; check(lathe.move(-2, 0) && !lathe.move(0, -1) && lathe.toolX >= 1.5, 'chuck not solid');
   lathe.reset(); lathe.rpm = 0; lathe.toolZ = 4; check(!lathe.move(0, -1) && lathe.toolX > 1.499 && lathe.crashes === 1, 'stopped spindle cut');
+  lathe.rpm = 300; lathe.reset(); lathe.selectTool('knurl'); lathe.toolZ = 4; lathe.move(0, -.53);
+  lathe.rpm = 0; lathe.crashed = false; lathe.crashes = 0;
+  check(lathe.move(0, .6) && !lathe.crashes, 'pressed knurl wheel cannot be pulled out');
+  lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough');
+  lathe.toolZ = .5; lathe.toolX = 1.6; lathe.startFeed(.4); for (let n = 0; n < 400 && lathe.feed; n++) lathe.step(.05);
+  check(!lathe.crashes, 'default feed stop crashes into the chuck');
   lathe.rpm = 800; lathe.reset();
 
   levels.forEach((level, index) => {

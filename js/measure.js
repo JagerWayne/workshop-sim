@@ -147,7 +147,7 @@ export function createMeasure({ panel, group, surface, ready }) {
     gauge.children.forEach(m => { m.visible = false; });
     const ra = maxRadius(surface, mid(a), KNIFE), rb = maxRadius(surface, mid(b), KNIFE);
     if (kind === 'cal-od') { at(knife[0], a, ra + .1, 0); at(knife[1], a, -ra - .1, 0); }
-    else if (kind === 'mic') { at(anvil[0], a, ra + .06, 0); at(anvil[1], a, -ra - .06, 0); }
+    else if (kind === 'mic') { const r = maxRadius(surface, mid(a), ANVIL); at(anvil[0], a, r + .06, 0); at(anvil[1], a, -r - .06, 0); }
     else if (kind === 'pitch') at(leaf, a, ra + .15, 0);
     else {
       at(marks[0], a, ra, 0);
