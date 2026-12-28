@@ -179,6 +179,7 @@ function openPanel() {
   $('#side-panel').classList.add('measuring'); // same room as the measure tab: no footer
   select($('#tab-cut').parentElement, $('#tab-panel'));
   panel.update();
+  frame(); // switching tabs and back in one step is invisible to the ResizeObserver
 }
 $('#tab-panel').onclick = openPanel;
 $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
