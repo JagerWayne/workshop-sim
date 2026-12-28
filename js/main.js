@@ -111,8 +111,10 @@ function showTab(m) {
   select($('#tab-cut').parentElement, $(m ? '#tab-measure' : '#tab-cut'));
   measure.show(m && isLathe());
 }
-$('#tab-cut').onclick = () => showTab(false);
-$('#tab-measure').onclick = () => showTab(true);
+// seen from the tailstock side and closer, the gauge frames show their shape
+const lookAtLathe = m => aim([.8, 0, 0], m ? [5.5, 3, 6] : [1, 4.5, 10]);
+$('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
+$('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
 $('#stop-spindle').onclick = () => {
   lathe.stopCycle();
   setRpm(0);
