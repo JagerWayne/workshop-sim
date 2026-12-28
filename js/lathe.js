@@ -40,14 +40,16 @@ function column(poly, dz) {
   });
   return m;
 }
+// the faces past height y along the axis: with a zero-radius gap there, that is the whole cut-off piece
+const beyondOf = (g, y) => solidOnly(g, i => g.attributes.position.getY(i) > y);
 // Drops the faces lying wholly on the axis (where a parted piece used to be) and the points only they used.
-function solidOnly(g) {
+function solidOnly(g, keep = () => true) {
   const p = g.attributes.position, index = g.index?.array ?? Uint32Array.from({ length: p.count }, (_, i) => i);
   const onAxis = i => Math.hypot(p.getX(i), p.getZ(i)) < 1e-3;
   const id = new Int32Array(p.count).fill(-1), used = [], kept = [];
   for (let t = 0; t < index.length; t += 3) {
     const tri = [index[t], index[t + 1], index[t + 2]];
-    if (tri.every(onAxis) && tri.some(i => p.getY(i) > 1e-3)) continue;
+    if (!tri.every(keep) || (tri.every(onAxis) && tri.some(i => p.getY(i) > 1e-3))) continue;
     for (const i of tri) { if (id[i] < 0) { id[i] = used.length; used.push(i); } kept.push(id[i]); }
   }
   if (kept.length === index.length) return g;
@@ -419,6 +421,7 @@ export class LatheEngine {
     if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
   }
   reset() {
+    this.offcut?.dispose(); this.offcut = null;
     this.center = this.supported;
     this.parted = false;
     this.bar = null; this.shaped = false; this.indexed = false; this.indexRad = 0;
@@ -499,7 +502,11 @@ export class LatheEngine {
     const [lo, hi] = span(this.toolZ, LATHE_TOOLS[this.toolKey].width * K);
     let from = lo;
     while (from <= hi && this.radii[from] > 1e-3) from++;
+    this.offcut?.dispose(); this.offcut = null;
     if (from > hi) return;
+    let beyond = from;
+    while (beyond < SLICES && this.radii[beyond] <= 1e-3) beyond++;
+    if (beyond < SLICES) this.offcut = beyondOf(this.partGeometry(), (from + beyond) / 2 * DZ); // the piece that falls off
     if (this.bar) this.bar.turn(from, SLICES, 1e-4);
     for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
     this.radii.fill(0, from);

@@ -359,11 +359,18 @@ $('#next-btn').onclick = async () => {
   index = (index + 1) % levels.length;
   loadOrder();
 };
-// Escape keeps the parted piece on the lathe; only the Discard button throws it away.
+// The cut-off piece is saved or thrown away; the stock in the chuck stays as it is either way.
 async function keepOrDiscard() {
-  const save = await ask('Part cut off. Save it or discard it?', 'Save', 'Discard');
-  if (save) exportDialog.open();
-  else if (save === false) { lathe.reset(); rebuildMachine(); toolSpeed(); } // RUN again for the next piece
+  if (!lathe.offcut) return; // faced off the very end: nothing fell
+  const save = await ask('A piece was cut off. Save it or discard it?', 'Save', 'Discard');
+  if (save) {
+    savingOffcut = true; offcutExported = false;
+    exportDialog.open();
+    $('#export').addEventListener('close', () => {
+      savingOffcut = false;
+      if (!offcutExported) keepOrDiscard(); // cancelled: ask again rather than lose the piece
+    }, { once: true });
+  } else if (save === false) { lathe.offcut.dispose(); lathe.offcut = null; toolSpeed(); } // RUN again
 }
 $('#reset').onclick = async () => {
   if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
@@ -413,8 +420,11 @@ $('#mute-btn').onclick = e => {
   setPressed(e.currentTarget, !muted);
 };
 // the machined part for export; wood gets its grain baked into a texture (STL has none, so it skips the bake)
+let savingOffcut = false, offcutExported = false; // Save after parting exports the cut-off piece, the menu the held one
 function makePart(format) {
-  const geometry = lathe.partGeometry(), name = `${level().id}${lathe.wood ? '-wood' : ''}`;
+  offcutExported = savingOffcut;
+  const piece = savingOffcut && lathe.offcut;
+  const geometry = piece ? piece.clone() : lathe.partGeometry(), name = `${level().id}${lathe.wood ? '-wood' : ''}${piece ? '-cutoff' : ''}`;
   if (lathe.paint && format !== 'stl') {
     const baked = bakePaint(geometry, lathe.paint);
     geometry.dispose();
@@ -426,7 +436,7 @@ function makePart(format) {
   return { geometry: baked.geometry, textureCanvas: baked.canvas, name };
 }
 const exportDialog = createExportDialog({ toast, makePart });
-$('#save-part').onclick = () => exportDialog.open();
+$('#save-part').onclick = () => { savingOffcut = false; exportDialog.open(); };
 $('#zoom-btn').onclick = () => topView.zoom();
 $('#top-btn').onclick = e => {
   const box = $('#topscreen');
