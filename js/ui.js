@@ -34,15 +34,16 @@ export function setChipValues(values) {
   }
 }
 
-// Resolves true only when the user presses the confirm button. Escape and Cancel resolve false.
-export function ask(message, okLabel) {
+// Resolves true for the confirm button, false for the other button, null when dismissed with Escape.
+export function ask(message, okLabel, noLabel = 'Cancel') {
   const dlg = $('#confirm');
   $('#confirm-msg').textContent = message;
   $('#confirm-yes').textContent = okLabel;
-  dlg.returnValue = 'no';
+  $('#confirm [value=no]').textContent = noLabel;
+  dlg.returnValue = '';
   dlg.showModal();
   return new Promise(resolve => {
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'yes'), { once: true });
+    dlg.addEventListener('close', () => resolve(dlg.returnValue ? dlg.returnValue === 'yes' : null), { once: true });
   });
 }
 

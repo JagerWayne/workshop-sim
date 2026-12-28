@@ -62,7 +62,7 @@ function toast(msg) {
 }
 let swarf;
 const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear(),
-  severed: () => { setRpm(0); rebuildMachine(); if (!testing) exportDialog.open(); } };
+  severed: () => { setRpm(0); rebuildMachine(); if (!testing) keepOrDiscard(); } };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
@@ -358,6 +358,12 @@ $('#next-btn').onclick = async () => {
   index = (index + 1) % levels.length;
   loadOrder();
 };
+// Escape keeps the parted piece on the lathe; only the Discard button throws it away.
+async function keepOrDiscard() {
+  const save = await ask('Part cut off. Save it or discard it?', 'Save', 'Discard');
+  if (save) exportDialog.open();
+  else if (save === false) { lathe.reset(); rebuildMachine(); }
+}
 $('#reset').onclick = async () => {
   if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
   if (!isLathe()) return restart();
