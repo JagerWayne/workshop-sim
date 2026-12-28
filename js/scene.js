@@ -1,7 +1,7 @@
 // Renderer, camera, lights, sparks and the small mesh helpers.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createIBL } from './render/ibl.js';
 import './render/pbr.js'; // patches every MeshStandardMaterial; must load before anything compiles
 
 export const view = document.querySelector('#view');
@@ -35,7 +35,9 @@ rim.position.set(-6, 3, -5);
 scene.add(new THREE.AmbientLight(0xffffff, .25), key, rim);
 
 // something for the metal to reflect
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+// a room with a window onto a procedural sky (no HDRI file is shipped); prefiltered by PMREM
+export const ibl = createIBL(renderer);
+ibl.apply(scene);
 scene.environmentIntensity = .35;
 // the machine's work lamp, aimed at wherever the tool is
 export const lamp = new THREE.SpotLight(0xffe2b0, 45, 20, .55, .5, 1.6);
