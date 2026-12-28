@@ -36,11 +36,18 @@ export function createPanel({ canvas, keys, lathe, level }) {
   const MENU = [['HOW TO (GUIDE)', 'guide'], ['JOG THE TOOL', 'jog'], ['SETTINGS', 'set'], ['FEED + THREAD', 'feed'],
     ['SUBMIT PART', () => press('#submit')], ['RESET STOCK', () => press('#reset')], ['FREE STOCK', () => press('#free-btn')]];
   const cycle = (v, n, by) => (v + by + n) % n;
+  let sides = 0; // INDEX presets: 0 = any angle, 6 or 4 flats
   const SETTINGS = [
     ['TOOL', () => LATHE_TOOLS[lathe.toolKey].name, by => choose('#tools', cycle(tools.indexOf(lathe.toolKey), tools.length, by))],
     ['ANGLE', () => `${lathe.angle}°`, by => press(by > 0 ? '#angle-up' : '#angle-down')],
     ['RPM', () => lathe.rpm, by => press(by > 0 ? '#rpm-up' : '#rpm-down')],
     ['COOLANT', () => (lathe.coolant ? 'ON' : 'OFF'), () => press('#coolant-btn')],
+    ['OFFSET', () => `${(lathe.offsetCm * 10).toFixed(1)}mm`, by => lathe.setOffset(lathe.offsetCm + by * .05)],
+    ['INDEX', () => `${Math.round(lathe.indexRad * 180 / Math.PI)}°`, by => lathe.indexTo(Math.round(lathe.indexRad * 180 / Math.PI) + by)],
+    ['SIDES', () => (sides ? `${sides} SIDES` : 'ANY ANGLE'), by => {
+      sides = [0, 6, 4][([0, 6, 4].indexOf(sides) + by + 3) % 3];
+      if (sides) { const step = 360 / sides, cur = Math.round(lathe.indexRad * 180 / Math.PI); lathe.indexTo(Math.ceil((cur + 1) / step) * step); }
+    }],
     ['FEED', () => FEEDS[feed], by => choose('#feeds', feed = cycle(feed, FEEDS.length, by))],
     ['PITCH', () => PITCHES[pitch], by => choose('#pitches', pitch = cycle(pitch, PITCHES.length, by))],
   ];

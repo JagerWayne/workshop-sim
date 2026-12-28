@@ -3,6 +3,7 @@ import { LEN, SLICES, BAR_R, K, DZ, setStock, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
+import { createStock } from './stockshape.js';
 
 // Engine values are real cm. The machine is drawn at native size, so the stock is drawn at 1/K and every
 // position handed to the view is divided by K (see view() below). Collision outlines are native x K.
@@ -126,6 +127,12 @@ export class LatheEngine {
   threadDepth = new Float32Array(SLICES); // cm
   knurl = new Uint8Array(SLICES);
   toolKey = 'rough';
+  bar = null;          // stockshape grid once the part is off-centre, indexed or cut that way
+  shaped = false;     // true once the grid has taken a cut: threads and knurls stop, and the part cannot be cleared by hand
+  offsetCm = 0;       // signed offset of the bar axis from the spindle, cm
+  off = { e: 0, dir: 0 }; // the same for the grid: distance and direction
+  indexed = false;    // spindle held by the index: flats can be driven
+  indexRad = 0;
   angle = 0; // holder angle, degrees
   strain = 0; // load on the tool for the warning lights, 1 = at its limit
   rpm = 800;
@@ -149,16 +156,18 @@ export class LatheEngine {
     this.stockScale = new THREE.Group();
     this.stockPivot = new THREE.Group();
     this.stockScale.add(this.stockPivot);
+    this.barGroup = new THREE.Group(); // the bar's own axis: offset from the spindle when the part is off-centre
+    this.stockPivot.add(this.barGroup);
     this.stockMaterial = metal(0xcbd5e1);
     this.heatMat = heatMaterial();
     this.knurlMat = new THREE.MeshStandardMaterial({ map: knurlTexture(), metalness: .4, roughness: .5 });
-    this.stub = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.stockPivot);
+    this.stub = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.barGroup);
     this.stub.rotation.z = Math.PI / 2;
     this.stub.position.x = -.4; // the gripped end; never cut
-    this.stockMesh = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.stockPivot);
+    this.stockMesh = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.barGroup);
     this.knurls = new THREE.Group();
-    this.stockPivot.add(this.knurls);
-    this.targetMesh = overlay(this.stockPivot);
+    this.barGroup.add(this.knurls);
+    this.targetMesh = overlay(this.barGroup);
     this.stockMesh.rotation.z = this.targetMesh.rotation.z = -Math.PI / 2;
     this.carriage = new THREE.Group(); // origin = cutting tip, in view units
     this.toolParts = new THREE.Group(); // swapped on tool change; anything else on the carriage stays
@@ -263,7 +272,73 @@ export class LatheEngine {
     swapGeo(this.targetMesh, barGeo(this.targetRadii, { offset: .015, segments: 40 }));
     this.reset();
   }
+  /* ---------- off-centre and indexed stock (free mode). The grid keeps the shape; radii stay the envelope from the spindle. ---------- */
+  ensureBar() {
+    if (this.bar) return;
+    this.bar = createStock({ length: LEN, slices: SLICES, radius: BAR_R, angles: 120 });
+    for (let i = 0; i < SLICES; i++) if (this.radii[i] < BAR_R - 1e-6) this.bar.turn(i, i + 1, this.radii[i]);
+  }
+  refreshEnvelope() {
+    for (let i = 0; i < SLICES; i++) this.radii[i] = this.bar.reach(this.off, i, i + 1);
+  }
+  // cm, signed: + is one side of the spindle, - the other. The jaws must still hold the bar.
+  setOffset(cm) {
+    if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
+    const limit = Math.max(0, CHUCK_R * K - BAR_R - .15 * K);
+    const v = Math.max(-limit, Math.min(limit, cm));
+    if (v === 0 && !this.bar) return true;
+    this.stopCycle();
+    this.ensureBar();
+    this.offsetCm = v;
+    this.off = { e: Math.abs(v), dir: v < 0 ? Math.PI : 0 };
+    // the bar axis sits opposite the spindle offset, in the spindle frame (y, z)
+    this.barGroup.position.set(0, -this.off.e * Math.cos(this.off.dir), -this.off.e * Math.sin(this.off.dir));
+    this.refreshEnvelope();
+    this.shaped = this.shaped || v !== 0;
+    this.dirty = true;
+    return true;
+  }
+  // spindle held: the part turns to a whole angle. Degrees; the part must be centred and the spindle stopped.
+  indexTo(deg) {
+    if (this.rpm > 0) return (this.hooks.toast('Stop the spindle before indexing the part.'), false);
+    if (this.offsetCm) return (this.hooks.toast('Centre the part before indexing it.'), false);
+    this.ensureBar();
+    this.indexRad = (((deg % 360) + 360) % 360) * Math.PI / 180;
+    this.stockPivot.rotation.x = this.indexRad;
+    this.chuckGroup.rotation.x = this.indexRad;
+    this.indexed = true;
+    this.dirty = true;
+    return true;
+  }
+  // a shape with its cuts: the tool cuts the grid (turned about the spindle, or driven flats when indexed)
+  cutShape(x, t, depth, dist) {
+    let removed = 0;
+    const phi = Math.PI / 2 - this.indexRad; // the tool sits at +Z; the flat's normal in the part's frame
+    for (const [i, h] of under(this.shape.edge, this.toolZ)) {
+      const r = x + h;
+      if (this.radii[i] <= r + 1e-6) continue;
+      removed += (this.radii[i] - r) * DZ;
+      if (this.indexed) this.bar.flat(i, i + 1, r, phi, {});
+      else if (r > this.off.e + 1e-6) this.bar.turn(i, i + 1, r, this.off);
+      else continue;
+      this.radii[i] = this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
+      this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
+    }
+    this.shaped = true;
+    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm));
+    const [vz, vx] = this.view(this.toolZ, this.toolX);
+    this.hooks.chips(vz, vx, depth, dist, !this.coolant);
+    this.dirty = true;
+    this.idle = 0;
+    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN);
+    this.hooks.sound('cut');
+    emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
+    if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
+  }
   reset() {
+    this.bar = null; this.shaped = false; this.indexed = false; this.indexRad = 0;
+    this.offsetCm = 0; this.off = { e: 0, dir: 0 }; this.barGroup.position.set(0, 0, 0);
+    this.stockMesh.rotation.z = -Math.PI / 2;
     this.radii.fill(BAR_R);
     this.pitch.fill(0); this.threadDepth.fill(0); this.knurl.fill(0);
     this.toolZ = LEN - .5 * K; this.toolX = BAR_R + .5 * K;
@@ -274,7 +349,7 @@ export class LatheEngine {
     this.showHeat(false);
   }
   showHeat(on) {
-    this.heated = on;
+    this.heated = on && !this.bar; // the heat map is for the round, centred bar
     this.stockMesh.material = on ? this.heatMat : this.stockMaterial;
     this.dirty = true;
   }
@@ -293,15 +368,16 @@ export class LatheEngine {
     if (this.hitsChuck(this.shape, z, x)) return { why: 'tool hit the chuck' };
     let depth = 0;
     for (const [i, h] of under(this.shape.edge, z)) depth = Math.max(depth, this.radii[i] - x - h);
-    for (const poly of this.shape.holders) {
+    if (!this.indexed) for (const poly of this.shape.holders) { // a driven flat is cut at the tool's own side, so the holder is clear of it
       for (const [i, h] of under(poly, z)) if (this.radii[i] > x + h + 1e-6) return { why: 'tool holder hit the part' };
     }
     if (depth <= 1e-6 || (z === this.toolZ && x > this.toolX)) return { depth: 0 };
     const why = t.kind === 'thread' ? 'the threading tool only cuts with the Thread cycle'
-      : this.rpm <= 50 ? 'tool hit stationary stock'
+      : this.shaped && t.kind ? 'thread and knurl need a round, centred part'
+      : this.rpm <= 50 && !this.indexed ? 'tool hit stationary stock'
       : t.kind === 'knurl' && depth > KNURL_PRESS + 1e-6 ? `knurl pressed more than ${mm(KNURL_PRESS)} mm`
       : t.kind === 'knurl' && this.rpm > KNURL_RPM ? `knurling needs ${KNURL_RPM} RPM or less`
-      : t.kind !== 'knurl' && depth > t.maxDoc + 1e-6 ? `depth of cut ${mm(depth)} mm exceeds ${mm(t.maxDoc)} mm`
+      : t.kind !== 'knurl' && !this.indexed && depth > t.maxDoc + 1e-6 ? `depth of cut ${mm(depth)} mm exceeds ${mm(t.maxDoc)} mm`
       : '';
     return why ? { why } : { depth };
   }
@@ -323,6 +399,7 @@ export class LatheEngine {
     return true;
   }
   press(x) {
+    if (this.shaped) return false;
     const [lo, hi] = span(this.toolZ, LATHE_TOOLS.knurl.width * K / 2);
     let touched = false;
     for (let i = lo; i <= hi; i++) {
@@ -339,6 +416,7 @@ export class LatheEngine {
     this.idle = 0;
   }
   cut(x, t, depth, dist) {
+    if (this.bar) return this.cutShape(x, t, depth, dist);
     let removed = 0; // side view area taken off in this substep
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
       if (this.radii[i] <= x + h) continue;
@@ -382,6 +460,7 @@ export class LatheEngine {
     const no = msg => this.hooks.toast(msg);
     if (this.toolKey !== 'thread') return no('Select the threading tool first.');
     if (this.rpm <= 50 || this.rpm > THREAD_RPM) return no(`Thread at 100 to ${THREAD_RPM} RPM.`);
+    if (this.shaped) return no('Threads need a round, centred part.');
     const z0 = this.stopZ, z1 = this.toolZ;
     if (z1 <= z0 + .1) return no('Set the stop nearer the chuck, then move to the start of the thread.');
     if (z0 - LATHE_TOOLS.thread.block * K / 2 < CHUCK_Z * K) return no('The stop is too close to the chuck.');
@@ -438,6 +517,7 @@ export class LatheEngine {
   }
   // the bar as machined so far, with threads and knurl teeth as real surface
   partGeometry() {
+    if (this.bar) return this.bar.geometry().clone().rotateZ(Math.PI / 2); // exported along Y, like the round bar
     const segments = this.knurl.includes(1) ? 288 : 96; // about six points across each knurl tooth
     return barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments });
   }
@@ -449,6 +529,13 @@ export class LatheEngine {
   }
 
   rebuild() {
+    if (this.bar) { // grid mesh: axis along X, the offset is in barGroup
+      this.stockMesh.geometry = this.bar.geometry();
+      this.stockMesh.rotation.z = 0;
+      for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
+      this.dirty = false;
+      return;
+    }
     const slices = [], color = i => heatColor(this.radii[i], this.targetRadii[i], this.tolerance);
     const geo = barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, slices, key: this.heated ? color : undefined });
     if (this.heated) paint(geo, v => color(slices[Math.floor(v / 97)]));
@@ -471,6 +558,7 @@ export class LatheEngine {
   }
   step(dt) {
     if (this.rpm > this.rpmCap()) this.rpm = this.rpmCap(); // the bar may have grown or the tool changed
+    if (this.rpm > 50) this.indexed = false; // the spindle runs again: the part is no longer held
     const spin = this.rpm / 60 * Math.PI * 2 * dt * .25; // slowed so the spin reads on screen
     this.stockPivot.rotation.x += spin;
     this.chuckGroup.rotation.x += spin;

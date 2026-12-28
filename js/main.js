@@ -278,7 +278,7 @@ function loadOrder() {
 }
 // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
 const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .001)
-  || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0); // neither changes the radius
+  || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0) || lathe.shaped; // neither changes the radius
 /* ---------- free mode ---------- */
 // Free stock: any length and diameter from the dialog, or an SVG part. Nothing is paid, saved or checked.
 // Leaving restores the 8 cm x 30 mm bar; the levels, paid list and save are never touched.
@@ -489,7 +489,7 @@ function update(dt) {
   if (sim.pc !== drawnPc) markDone();
   updateSparks(dt);
   $('#legend').hidden = !engine().heated;
-  engine().targetMesh.visible = meshOn && !engine().heated && !measuring; // the wireframe would muddy the heatmap
+  engine().targetMesh.visible = meshOn && !engine().heated && !measuring && !(isLathe() && lathe.bar); // the wireframe would muddy the heatmap; a grid part has no round target
   const p = mill.pos;
   const dro = isLathe()
     ? `Z ${mm(lathe.toolZ)}<small>${lathe.toolZ.toFixed(3)} cm</small>  Ø ${mm(lathe.toolX * 2)}<small>mm</small>`

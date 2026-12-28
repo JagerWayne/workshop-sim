@@ -156,6 +156,25 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.selectTool('rough'); lathe.reset(); lathe.rpm = lathe.rpmCap(); lathe.toolZ = 50;
   check(lathe.move(0, -.5 * K) && !lathe.crashes, 'big bar: touching the surface');
   check(lathe.move(0, -.3) && !lathe.crashes && Math.abs(lathe.radii[5000] - 12.2) < .05, `big bar: shallow cut ${lathe.radii[5000]}`);
+  // off-centre and indexed stock: the grid keeps the shape; the envelope is measured from the spindle
+  lathe.setStock(100, 12.5); lathe.reset(); lathe.rpm = 0;
+  lathe.setOffset(100);
+  check(Math.abs(lathe.offsetCm) <= Math.max(0, 16.25 - 12.5 - 1.25) + 1e-9, `offset limit ${lathe.offsetCm}`);
+  lathe.reset(); lathe.setOffset(1);
+  check(Math.abs(lathe.radii[5000] - 13.5) < 1e-3, `offset envelope ${lathe.radii[5000]}`);
+  lathe.reset(); lathe.setOffset(1); lathe.selectTool('rough'); lathe.rpm = lathe.rpmCap(); lathe.toolZ = 50; lathe.toolX = BAR_R + .5 * K;
+  check(lathe.move(0, -3) && lathe.move(0, -.3) && !lathe.crashes && Math.abs(lathe.radii[5000] - 13.37) < .05, `eccentric turn ${lathe.radii[5000]} crashes ${lathe.crashes}`);
+  lathe.setOffset(0);
+  check(lathe.off.e === 0 && lathe.shaped, 're-centre keeps the shape');
+  lathe.reset(); lathe.rpm = 0;
+  check(lathe.indexTo(60) && lathe.indexed, 'index with the spindle stopped');
+  lathe.toolZ = 50; lathe.toolX = BAR_R + .5 * K;
+  check(lathe.move(0, -(BAR_R + .5 * K - 11.5)) && !lathe.crashes && lathe.bar.minMax(5000)[0] < 11.6, `driven flat ${lathe.bar.minMax(5000)[0]} crashes ${lathe.crashes}`);
+  // export: the grid part comes out along Y, full length, like the round bar
+  const ex = lathe.partGeometry(); ex.computeBoundingBox();
+  check(Math.abs(ex.boundingBox.max.y - ex.boundingBox.min.y - LEN) < .01 && Math.abs(ex.boundingBox.min.y) < .01, `grid export length ${ex.boundingBox.max.y - ex.boundingBox.min.y}`);
+  lathe.reset(); lathe.rpm = 800;
+  check(!lathe.indexTo(0) && !lathe.indexed, 'index refused while turning');
   lathe.setStock(8, 1.5);
   check(LEN === 8 && K === 1 && SLICES === 800, 'stock restored');
   load(0);
