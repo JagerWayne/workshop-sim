@@ -5,6 +5,7 @@ import { snapKeyShadow, setShadowSize } from './render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
 import { createPlanarReflection } from './render/planarReflection.js';
 import { createPipeline } from './render/pipeline.js';
+import { createOverheadCamera } from './render/overheadCamera.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
@@ -61,6 +62,7 @@ const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
 const machine = createMachine(lathe.group);
+createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the top view never sees it
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen

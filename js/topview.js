@@ -8,11 +8,11 @@ const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 10); // sees layer
 camera.up.set(0, 0, -1); // chuck on the left, operator side at the bottom
 
 export function createTopView(screen, { pipeline, settings }) {
-  let half = 2.2; // half of the visible height in cm
+  let half = 1.1; // half of the visible height in cm: 2.2 cm around the tool tip by default (2x the old view)
   let target = null;
   screen.onclick = () => screen.classList.toggle('big');
   return {
-    zoom() { half = half > 1.5 ? 1.1 : 2.2; return half; },
+    zoom() { half = half < 1.5 ? 2.2 : 1.1; return half; },
     // x, z: world point to keep in the middle. heated: the main view shows the heatmap (no tone curve)
     render(x, z, heated = false) {
       if (screen.hidden) return;
