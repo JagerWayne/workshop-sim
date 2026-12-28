@@ -23,9 +23,9 @@ const CLIP_BIAS = .003;
 
 export function createPlanarReflection(renderer, options) {
   const { scene, camera } = options;
-  const y = options.y ?? -4.2;
-  const [cx, cz] = options.center ?? [1, 0];
-  const [w, d] = options.size ?? [24, 9];
+  let y = options.y ?? -4.2;
+  let [cx, cz] = options.center ?? [1, 0];
+  let [w, d] = options.size ?? [24, 9];
   const scale = options.scale ?? .5;
 
   const target = new THREE.WebGLRenderTarget(1, 1);
@@ -46,13 +46,13 @@ export function createPlanarReflection(renderer, options) {
     polygonOffsetUnits: -1,
   });
   // lifted off the surface so it does not z-fight with the bench; the mirror plane itself stays at y
-  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(cx, y + .02, cz);
-  const mesh = new THREE.Mesh(geo, material);
+  const footprint = () => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(cx, y + .02, cz);
+  const mesh = new THREE.Mesh(footprint(), material);
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.layers.set(1); // the main camera enables layer 1; the top view draws layer 0 only, so it gets no mirror
   scene.add(mesh);
 
-  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y); // plane.constant follows y in place()
   const virtual = new THREE.PerspectiveCamera();
   const frustum = new THREE.Frustum();
   const camPos = new THREE.Vector3(), reflPos = new THREE.Vector3(), lookAt = new THREE.Vector3();
@@ -64,6 +64,13 @@ export function createPlanarReflection(renderer, options) {
 
   return {
     mesh,
+    // move the mirror to another surface (the desk lathe's bench top differs from the bench's)
+    place(newY, center, size) {
+      y = newY; [cx, cz] = center; [w, d] = size;
+      mesh.geometry.dispose();
+      mesh.geometry = footprint();
+      plane.constant = -y;
+    },
     setSize(cssW, cssH) {
       const pr = renderer.getPixelRatio();
       target.setSize(Math.max(1, Math.round(cssW * pr * scale)), Math.max(1, Math.round(cssH * pr * scale)));

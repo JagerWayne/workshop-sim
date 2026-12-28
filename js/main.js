@@ -1,6 +1,7 @@
 // App wiring: HUD, side panels, input and the frame loop.
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, CHUCK_Z, CHUCK_R, mm, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
+import { createChips, BENCH } from './chips.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
 import { snapKeyShadow, setShadowSize } from './render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
@@ -8,7 +9,6 @@ import { createPlanarReflection } from './render/planarReflection.js';
 import { createPipeline } from './render/pipeline.js';
 import { createOverheadCamera } from './render/overheadCamera.js';
 import { createMachine } from './machine.js';
-import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
 import { bakeWood } from './wood.js';
 import { createExportDialog } from './exportdialog.js';
@@ -66,13 +66,19 @@ const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
 // the bench lathe, or the desk lathe for small free stock (see machineFor in config.js); same interface
-const makeMachine = () => (machineFor({ free, len: LEN, r: BAR_R }) === 'desk' ? createDeskLathe : createMachine)(lathe.group);
+let machineKind = 'bench';
+const makeMachine = () => {
+  machineKind = machineFor({ free, len: LEN, r: BAR_R });
+  return (machineKind === 'desk' ? createDeskLathe : createMachine)(lathe.group);
+};
 let machine = makeMachine();
 // the tube's light sits in the fixture, over the bed (group units + the group's x offset)
 const placeLamp = () => {
   const [x, y, z] = machine.tubeCentre;
   lamp.position.set(lathe.group.position.x + x, y, z);
   lamp.angle = .95; lamp.penumbra = .7; // a tube lights a wide area, not a spot
+  // the desk lathe's lamp hangs lower, so its spot is brighter on the tool: scale it down to match the bench lathe's
+  lamp.intensity = machineKind === 'desk' ? 22 : 45;
   machine.setLamp(lamp.visible);
 };
 placeLamp();
@@ -80,7 +86,7 @@ createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
-const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2], strength: .3 }); // the lathe bed
+const reflection = createPlanarReflection(renderer, { scene, camera, y: BENCH.top, center: [4.5, 0], size: [18, 5.2], strength: .3 }); // the lathe bed
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
 const graphics = { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing, tonemap: !testing };
 const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: graphics });
@@ -174,7 +180,7 @@ function showTab(m) {
   measure.show(m && isLathe());
 }
 // seen from the tailstock side and closer, the gauge frames show their shape
-const lookAtLathe = m => aim([.8 + (LEN / K - 8) / 2, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
+const lookAtLathe = m => aim([benchAim(.8), 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
 const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level });
 // the control screen's own switches: tool, spindle, coolant, feed and reset run the Cut tab's controls
 const cycleTool = () => { const keys = Object.keys(LATHE_TOOLS); $('#tools').children[(keys.indexOf(lathe.toolKey) + 1) % keys.length].click(); };
@@ -289,7 +295,7 @@ function loadOrder() {
   restart();
   engine().load(l);
   clearSparks();
-  aim(isLathe() ? [.6 + (LEN / K - 8) / 2, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
+  aim(isLathe() ? [benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
   if (isLathe() && !testing) openPanel(); // the control screen is the normal way in
   panel.reset();
 }
@@ -304,7 +310,22 @@ function rebuildMachine() {
   machine.dispose();
   machine = makeMachine(); // its bed and tailstock are sized for the stock length
   placeLamp();
+  applyBench();
 }
+// The desk lathe stands on its own bench: the swarf, the bench mirror and the camera follow it; the bench lathe gets its values back.
+const deskBench = () => { const L = LEN / K; return { x0: -4.45, x1: L + 5.3, z0: -1.7, z1: 1.7, top: -3.2, floor: -4.2, tray: null }; };
+function applyBench() {
+  if (machineKind === 'desk') {
+    const e = deskBench();
+    swarf.setBench(e);
+    reflection.place(e.top, [(e.x0 + e.x1) / 2, 0], [e.x1 - e.x0, e.z1 - e.z0]);
+  } else {
+    swarf.setBench(BENCH);
+    reflection.place(BENCH.top, [4.5, 0], [18, 5.2]);
+  }
+}
+// the bed centre of the bench lathe (its old offsets) or of the desk lathe
+const benchAim = off => (machineKind === 'desk' ? (LEN / K + .85) / 2 : off + (LEN / K - 8) / 2);
 async function startFree({ len, r, part, name, wood = false }) {
   if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
   let profile = [{ z0: 0, z1: len, r0: r, r1: r }];

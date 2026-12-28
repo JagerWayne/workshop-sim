@@ -4,10 +4,13 @@ import { createInstanced, scatter } from './render/instancing.js';
 
 const COUNT = 400; // per shape; oldest chips are reused beyond this
 const spot = new THREE.Object3D(), color = new THREE.Color();
-const onBench = (x, z) => x > -4.6 && x < 13.6 && Math.abs(z) < 2.6;
-const floorAt = p => (onBench(p.x, p.z) ? -3.16 : p.z > 3.18 && p.z < 4.18 ? -4.02 : -4.18);
+// Where the swarf lands. The bench lathe and the desk lathe stand on different surfaces; setBench() switches them.
+const BENCH = { x0: -4.6, x1: 13.6, z0: -2.6, z1: 2.6, top: -3.16, floor: -4.18, tray: { z0: 3.18, z1: 4.18, y: -4.02 } };
+let ext = BENCH;
+const onBench = (x, z) => x > ext.x0 && x < ext.x1 && z > ext.z0 && z < ext.z1;
+const floorAt = p => (onBench(p.x, p.z) ? ext.top : ext.tray && p.z > ext.tray.z0 && p.z < ext.tray.z1 ? ext.tray.y : ext.floor);
 
-// Static dust: scattered once on the bench top and the floor around it. Never re-uploaded.
+// Static dust: scattered on the bench top and the floor around it. Never re-uploaded; setBench() scatters it again.
 function createDust(parent) {
   const dust = createInstanced({
     geometry: new THREE.IcosahedronGeometry(.035, 0).scale(1, .35, 1),
@@ -15,16 +18,20 @@ function createDust(parent) {
     capacity: 360,
     parent,
   });
-  const bench = scatter({ rect: { x0: -4.6, x1: 13.6, z0: -2.6, z1: 2.6 }, density: 2.5, radius: .05, minSpacing: .12, seed: 11, max: 200 })
-    .map(p => ({ ...p, y: -3.14 }));
-  const floor = scatter({ rect: { x0: -10, x1: 16, z0: -6, z1: 6 }, density: .8, radius: .05, minSpacing: .25, seed: 23, max: 160,
-    ok: (x, z) => !onBench(x, z) }).map(p => ({ ...p, y: -4.16 }));
-  dust.set([...bench, ...floor], 0x9aa3ad);
-  return dust;
+  const scatterDust = () => {
+    const bench = scatter({ rect: { x0: ext.x0, x1: ext.x1, z0: ext.z0, z1: ext.z1 }, density: 2.5, radius: .05, minSpacing: .12, seed: 11, max: 200 })
+      .map(p => ({ ...p, y: ext.top + .02 }));
+    const floor = scatter({ rect: { x0: -10, x1: 16, z0: -6, z1: 6 }, density: .8, radius: .05, minSpacing: .25, seed: 23, max: 160,
+      ok: (x, z) => !onBench(x, z) }).map(p => ({ ...p, y: ext.floor + .02 }));
+    dust.set([...bench, ...floor], 0x9aa3ad);
+  };
+  scatterDust();
+  return { dust, scatterDust };
 }
 
+export { BENCH };
 export function createChips(parent) {
-  const dust = createDust(parent);
+  const { dust, scatterDust } = createDust(parent);
   const material = new THREE.MeshStandardMaterial({ metalness: .85, roughness: .3, side: THREE.DoubleSide });
   const helix = new THREE.CatmullRomCurve3(Array.from({ length: 33 }, (_, i) => {
     const a = i * Math.PI / 4; // four turns
@@ -55,6 +62,8 @@ export function createChips(parent) {
     k.mesh.instanceMatrix.needsUpdate = true;
   };
   return {
+    // extents: BENCH for the bench lathe, or the desk lathe's bench (see deskExtents in main.js)
+    setBench(e) { ext = e ?? BENCH; scatterDust(); },
     // depth x distance is the metal removed; hot chips (no coolant) come off straw and blue
     emit(z, x, depth, dist, hot, wood = false) {
       waste += depth * dist;
