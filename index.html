@@ -180,11 +180,13 @@
 <dialog id="free" aria-labelledby="free-title">
   <form method="dialog">
     <div class="dlg-head"><b id="free-title">Free stock</b></div>
-    <p class="menu-note">Free mode pays nothing and is not saved. Pick a bar, or import an SVG drawing of a part.</p>
+    <p class="menu-note">Free mode pays nothing and is not saved. Pick a bar, import an SVG drawing of a part, or load your own 3D model to cut.</p>
     <div class="free-row" id="free-len" role="group" aria-label="Stock length"></div>
     <div class="free-row" id="free-dia" role="group" aria-label="Stock diameter"></div>
     <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span></div>
     <input type="file" id="free-file" accept=".svg,image/svg+xml" hidden>
+    <div class="free-row"><button type="button" id="free-model-btn">Import 3D model (STL, OBJ, GLB, 3MF)</button></div>
+    <input type="file" id="free-model" accept=".stl,.obj,.glb,.3mf" hidden>
     <div class="free-row" id="free-mat" role="group" aria-label="Stock material"></div>
     <div class="free-row" id="free-axis" role="group" aria-label="Axis of the part"></div>
     <div class="free-row"><button type="button" id="free-flip" aria-pressed="false">Flip the part</button></div>

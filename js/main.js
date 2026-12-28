@@ -327,7 +327,7 @@ function applyBench() {
 }
 // the bed centre of the bench lathe (its old offsets) or of the desk lathe
 const benchAim = off => (machineKind === 'desk' ? (LEN / K + .85) / 2 : off + (LEN / K - 8) / 2);
-async function startFree({ len, r, part, name, wood = false }) {
+async function startFree({ len, r, part, model, name, wood = false }) {
   if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
   let profile = [{ z0: 0, z1: len, r0: r, r1: r }];
   if (part) {
@@ -337,7 +337,7 @@ async function startFree({ len, r, part, name, wood = false }) {
     profile.at(-1).z1 = len;
   }
   free = { id: 'free', name, machine: 'lathe', tolerance: .05, payout: 0, profile, features: [] };
-  lathe.setStock(len, r, { free: true, wood });
+  lathe.setStock(len, r, { free: true, wood, model });
   rebuildMachine();
   loadOrder();
   toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
@@ -362,7 +362,7 @@ $('#next-btn').onclick = async () => {
 async function keepOrDiscard() {
   const save = await ask('Part cut off. Save it or discard it?', 'Save', 'Discard');
   if (save) exportDialog.open();
-  else if (save === false) { lathe.reset(); rebuildMachine(); }
+  else if (save === false) { lathe.reset(); rebuildMachine(); toolSpeed(); } // RUN again for the next piece
 }
 $('#reset').onclick = async () => {
   if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;

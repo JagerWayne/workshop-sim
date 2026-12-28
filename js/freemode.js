@@ -1,11 +1,13 @@
 // Free mode dialog: pick a stock length and diameter, or import an SVG drawing of a part and check its size and axis
 // before it is cut. Only builds choices and previews; main.js owns the state and the engine.
 import { parseSVGProfile } from './svgprofile.js';
+import { readModel, modelStock } from './modelimport.js';
 
 const $ = s => document.querySelector(s);
 const LENGTHS = [[40, '40 mm'], [80, '80 mm'], [100, '100 mm'], [200, '200 mm'], [500, '500 mm'], [1000, '1000 mm']]; // mm; 100 mm runs on the desk lathe
 const DIAMETERS = [[15, 'Ø15'], [30, 'Ø30'], [60, 'Ø60'], [100, 'Ø100'], [120, 'Ø120'], [250, 'Ø250']];           // mm, 25 cm at most
 const AXES = [['auto', 'Auto'], ['centre', 'Centre'], ['bottom', 'Bottom']];
+const MODEL_AXES = [['auto', 'Auto'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']];
 const MATERIALS = [['steel', 'Steel'], ['wood', 'Wood']];
 
 // one row of chips; onPick gets the value, and the row marks the chosen one
@@ -24,13 +26,14 @@ function chipRow(sel, entries, current, onPick) {
 }
 
 export function createFreeDialog({ onStart, toast }) {
-  const st = { len: 80, dia: 30, axis: 'auto', flip: false, text: null, part: null, mat: 'steel' };
+  const st = { len: 80, dia: 30, axis: 'auto', flip: false, text: null, part: null, tri: null, model: null, mat: 'steel' };
   const dlg = $('#free');
 
   const refresh = () => {
     chipRow('#free-len', LENGTHS, st.len, v => { st.len = v; refresh(); });
     chipRow('#free-dia', DIAMETERS, st.dia, v => { st.dia = v; refresh(); });
-    chipRow('#free-axis', AXES, st.axis, v => { st.axis = v; parse(); });
+    chipRow('#free-axis', st.tri ? MODEL_AXES : AXES, st.axis, v => { st.axis = v; st.tri ? shape() : parse(); });
+    $('#free-len').hidden = $('#free-dia').hidden = !!st.tri; // a model brings its own size
     chipRow('#free-mat', MATERIALS, st.mat, v => { st.mat = v; refresh(); });
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
@@ -47,8 +50,11 @@ export function createFreeDialog({ onStart, toast }) {
       else if (part.maxRadius * 20 > st.dia + 1e-6) why = `The part is Ø${Math.round(part.maxRadius * 200) / 10} mm. Choose a thicker stock.`;
       else if (part.maxRadius * 20 > 250 + 1e-6) why = 'The part is wider than the 25 cm limit.';
     }
+    if (st.tri) why = st.model ? '' : 'This model cannot be used. Try another axis or file.';
     start.disabled = !!why;
-    $('#free-fit').textContent = why || (part ? `Fits: ${Math.round(part.length * 100) / 10} mm long, Ø${Math.round(part.maxRadius * 200) / 10} mm max. Unused stock is turned at the chuck end.` : '');
+    const m = st.model;
+    $('#free-fit').textContent = why || (m ? `Model stock: ${Math.round(m.length * 100) / 10} mm long, Ø${Math.round(m.radius * 200) / 10} mm.${m.scale < 1 ? ` Shrunk to ${Math.round(m.scale * 100)}% to fit the lathe.` : ''} Hollows and undercuts are filled in.`
+      : part ? `Fits: ${Math.round(part.length * 100) / 10} mm long, Ø${Math.round(part.maxRadius * 200) / 10} mm max. Unused stock is turned at the chuck end.` : '');
   }
 
   // the SVG is parsed on import and again whenever the axis or flip changes
@@ -66,28 +72,49 @@ export function createFreeDialog({ onStart, toast }) {
     refresh();
   }
 
+  function shape() {
+    st.model = null;
+    $('#free-warn').textContent = '';
+    try { st.model = modelStock(st.tri, { axis: st.axis, flip: st.flip }); } catch (e) { $('#free-warn').textContent = e.message; }
+    refresh();
+  }
+
+  $('#free-model-btn').onclick = () => $('#free-model').click();
+  $('#free-model').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = '';
+    Object.assign(st, { text: null, part: null, tri: null, model: null, axis: 'auto', flip: false, name: file.name });
+    $('#free-name').textContent = file.name;
+    $('#free-warn').textContent = 'Reading the model…';
+    try { st.tri = await readModel(file); } catch (err) { refresh(); $('#free-warn').textContent = err.message || 'This file could not be read.'; return; }
+    shape();
+  };
+
   $('#free-svg-btn').onclick = () => $('#free-file').click(); // from a click, so the browser allows the file dialog
   $('#free-file').onchange = async e => {
     const file = e.target.files[0];
     if (!file) return;
     st.name = file.name;
+    st.tri = null; st.model = null;
     st.text = await file.text();
     st.axis = 'auto'; st.flip = false;
     parse();
     e.target.value = ''; // picking the same file again must fire again
   };
-  $('#free-flip').onclick = () => { st.flip = !st.flip; parse(); };
+  $('#free-flip').onclick = () => { st.flip = !st.flip; st.tri ? shape() : parse(); };
   $('#free-start').onclick = () => {
     checkFit();
     if ($('#free-start').disabled) return;
     dlg.close();
-    onStart({ len: st.len / 10, r: st.dia / 20, part: st.part, name: st.part ? st.name : 'Free stock', wood: st.mat === 'wood' });
+    const m = st.model;
+    onStart({ len: m ? m.length : st.len / 10, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || m ? st.name : 'Free stock', wood: st.mat === 'wood' });
   };
   $('#free-cancel').onclick = () => dlg.close();
 
   return {
     open() {
-      st.text = null; st.part = null; st.axis = 'auto'; st.flip = false; st.mat = 'steel';
+      st.text = null; st.part = null; st.tri = null; st.model = null; st.axis = 'auto'; st.flip = false; st.mat = 'steel';
       $('#free-warn').textContent = '';
       $('#free-name').textContent = '';
       refresh();

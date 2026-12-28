@@ -189,6 +189,7 @@ export function createStock({ length, slices, radius, angles = 120 }) {
       for (let k = 0; k < N; k++) { lo = Math.min(lo, d[k]); hi = Math.max(hi, d[k]); }
       return [lo, hi];
     },
+    load(rows) { for (let i = 0; i < n; i++) S[i] = rows[i]; memo = {}; dirty.fill(1); }, // one radius list per slice
     reset(r) { S.fill(r); memo = {}; dirty.fill(1); },
     geometry,
   };

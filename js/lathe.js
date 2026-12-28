@@ -250,7 +250,7 @@ export class LatheEngine {
     });
   }
   // free mode: any length and diameter, then the bar starts round and uncut
-  setStock(len, r, { free = false, wood = false } = {}) {
+  setStock(len, r, { free = false, wood = false, model = null } = {}) {
     this.stopCycle();
     setStock(len, r);
     this.free = free;
@@ -259,6 +259,7 @@ export class LatheEngine {
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
     this.long = free && SLICES > 1000;
     this.allocate();
+    this.model = model ? model.rows(SLICES) : null; // an imported shape to cut, restored by every reset
     this.targetRadii.fill(BAR_R);
     this.rpm = Math.min(this.rpm, this.rpmCap());
     this.reset();
@@ -426,7 +427,8 @@ export class LatheEngine {
     this.heat = 0; this.idle = 0;
     this.stopZ = 0; this.feed = null; this.cycle = null;
     this.hooks.clearChips?.();
-    if (this.long) this.ensureBar(); // long free bars always cut as the chunked grid (see setStock)
+    if (this.long || this.model) this.ensureBar(); // long free bars always cut as the chunked grid (see setStock)
+    if (this.model) { this.bar.load(this.model); this.refreshEnvelope(); this.shaped = true; }
     this.showHeat(false);
   }
   showHeat(on) {

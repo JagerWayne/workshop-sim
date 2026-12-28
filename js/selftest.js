@@ -2,6 +2,8 @@
 import { LEN, SLICES, BAR_R, K, CHUCK_R } from './config.js';
 import { LATHE_TOOLS, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
+import * as THREE from 'three';
+import { modelStock, triangles } from './modelimport.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -261,6 +263,15 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   }
   lathe.setStock(100, 1.5, { free: true });
   check(lathe.overlaps(lathe.shape, 100.3, .1) && !lathe.overlaps(lathe.shape, 98, 1.6), 'tool and tailstock centre collision');
+  // an imported model becomes the stock: a 20 x 20 x 60 mm box along Z keeps its flats and corners
+  const box = new THREE.Mesh(new THREE.BoxGeometry(20, 20, 60));
+  const model = modelStock(triangles(box, .1));
+  check(Math.abs(model.length - 6) < 1e-6 && Math.abs(model.radius - Math.SQRT2) < 1e-6, `model size ${model.length} x ${model.radius}`);
+  lathe.setStock(model.length, model.radius, { free: true, model });
+  const [inner, outer] = lathe.bar.minMax(300);
+  check(Math.abs(inner - 1) < 1e-3 && Math.abs(outer - Math.SQRT2) < 1e-3, `model section ${inner} to ${outer}`);
+  lathe.bar.turn(0, 10, .5); lathe.reset();
+  check(Math.abs(lathe.bar.minMax(5)[1] - Math.SQRT2) < 1e-3, 'reset did not restore the model');
   lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));
