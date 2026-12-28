@@ -1,0 +1,253 @@
+// App wiring: HUD, side panels, input and the frame loop.
+import { LATHE_TOOLS, SAFE, BAR_R } from './config.js';
+import { renderer, scene, camera, controls, aim, updateSparks, clearSparks } from './scene.js';
+import { loadLevels, presetFor } from './levels.js';
+import { LatheEngine } from './lathe.js';
+import { CncMillEngine, GCodeSimulator } from './mill.js';
+import { evaluate } from './scoring.js';
+import { blueprintSVG } from './blueprint.js';
+import { createAudio } from './audio.js';
+import { loadProgress, saveProgress } from './storage.js';
+
+const $ = s => document.querySelector(s);
+const testing = location.search.includes('test');
+
+let levels;
+try {
+  levels = await loadLevels();
+} catch (e) {
+  const box = $('#fatal');
+  box.textContent = `Could not load the levels. ${e.message}`;
+  box.hidden = false;
+  document.title = 'SELF-TEST FAIL';
+  throw e;
+}
+
+/* ---------- state ---------- */
+const progress = testing ? { score: 0, cash: 0, paid: [] } : loadProgress();
+const paid = new Set(progress.paid);
+let index = 0, assisted = false;
+const level = () => levels[index];
+const isLathe = () => level().machine === 'lathe';
+
+const audio = createAudio();
+let toastTimer;
+function toast(msg) {
+  if ($('#toast').textContent !== msg) $('#toast').textContent = msg; // repeats would flood screen readers
+  $('#toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, 3200);
+}
+const hooks = { toast, sound: name => audio[name]() };
+const lathe = new LatheEngine(hooks);
+const mill = new CncMillEngine(hooks);
+const sim = new GCodeSimulator(mill);
+const engine = () => isLathe() ? lathe : mill;
+
+const showCash = () => { $('#score').textContent = progress.score; $('#cash').textContent = progress.cash; };
+
+/* ---------- builders ---------- */
+const button = (parent, text, onclick, label) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = text; b.onclick = onclick;
+  if (label) b.setAttribute('aria-label', label);
+  parent.append(b);
+  return b;
+};
+const select = (parent, chosen) => [...parent.children].forEach(c => {
+  c.classList.toggle('on', c === chosen);
+  c.setAttribute('aria-pressed', c === chosen);
+});
+const chips = (parent, entries, onPick, initial = 0) => {
+  entries.forEach(([value, text]) => { const b = button(parent, text, () => { onPick(value); select(parent, b); }); });
+  select(parent, parent.children[initial]);
+};
+
+chips($('#tools'), Object.entries(LATHE_TOOLS).map(([k, t]) => [k, t.name]), k => lathe.selectTool(k));
+[...$('#tools').children].forEach((b, i) => {
+  const t = Object.values(LATHE_TOOLS)[i];
+  b.title = `${t.desc}: width ${t.width}, max depth ${t.maxDoc}`;
+  b.append(Object.assign(document.createElement('small'), { textContent: `max ${t.maxDoc}` }));
+});
+$('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.target.value; };
+
+// jog: 0 = hold to move continuously, otherwise one exact step per press. X is shown and stepped as diameter.
+let stepSize = 0;
+chips($('#steps'), [[0, 'Hold'], [.01, '0.01'], [.1, '0.1'], [1, '1 mm']], v => { stepSize = v; held.clear(); });
+const stepJog = ([dz, dx], size) => lathe.move(dz * size, dx * size / 2);
+
+// G-code builder: no typing, only chips and steppers
+const draft = { cmd: 'G00', x: 0, y: 0, z: SAFE, r: 1 };
+chips($('#cmds'), ['G00', 'G01', 'G02', 'G03', 'M03', 'M05', 'T1', 'T2', 'T3'].map(c => [c, c]), c => { draft.cmd = c; });
+for (const [axis, lo, hi, inc] of [['x', -3, 3, .25], ['y', -3, 3, .25], ['z', .2, SAFE, .1], ['r', .25, 4, .25]]) {
+  const row = document.createElement('div');
+  row.className = 'row step';
+  $('#steppers').append(row);
+  let out;
+  const bump = d => { draft[axis] = +Math.max(lo, Math.min(hi, draft[axis] + d)).toFixed(2); out.textContent = `${axis.toUpperCase()} ${draft[axis]}`; };
+  button(row, '−', () => bump(-inc), `decrease ${axis}`);
+  out = row.appendChild(document.createElement('output'));
+  button(row, '+', () => bump(inc), `increase ${axis}`);
+  bump(0);
+}
+
+/* ---------- program list ---------- */
+const blockText = b => b.x === undefined ? b.cmd : `${b.cmd} X${b.x} Y${b.y} Z${b.z}${b.r ? ' R' + b.r : ''}`;
+let drawnPc = -1;
+const markDone = () => {
+  [...$('#program').children].forEach((li, i) => li.classList.toggle('done', i < sim.pc));
+  drawnPc = sim.pc;
+};
+function renderProgram() {
+  const at = [...$('#program').children].indexOf(document.activeElement.parentElement);
+  $('#program').replaceChildren(...sim.program.map((b, i) => {
+    const li = document.createElement('li');
+    button(li, blockText(b), () => { sim.program.splice(i, 1); restart(); }, `delete block ${blockText(b)}`);
+    return li;
+  }));
+  if (at >= 0) ($('#program').children[Math.min(at, sim.program.length - 1)]?.firstChild ?? $('#add')).focus();
+  markDone();
+}
+// Editing the program restarts it from fresh stock.
+function restart() {
+  sim.rewind();
+  mill.reset();
+  sim.drawPath();
+  renderProgram();
+}
+$('#add').onclick = () => {
+  const { cmd, x, y, z, r } = draft;
+  sim.program.push(!cmd.startsWith('G') ? { cmd } : cmd > 'G01' ? { cmd, x, y, z, r } : { cmd, x, y, z });
+  sim.drawPath();
+  renderProgram();
+};
+$('#preset').onclick = () => {
+  sim.program = presetFor(level());
+  assisted = true;
+  restart();
+  toast('Preset loaded for practice: this order pays nothing until you Clear and write your own.');
+};
+$('#clear').onclick = () => { sim.program = []; assisted = false; restart(); };
+$('#step').onclick = () => sim.pc < sim.program.length ? sim.stepOnce() : toast('End of program');
+$('#run').onclick = () => {
+  if (!sim.program.length) return toast('Program is empty');
+  if (!sim.running && sim.pc >= sim.program.length) restart();
+  sim.running = !sim.running;
+};
+
+/* ---------- orders ---------- */
+function loadOrder() {
+  const l = level();
+  $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> · ${index + 1}/${levels.length} · tol ±${l.tolerance} · $${l.payout}${paid.has(l.id) ? ' · paid' : ''}`;
+  $('#order b').textContent = l.name;
+  lathe.group.visible = isLathe();
+  mill.group.visible = !isLathe();
+  $('#lathe-panel').hidden = !isLathe();
+  $('#mill-panel').hidden = isLathe();
+  $('#legend').hidden = true;
+  held.clear();
+  sim.program = [];
+  assisted = false;
+  restart();
+  engine().load(l);
+  clearSparks();
+  aim(isLathe() ? [.6, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]);
+}
+$('#next-btn').onclick = () => { index = (index + 1) % levels.length; loadOrder(); };
+$('#reset').onclick = () => isLathe() ? lathe.reset() : restart();
+
+$('#submit').onclick = () => {
+  const l = level(), e = engine();
+  const [actual, target] = isLathe() ? [lathe.radii, lathe.targetRadii] : [mill.heights, mill.targetHeights];
+  const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && assisted });
+  e.showHeat(true);
+  const err = `avg error ${res.avgErr.toFixed(3)}`;
+  if (!res.pass) return toast(`FAIL · ${err} > ${l.tolerance}`);
+  if (res.assisted) return toast(`PASS with preset · no pay (${err})`);
+  if (paid.has(l.id)) return toast(`PASS · already paid for this order (${err})`);
+  paid.add(l.id);
+  progress.score += res.accuracy;
+  progress.cash += res.payout;
+  if (!testing) saveProgress({ ...progress, paid: [...paid] });
+  showCash();
+  toast(`PASS · ${res.accuracy}% · +$${res.payout}${res.crashes ? ` after ${res.crashes} crash(es)` : ''} (${err})`);
+};
+
+$('#blueprint-btn').onclick = () => {
+  const l = level();
+  $('#bp-title').textContent = `${l.name} (tolerance ±${l.tolerance})`;
+  $('#bp').innerHTML = blueprintSVG(l);
+  $('#modal').showModal();
+};
+let meshOn = true;
+$('#mesh-btn').onclick = e => {
+  meshOn = !meshOn;
+  e.target.textContent = `Mesh: ${meshOn ? 'ON' : 'OFF'}`;
+};
+let muted = false;
+$('#mute-btn').onclick = e => {
+  muted = !muted;
+  audio.setMuted(muted);
+  e.target.textContent = `Sound: ${muted ? 'OFF' : 'ON'}`;
+};
+addEventListener('pointerdown', () => audio.unlock());
+addEventListener('keydown', () => audio.unlock());
+
+/* ---------- jog input ---------- */
+const held = new Map();
+let fine = false;
+for (const b of document.querySelectorAll('[data-jog]')) {
+  const d = b.dataset.jog.split(',').map(Number);
+  b.onpointerdown = e => {
+    if (e.button) return;
+    if (stepSize) return stepJog(d, stepSize);
+    b.setPointerCapture(e.pointerId);
+    held.set(b, d);
+  };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held.delete(b);
+  b.onclick = e => { if (!e.detail) stepJog(d, stepSize || .1); }; // Enter/Space on a focused button
+}
+const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+addEventListener('keydown', e => {
+  fine = e.shiftKey;
+  if (!KEYS[e.code] || $('#modal').open || !isLathe() || (e.target.id === 'rpm' && e.code.startsWith('Arrow')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  if (!stepSize) held.set(e.code, KEYS[e.code]);
+  else if (!e.repeat) stepJog(KEYS[e.code], stepSize);
+});
+addEventListener('keyup', e => { fine = e.shiftKey; held.delete(e.code); });
+addEventListener('blur', () => { held.clear(); fine = false; });
+
+/* ---------- frame loop ---------- */
+function update(dt) {
+  if (isLathe()) {
+    const speed = (fine ? .25 : 1) * dt;
+    for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
+  } else sim.tick(dt);
+  engine().step(dt);
+  audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);
+  if (sim.pc !== drawnPc) markDone();
+  updateSparks(dt);
+  $('#legend').hidden = !engine().heated;
+  engine().targetMesh.visible = meshOn && !engine().heated; // the wireframe would muddy the heatmap
+  const p = mill.pos;
+  $('#dro-panel').textContent = isLathe()
+    ? `Z ${lathe.toolZ.toFixed(2)}   Ø ${(lathe.toolX * 2).toFixed(2)}`
+    : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)} ${mill.toolId}`;
+  $('#run').textContent = sim.running ? 'Pause' : 'Run';
+}
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+
+showCash();
+loadOrder();
+if (testing) {
+  const { selfTest } = await import('./selftest.js');
+  selfTest({ levels, lathe, mill, sim, load: i => { index = i; loadOrder(); } });
+}

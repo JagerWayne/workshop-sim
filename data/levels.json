@@ -1,0 +1,81 @@
+{
+  "levels": [
+    {
+      "id": "lathe-shaft", "name": "Stepped Drive Shaft", "machine": "lathe", "tolerance": 0.08, "payout": 250,
+      "profile": [
+        { "z0": 0, "z1": 2.5, "r0": 1.5, "r1": 1.5 },
+        { "z0": 2.5, "z1": 5.5, "r0": 1.1, "r1": 1.1 },
+        { "z0": 5.5, "z1": 8, "r0": 0.8, "r1": 0.8 }
+      ],
+      "mustFail": [[5.5, 8]]
+    },
+    {
+      "id": "mill-pocket", "name": "Square Pocket", "machine": "mill", "tolerance": 0.02, "payout": 300,
+      "ops": [
+        { "tool": "T3", "z": 0.9, "path": [{ "x": -1, "y": -0.9 }, { "x": 1, "y": -0.9 }] },
+        { "tool": "T3", "z": 0.9, "path": [{ "x": -1, "y": 0 }, { "x": 1, "y": 0 }] },
+        { "tool": "T3", "z": 0.9, "path": [{ "x": -1, "y": 0.9 }, { "x": 1, "y": 0.9 }] }
+      ]
+    },
+    {
+      "id": "lathe-pulley", "name": "Grooved Pulley Blank", "machine": "lathe", "tolerance": 0.035, "payout": 350,
+      "profile": [
+        { "z0": 0, "z1": 3, "r0": 1.25, "r1": 1.25 },
+        { "z0": 3, "z1": 3.6, "r0": 0.7, "r1": 0.7 },
+        { "z0": 3.6, "z1": 5, "r0": 1.25, "r1": 1.25 },
+        { "z0": 5, "z1": 5.6, "r0": 0.7, "r1": 0.7 },
+        { "z0": 5.6, "z1": 6.5, "r0": 1.25, "r1": 1.25 },
+        { "z0": 6.5, "z1": 8, "r0": 0.9, "r1": 0.9 }
+      ],
+      "mustFail": [[5, 5.6], [6.5, 8]]
+    },
+    {
+      "id": "mill-frame", "name": "Gasket Channel", "machine": "mill", "tolerance": 0.02, "payout": 400,
+      "ops": [
+        { "tool": "T2", "z": 1, "path": [{ "x": -2, "y": -2 }, { "x": 2, "y": -2 }] },
+        { "tool": "T2", "z": 1, "path": [{ "x": 2, "y": -2 }, { "x": 2, "y": 2 }] },
+        { "tool": "T2", "z": 1, "path": [{ "x": 2, "y": 2 }, { "x": -2, "y": 2 }] },
+        { "tool": "T2", "z": 1, "path": [{ "x": -2, "y": 2 }, { "x": -2, "y": -2 }] }
+      ]
+    },
+    {
+      "id": "lathe-taper", "name": "Tapered Spindle", "machine": "lathe", "tolerance": 0.04, "payout": 450,
+      "profile": [
+        { "z0": 0, "z1": 2, "r0": 1.5, "r1": 1.5 },
+        { "z0": 2, "z1": 5, "r0": 1.5, "r1": 0.5 },
+        { "z0": 5, "z1": 8, "r0": 0.5, "r1": 0.5 }
+      ],
+      "mustFail": [[2, 5], [5, 8]]
+    },
+    {
+      "id": "lathe-chamfer-collar", "name": "Chamfered Collar", "machine": "lathe", "tolerance": 0.03, "payout": 500,
+      "profile": [
+        { "z0": 0, "z1": 1, "r0": 0.5, "r1": 1.5 },
+        { "z0": 1, "z1": 3.5, "r0": 1.5, "r1": 1.5 },
+        { "z0": 3.5, "z1": 5.5, "r0": 1.5, "r1": 0.9, "curve": "round" },
+        { "z0": 5.5, "z1": 8, "r0": 0.9, "r1": 0.9 }
+      ],
+      "mustFail": [[0, 1], [5.5, 8]]
+    },
+    {
+      "id": "mill-two-tools", "name": "Two-Tool Plate", "machine": "mill", "tolerance": 0.015, "payout": 550,
+      "ops": [
+        { "tool": "T3", "z": 0.8, "path": [{ "x": -2, "y": -1 }, { "x": 2, "y": -1 }, { "x": 2, "y": 0 }, { "x": -2, "y": 0 }, { "x": -2, "y": 1 }, { "x": 2, "y": 1 }] },
+        { "tool": "T1", "z": 1, "path": [{ "x": -2.5, "y": 2.2 }, { "x": 2.5, "y": 2.2 }] }
+      ]
+    },
+    {
+      "id": "mill-l-bracket", "name": "L-Bracket Pocket", "machine": "mill", "tolerance": 0.008, "payout": 600,
+      "ops": [
+        { "tool": "T3", "z": 0.9, "path": [{ "x": -1.5, "y": 2 }, { "x": -1.5, "y": -1.5 }, { "x": 2, "y": -1.5 }] }
+      ]
+    },
+    {
+      "id": "mill-hook-arcs", "name": "Hooked Channel", "machine": "mill", "tolerance": 0.015, "payout": 650,
+      "ops": [
+        { "tool": "T2", "z": 0.9, "path": [{ "x": -2, "y": -1 }, { "x": 1, "y": -1 }, { "x": 2, "y": 0, "r": 1, "cw": false }, { "x": 2, "y": 1 }, { "x": 1, "y": 2, "r": 1, "cw": true }, { "x": -2, "y": 2 }] },
+        { "tool": "T2", "z": 0.9, "path": [{ "x": -2, "y": -2.5 }, { "x": 2, "y": -2.5 }] }
+      ]
+    }
+  ]
+}

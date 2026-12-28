@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precision Shop 3D</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<link rel="stylesheet" href="css/style.css">
+
+</head>
+<body>
+<div id="view" role="img" aria-label="3D view of the workpiece"></div>
+<header id="top-bar">
+  <span class="badge" id="brand">Precision Shop 3D</span>
+  <div id="order" role="status"></div>
+  <span>Score <b id="score">0</b></span><span>$<b id="cash">0</b></span>
+  <button id="blueprint-btn">Blueprint</button>
+  <button id="mesh-btn">Mesh: ON</button>
+  <button id="mute-btn">Sound: ON</button>
+  <button id="next-btn">Next Order</button>
+</header>
+<aside id="side-panel">
+  <div id="dro-panel" role="group" aria-label="Digital readout"></div>
+  <div class="body" id="lathe-panel">
+    <div class="row" id="tools"></div>
+    <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
+    <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+    <div class="row"><button data-jog="0,-1">▲ In (X−)</button></div>
+    <div class="row"><button data-jog="-1,0">◀ Z−</button><button data-jog="1,0">Z+ ▶</button></div>
+    <div class="row"><button data-jog="0,1">▼ Out (X+)</button></div>
+    <p>Arrow keys or WASD jog too. Shift = fine (in Hold). Ø is the diameter.</p>
+  </div>
+  <div class="body" id="mill-panel" hidden>
+    <div class="row" id="cmds"></div>
+    <div id="steppers"></div>
+    <div class="row"><button id="add">+ Add block</button></div>
+    <div class="row"><button id="preset">Load preset</button><button id="clear">Clear</button></div>
+    <div class="row"><button id="step">Step</button><button id="run">Run</button></div>
+    <p>Z is height from the table (stock top = 1.5). G02 = clockwise arc, G03 = anticlockwise, R = radius. Click a block to delete it.</p>
+    <ol id="program"></ol>
+  </div>
+  <footer><button id="reset">Reset Stock</button><button id="submit">Submit Part</button></footer>
+</aside>
+<div id="toast" role="status"></div>
+<div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
+<div id="fatal" role="alert" hidden></div>
+<dialog id="modal" aria-labelledby="bp-title"><form method="dialog"><b id="bp-title"></b><div id="bp"></div><button>Close</button></form></dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
