@@ -1,0 +1,92 @@
+// Frame pipeline. Order: shadows -> depth/normal prepass + SSAO -> planar reflection -> main HDR pass -> composite.
+// settings.hdr false = the direct path (today's render, also used by ?test). Each pass is skipped when its
+// setting is off; targets are rebuilt on a size change and freed on dispose.
+//
+// createPipeline({ renderer, scene, camera, view, reflection, settings }) -> { render, dispose }
+//   settings: { hdr, ssao, reflection } booleans. Read on every frame, so a toggle takes effect at once.
+//   view: the #view element (reflection is sized in CSS px)
+//   render()  one frame; a 0x0 drawing buffer renders nothing.
+import * as THREE from 'three';
+import { shared } from './pbr.js';
+import { createSSAO } from './ssao.js';
+import { BLIT_VERT, BLIT_FRAG } from './shaders/blit.glsl.js';
+
+// Overlays, sparks, sprites and lines must not write depth or occlude the AO: hide them for the prepass.
+const isOverlay = o => o.isPoints || o.isLine || o.isSprite || (o.isMesh && o.material?.transparent);
+function hideOverlays(scene) {
+  const hidden = [];
+  scene.traverse(o => { if (o.visible && isOverlay(o)) { hidden.push(o); o.visible = false; } });
+  return () => hidden.forEach(o => { o.visible = true; });
+}
+
+export function createPipeline({ renderer, scene, camera, view, reflection, settings }) {
+  const ext = renderer.extensions;
+  const hdrOK = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+  let hdr = null, ssao = null, hdrW = 0, hdrH = 0;
+  let lastW = 0, lastH = 0;
+
+  const blit = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, vertexShader: BLIT_VERT, fragmentShader: BLIT_FRAG,
+    uniforms: { tSrc: { value: null }, uSize: { value: new THREE.Vector2(1, 1) } }, depthTest: false, depthWrite: false,
+  }));
+  blit.geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  blit.frustumCulled = false;
+  const blitScene = new THREE.Scene(); blitScene.add(blit);
+  const blitCam = new THREE.Camera();
+
+  // the shadow map is drawn once per frame, by the first render call (see below)
+  renderer.shadowMap.autoUpdate = false;
+
+  function size(w, h) {
+    if (!hdr) hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    else hdr.setSize(w, h);
+    if (!ssao) ssao = createSSAO(renderer);
+    ssao.setSize(w, h);
+    hdrW = w; hdrH = h;
+  }
+
+  return {
+    render() {
+      const w = renderer.domElement.width, h = renderer.domElement.height;
+      if (!w || !h) return; // minimised or zero-sized: nothing to draw
+      if (w !== lastW || h !== lastH) {
+        lastW = w; lastH = h;
+        reflection?.setSize(view.clientWidth, view.clientHeight);
+      }
+      renderer.shadowMap.needsUpdate = true;
+      if (!settings.hdr || !hdrOK) { // direct path: the Low preset and the self-test
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+        return;
+      }
+      if (hdrW !== w || hdrH !== h) size(w, h);
+
+      // 1. depth/normal prepass, then SSAO (indirect light only)
+      shared.uSsaoOn.value = 0;
+      if (settings.ssao) {
+        const restore = hideOverlays(scene);
+        ssao.prepass(scene, camera);
+        restore();
+        shared.uSsaoMap.value = ssao.compute(camera);
+        shared.uSsaoRes.value.set(w, h);
+      }
+      // 2. planar reflection, drawn without the AO term
+      if (settings.reflection) reflection?.render();
+
+      // 3. main HDR pass, then the copy to the canvas
+      shared.uSsaoOn.value = settings.ssao ? 1 : 0;
+      renderer.setRenderTarget(hdr);
+      renderer.render(scene, camera);
+      blit.material.uniforms.tSrc.value = hdr.texture;
+      blit.material.uniforms.uSize.value.set(w, h);
+      renderer.setRenderTarget(null);
+      renderer.render(blitScene, blitCam);
+    },
+    dispose() {
+      hdr?.dispose();
+      ssao?.dispose();
+      blit.geometry.dispose();
+      blit.material.dispose();
+    },
+  };
+}

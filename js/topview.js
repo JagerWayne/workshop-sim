@@ -24,9 +24,7 @@ export function createTopView(screen) {
       renderer.setScissorTest(true);
       renderer.setScissor(left, bottom, box.width, box.height);
       renderer.setViewport(left, bottom, box.width, box.height);
-      renderer.shadowMap.autoUpdate = false; // shadows were already drawn by the main pass
-      renderer.render(scene, camera);
-      renderer.shadowMap.autoUpdate = true;
+      renderer.render(scene, camera); // shadows: the pipeline draws the shadow map once per frame
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, view.clientWidth, view.clientHeight);
     },
