@@ -181,7 +181,8 @@ export function createMachine(group) {
   const tube = lampMesh(new THREE.CylinderGeometry(.12, .12, TL, 16).rotateZ(Math.PI / 2).translate(xc, yT - .02, zT + .05), MAT.tube, fixture);
 
   return {
-    dispose() { group.remove(root); },
+    // the shared MAT materials stay; this instance's geometry and dial texture go
+    dispose() { group.remove(root); root.traverse(o => o.geometry?.dispose()); dial.material.map.dispose(); },
     setLamp(on) { fixture.visible = on; },
     tubeCentre: [xc, yT - .2, zT], // for the scene light; xc in group units
     // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put

@@ -1,5 +1,6 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, CHUCK_Z, CHUCK_R, mm } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, CHUCK_Z, CHUCK_R, mm, machineFor } from './config.js';
+import { createDeskLathe } from './deskLathe.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
 import { snapKeyShadow, setShadowSize } from './render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
@@ -64,7 +65,9 @@ const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vib
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
-let machine = createMachine(lathe.group);
+// the bench lathe, or the desk lathe for small free stock (see machineFor in config.js); same interface
+const makeMachine = () => (machineFor({ free, len: LEN, r: BAR_R }) === 'desk' ? createDeskLathe : createMachine)(lathe.group);
+let machine = makeMachine();
 // the tube's light sits in the fixture, over the bed (group units + the group's x offset)
 const placeLamp = () => {
   const [x, y, z] = machine.tubeCentre;
@@ -299,7 +302,7 @@ const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r 
 // Leaving restores the 8 cm x 30 mm bar; the levels, paid list and save are never touched.
 function rebuildMachine() {
   machine.dispose();
-  machine = createMachine(lathe.group); // its bed and tailstock are sized for the stock length
+  machine = makeMachine(); // its bed and tailstock are sized for the stock length
   placeLamp();
 }
 async function startFree({ len, r, part, name, wood = false }) {

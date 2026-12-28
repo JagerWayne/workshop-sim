@@ -9,6 +9,9 @@ export function setStock(len, r) {
   SLICES = Math.round(len / DZ);
   K = Math.max(1, r / 1.5);
 }
+// Free stock up to 100 mm long and 100 mm across (cm here) runs on the desk lathe; everything else, and every order, on the bench lathe.
+export const deskFits = (len, r) => len <= 10 + 1e-9 && r <= 5 + 1e-9;
+export const machineFor = ({ free, len, r }) => (free && deskFits(len, r) ? 'desk' : 'bench');
 export const SIZE = 6, RES = 64, TOP = 1.5, SAFE = 2.5, FLOOR = .15;   // mill stock
 export const CELL = SIZE / (RES - 1);
 

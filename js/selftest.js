@@ -1,6 +1,7 @@
 // Open the page with ?test. Checks every level in data/levels.json.
 import { LEN, SLICES, BAR_R, K, CHUCK_R } from './config.js';
-import { LATHE_TOOLS } from './config.js';
+import { LATHE_TOOLS, machineFor } from './config.js';
+import { createDeskLathe } from './deskLathe.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -233,6 +234,16 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   jogBtn('0,-1').click();
   check(!lathe.crashes && Math.abs(lathe.radii[400] - 1.4995) < 2e-4, `0.01 mm diameter cut left radius ${lathe.radii[400].toFixed(5)}`);
   stepBtn(.1).click(); lathe.reset();
+  // desk lathe: free stock up to 100 mm long and across uses it, one step over does not, and orders never do
+  const deskLimit = machineFor({ free: {}, len: 10, r: 5 }) === 'desk' && machineFor({ free: {}, len: 10.01, r: 5 }) === 'bench'
+    && machineFor({ free: {}, len: 10, r: 5.01 }) === 'bench';
+  check(deskLimit, 'desk lathe limits: 100 mm long or across, inclusive');
+  check(machineFor({ free: null, len: 8, r: 1.5 }) === 'bench', 'an order went to the desk lathe');
+  for (const [len, r] of [[4, 5], [10, 1.5], [10, 5]]) { // both ends of the range, and 100 x 100 at the top
+    lathe.setStock(len, r); const desk = createDeskLathe(lathe.group);
+    desk.update(lathe.toolZ, lathe.toolX, 0, false); desk.dispose();
+  }
+  lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));
   if (failures.length) console.error('SELF-TEST FAIL\n' + failures.join('\n'));

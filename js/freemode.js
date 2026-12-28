@@ -3,8 +3,8 @@
 import { parseSVGProfile } from './svgprofile.js';
 
 const $ = s => document.querySelector(s);
-const LENGTHS = [[40, '40 mm'], [80, '80 mm'], [200, '200 mm'], [500, '500 mm'], [1000, '1000 mm']]; // mm
-const DIAMETERS = [[15, 'Ø15'], [30, 'Ø30'], [60, 'Ø60'], [120, 'Ø120'], [250, 'Ø250']];           // mm, 25 cm at most
+const LENGTHS = [[40, '40 mm'], [80, '80 mm'], [100, '100 mm'], [200, '200 mm'], [500, '500 mm'], [1000, '1000 mm']]; // mm; 100 mm runs on the desk lathe
+const DIAMETERS = [[15, 'Ø15'], [30, 'Ø30'], [60, 'Ø60'], [100, 'Ø100'], [120, 'Ø120'], [250, 'Ø250']];           // mm, 25 cm at most
 const AXES = [['auto', 'Auto'], ['centre', 'Centre'], ['bottom', 'Bottom']];
 const MATERIALS = [['steel', 'Steel'], ['wood', 'Wood']];
 
