@@ -1,7 +1,8 @@
 // App wiring: HUD, side panels, input and the frame loop.
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
-import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight } from './scene.js';
+import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, view } from './scene.js';
 import { snapKeyShadow } from './render/shadows.js';
+import { createPlanarReflection } from './render/planarReflection.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
@@ -61,6 +62,9 @@ const machine = createMachine(lathe.group);
 swarf = createChips(lathe.group);
 createWorkshop(scene);
 const topView = createTopView($('#topscreen'));
+// the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
+const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2] });
+let reflectionW = 0, reflectionH = 0;
 const engine = () => isLathe() ? lathe : mill;
 
 const showCash = () => { $('#score').textContent = progress.score; $('#cash').textContent = progress.cash; };
@@ -414,6 +418,12 @@ renderer.setAnimationLoop(now => {
   update(dt);
   controls.update();
   snapKeyShadow(keyLight, controls.target);
+  // resize on a change of drawing size, including devicePixelRatio changes
+  if (renderer.domElement.width !== reflectionW || renderer.domElement.height !== reflectionH) {
+    reflectionW = renderer.domElement.width; reflectionH = renderer.domElement.height;
+    reflection.setSize(view.clientWidth, view.clientHeight);
+  }
+  reflection.render();
   renderer.render(scene, camera);
   if (isLathe()) {
     // follow the tool, or the gauge while measuring
