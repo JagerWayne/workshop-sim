@@ -62,11 +62,12 @@ const sim = new GCodeSimulator(mill);
 const machine = createMachine(lathe.group);
 swarf = createChips(lathe.group);
 createWorkshop(scene);
-const topView = createTopView($('#topscreen'));
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
 const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2] });
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
-const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing } });
+const graphics = { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing, tonemap: !testing };
+const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: graphics });
+const topView = createTopView($('#topscreen'), { pipeline, settings: graphics });
 const engine = () => isLathe() ? lathe : mill;
 
 const showCash = () => { $('#score').textContent = progress.score; $('#cash').textContent = progress.cash; };
@@ -420,11 +421,11 @@ renderer.setAnimationLoop(now => {
   update(dt);
   controls.update();
   snapKeyShadow(keyLight, controls.target);
-  pipeline.render({ lathe: isLathe() });
+  pipeline.render({ lathe: isLathe(), heated: engine().heated });
   if (isLathe()) {
     // follow the tool, or the gauge while measuring
     const z = measuring ? Number($('#measure input[type=range]')?.value ?? 0) / 10 : lathe.toolZ;
-    topView.render(z + lathe.group.position.x, measuring ? 0 : lathe.toolX); // crosshair = tool tip
+    topView.render(z + lathe.group.position.x, measuring ? 0 : lathe.toolX, lathe.heated); // crosshair = tool tip
   }
 });
 
