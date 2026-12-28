@@ -1,24 +1,11 @@
-// Machine-style control screen: a five-line dot-matrix LCD driven by arrows, OK and Back.
+// Machine-style control screen: a six-line dot-matrix LCD driven by arrows, OK and Back.
 // It works the ordinary controls (by clicking them), so rules and state stay in one place.
 import { glyph } from './font5x7.js';
 import { guideSteps } from './guide.js';
 import { LATHE_TOOLS, PITCHES, FEEDS } from './config.js';
 
-const COLS = 25, BODY = 3, DOT = 3, W = COLS * 12 + 2, H = 96; // 5 rows (title, 3 of body, hint); canvas pixels per dot
-// Scale2x: doubles a glyph's resolution and rounds its diagonals
-const fine = new Map();
-function smooth(ch) {
-  if (fine.has(ch)) return fine.get(ch);
-  const g = glyph(ch), on = (x, y) => x >= 0 && x < 5 && y >= 0 && y < 7 && (g[x] >> y & 1) === 1;
-  const dots = [];
-  for (let x = 0; x < 5; x++) for (let y = 0; y < 7; y++) {
-    const p = on(x, y), a = on(x, y - 1), b = on(x + 1, y), c = on(x - 1, y), d = on(x, y + 1);
-    [[0, 0, c === a && c !== d && a !== b, a], [1, 0, a === b && a !== c && b !== d, b], [0, 1, d === c && d !== b && c !== a, c], [1, 1, b === d && b !== a && d !== c, d]]
-      .forEach(([dx, dy, use, v]) => { if (use ? v : p) dots.push([x * 2 + dx, y * 2 + dy]); });
-  }
-  fine.set(ch, dots);
-  return dots;
-}
+const COLS = 24, BODY = 4, W = COLS * 6 + 1, H = 56; // 6 rows (title, 4 of body, hint), in LCD dots
+const SIZE = 2; // CSS pixels per LCD dot
 const INK = '#7dfc9a', OFF = '#0f2a1a', BG = '#061309';
 const $ = s => document.querySelector(s);
 const press = sel => $(sel).click();
@@ -34,7 +21,10 @@ const setRange = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event(
 
 export function createPanel({ canvas, keys, lathe, level }) {
   const ctx = canvas.getContext('2d');
+  // a whole number of screen pixels per dot, or the dots come out uneven and soft
+  const ratio = window.devicePixelRatio || 1, DOT = Math.max(2, Math.round(SIZE * ratio));
   canvas.width = W * DOT; canvas.height = H * DOT;
+  canvas.style.width = `${canvas.width / ratio}px`; canvas.style.height = `${canvas.height / ratio}px`;
   let screen = 'menu', cursor = 0, page = 0, scroll = 0, step = 2, feed = 1, pitch = 3, drawn = '';
   const STEPS = [0, .1, 1, 10];
   const jog = (row, by) => {
@@ -95,10 +85,10 @@ export function createPanel({ canvas, keys, lathe, level }) {
     ctx.fillStyle = OFF;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ctx.fillRect(x * DOT, y * DOT, DOT - 1, DOT - 1);
     ctx.fillStyle = INK;
-    ctx.fillRect(0, 20 * DOT, W * DOT, DOT); // rule under the title
-    text.forEach((line, row) => [...line].slice(0, COLS).forEach((ch, col) => {
-      for (const [gx, gy] of smooth(ch)) ctx.fillRect((col * 12 + 2 + gx) * DOT, (row * 18 + 4 + gy) * DOT, DOT - .5, DOT - .5);
-    }));
+    ctx.fillRect(0, 10 * DOT, W * DOT, DOT - 1); // rule under the title
+    text.forEach((line, row) => [...line].slice(0, COLS).forEach((ch, col) => glyph(ch).forEach((bits, gx) => {
+      for (let gy = 0; gy < 7; gy++) if (bits >> gy & 1) ctx.fillRect((col * 6 + 1 + gx) * DOT, (row * 9 + 2 + gy) * DOT, DOT - 1, DOT - 1);
+    })));
     canvas.setAttribute('aria-label', text.join(' '));
   }
 

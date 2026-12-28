@@ -32,7 +32,7 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Export:** ↓ GLB / ↓ OBJ save the part you machined (GLB in metres, OBJ in millimetres; threads and knurl teeth are real geometry).
 
-**Panel tab:** a five-line dot-matrix control screen with a direction pad, OK, Back and a drag or scroll wheel for values. HOW TO walks through the current order step by step, ticks finished steps and presets the tool with OK.
+**Panel tab:** a six-line, 24-character dot-matrix control screen with a direction pad, OK, Back and a drag or scroll wheel for values. HOW TO walks through the current order step by step, ticks finished steps and presets the tool with OK.
 
 **Speeds:** each tool picks its own RPM and limits how fast it can go; RPM moves in steps of 10. LOAD lights on the Panel tab show strain on the tool.
 
