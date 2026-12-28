@@ -1,5 +1,5 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, BAR_R } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks } from './scene.js';
 import { loadLevels, presetFor } from './levels.js';
 import { LatheEngine } from './lathe.js';
@@ -7,6 +7,7 @@ import { CncMillEngine, GCodeSimulator } from './mill.js';
 import { evaluate } from './scoring.js';
 import { blueprintSVG } from './blueprint.js';
 import { createAudio } from './audio.js';
+import { createMeasure } from './measure.js';
 import { loadProgress, saveProgress } from './storage.js';
 
 const $ = s => document.querySelector(s);
@@ -14,7 +15,8 @@ const testing = new URLSearchParams(location.search).has('test');
 
 let levels;
 try {
-  levels = await loadLevels();
+  const all = await loadLevels();
+  levels = testing ? all : all.filter(l => l.enabled); // the self-test also covers machines that are switched off
 } catch (e) {
   const box = $('#fatal');
   box.textContent = `Could not load the levels. ${e.message}`;
@@ -63,18 +65,58 @@ const chips = (parent, entries, onPick, initial = 0) => {
   select(parent, parent.children[initial]);
 };
 
-chips($('#tools'), Object.entries(LATHE_TOOLS).map(([k, t]) => [k, t.name]), k => lathe.selectTool(k));
+for (const [k, t] of Object.entries(LATHE_TOOLS)) {
+  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; } });
+}
+select($('#tools'), $('#tools').firstChild);
 [...$('#tools').children].forEach((b, i) => {
   const t = Object.values(LATHE_TOOLS)[i];
-  b.title = `${t.desc}: width ${t.width}, max depth ${t.maxDoc}`;
-  b.append(Object.assign(document.createElement('small'), { textContent: `max ${t.maxDoc}` }));
+  b.title = `${t.desc}: ${mm(t.width)} mm wide, max depth ${mm(t.maxDoc)} mm`;
+  b.append(Object.assign(document.createElement('small'), { textContent: `${+mm(t.maxDoc, 1)} mm` }));
 });
 $('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.target.value; };
 
 // jog: 0 = hold to move continuously, otherwise one exact step per press. X is shown and stepped as diameter.
 let stepSize = 0;
-chips($('#steps'), [[0, 'Hold'], [.01, '0.01'], [.1, '0.1'], [1, '1 mm']], v => { stepSize = v; held.clear(); });
-const stepJog = ([dz, dx], size) => lathe.move(dz * size, dx * size / 2);
+chips($('#steps'), [[0, 'Hold'], [.01, '0.1'], [.1, '1'], [1, '10 mm']], v => { stepSize = v; held.clear(); });
+const stepJog = ([dz, dx], size) => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); };
+
+// power feed, threading, coolant
+let feedRate = .1, pitch = 2;
+chips($('#feeds'), FEEDS.map(f => [f, `${f}`]), f => { feedRate = f; }, 1);
+chips($('#pitches'), PITCHES.map(v => [v, `${v}`]), v => { pitch = v; }, 3);
+$('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; };
+$('#feed-btn').onclick = () => lathe.feed ? lathe.stopCycle() : lathe.startFeed(feedRate);
+$('#thread-btn').onclick = () => lathe.cycle ? lathe.stopCycle() : lathe.startThread(pitch);
+const showCoolant = () => {
+  $('#coolant-btn').textContent = `Coolant ${lathe.coolant ? 'ON' : 'OFF'}`;
+  $('#coolant-btn').classList.toggle('on', lathe.coolant);
+  $('#coolant-btn').setAttribute('aria-pressed', lathe.coolant);
+};
+$('#coolant-btn').onclick = () => { lathe.coolant = !lathe.coolant; showCoolant(); };
+
+// measuring
+const setRpm = v => { lathe.rpm = v; $('#rpm').value = v; $('#rpm-out').value = v; };
+const measure = createMeasure({
+  panel: $('#measure'), group: lathe.group, surface: z => lathe.surface(z),
+  ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < 1.6 ? 'Retract the tool before measuring.' : null,
+});
+let measuring = false;
+function showTab(m) {
+  measuring = m;
+  held.clear();
+  $('#cut-tab').hidden = m;
+  $('#measure-tab').hidden = !m;
+  select($('#tab-cut').parentElement, $(m ? '#tab-measure' : '#tab-cut'));
+  measure.show(m && isLathe());
+}
+$('#tab-cut').onclick = () => showTab(false);
+$('#tab-measure').onclick = () => showTab(true);
+$('#stop-spindle').onclick = () => {
+  lathe.stopCycle();
+  setRpm(0);
+  lathe.move(0, Math.max(0, 2.1 - lathe.toolX));
+};
 
 // G-code builder: no typing, only chips and steppers
 const draft = { cmd: 'G00', x: 0, y: 0, z: SAFE, r: 1 };
@@ -138,7 +180,7 @@ $('#run').onclick = () => {
 /* ---------- orders ---------- */
 function loadOrder() {
   const l = level();
-  $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> · ${index + 1}/${levels.length} · tol ±${l.tolerance} · $${l.payout}${paid.has(l.id) ? ' · paid' : ''}`;
+  $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> · ${index + 1}/${levels.length} · ±${mm(l.tolerance)} mm · $${l.payout}${paid.has(l.id) ? ' · paid' : ''}`;
   $('#order b').textContent = l.name;
   lathe.group.visible = isLathe();
   mill.group.visible = !isLathe();
@@ -146,6 +188,8 @@ function loadOrder() {
   $('#mill-panel').hidden = isLathe();
   $('#legend').hidden = true;
   held.clear();
+  showTab(false);
+  if (isLathe() && !lathe.rpm) setRpm(800);
   sim.program = [];
   assisted = false;
   restart();
@@ -159,10 +203,13 @@ $('#reset').onclick = () => isLathe() ? lathe.reset() : restart();
 $('#submit').onclick = () => {
   const l = level(), e = engine();
   const [actual, target] = isLathe() ? [lathe.radii, lathe.targetRadii] : [mill.heights, mill.targetHeights];
-  const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && assisted });
+  const missing = isLathe() ? (l.features ?? []).filter(f => !lathe.has(f)) : [];
+  if (isLathe()) lathe.stopCycle();
+  const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && assisted, missing });
   e.showHeat(true);
-  const err = `avg error ${res.avgErr.toFixed(3)}`;
-  if (!res.pass) return toast(`FAIL · ${err} > ${l.tolerance}`);
+  const unit = isLathe() ? ' mm' : '', err = `avg error ${isLathe() ? mm(res.avgErr, 3) : res.avgErr.toFixed(3)}${unit}`;
+  if (missing.length) return toast(`FAIL · missing ${missing.map(f => `${f.type} ${+mm(f.z0, 1)}–${+mm(f.z1, 1)} mm`).join(', ')}`);
+  if (!res.pass) return toast(`FAIL · ${err} is over ${isLathe() ? mm(l.tolerance) : l.tolerance}${unit}`);
   if (res.assisted) return toast(`PASS with preset · no pay (${err})`);
   if (paid.has(l.id)) return toast(`PASS · already paid for this order (${err})`);
   paid.add(l.id);
@@ -176,7 +223,7 @@ $('#submit').onclick = () => {
 
 $('#blueprint-btn').onclick = () => {
   const l = level();
-  $('#bp-title').textContent = `${l.name} (tolerance ±${l.tolerance})`;
+  $('#bp-title').textContent = `${l.name} (tolerance ±${mm(l.tolerance)} mm)`;
   $('#bp').innerHTML = blueprintSVG(l);
   $('#modal').showModal();
 };
@@ -189,7 +236,8 @@ let muted = false;
 $('#mute-btn').onclick = e => {
   muted = !muted;
   audio.setMuted(muted);
-  e.target.textContent = `Sound: ${muted ? 'OFF' : 'ON'}`;
+  e.target.textContent = muted ? '🔇' : '🔊';
+  e.target.setAttribute('aria-label', `Sound ${muted ? 'off' : 'on'}`);
 };
 addEventListener('pointerdown', () => audio.unlock());
 addEventListener('keydown', () => audio.unlock());
@@ -202,6 +250,7 @@ for (const b of document.querySelectorAll('[data-jog]')) {
   b.onpointerdown = e => {
     if (e.button) return;
     if (stepSize) return stepJog(d, stepSize);
+    lathe.stopCycle();
     b.setPointerCapture(e.pointerId);
     held.set(b, d);
   };
@@ -213,7 +262,8 @@ addEventListener('keydown', e => {
   fine = e.shiftKey;
   if (!KEYS[e.code] || $('#modal').open || !isLathe() || (e.target.id === 'rpm' && e.code.startsWith('Arrow')) || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
-  if (!stepSize) held.set(e.code, KEYS[e.code]);
+  if (measuring) return;
+  if (!stepSize) { lathe.stopCycle(); held.set(e.code, KEYS[e.code]); }
   else if (!e.repeat) stepJog(KEYS[e.code], stepSize);
 });
 addEventListener('keyup', e => { fine = e.shiftKey; held.delete(e.code); });
@@ -230,13 +280,23 @@ function update(dt) {
   if (sim.pc !== drawnPc) markDone();
   updateSparks(dt);
   $('#legend').hidden = !engine().heated;
-  engine().targetMesh.visible = meshOn && !engine().heated; // the wireframe would muddy the heatmap
+  engine().targetMesh.visible = meshOn && !engine().heated && !measuring; // the wireframe would muddy the heatmap
   const p = mill.pos;
-  $('#dro-panel').textContent = isLathe()
-    ? `Z ${lathe.toolZ.toFixed(2)}   Ø ${(lathe.toolX * 2).toFixed(2)}`
+  const dro = isLathe()
+    ? `Z ${mm(lathe.toolZ)}<small>${lathe.toolZ.toFixed(3)} cm</small>  Ø ${mm(lathe.toolX * 2)}<small>mm</small>`
     : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)} ${mill.toolId}`;
+  if (dro !== drawnDro) $('#dro-panel').innerHTML = drawnDro = dro;
+  if (isLathe()) {
+    $('#heat').value = lathe.heat;
+    $('#feed-btn').textContent = lathe.feed ? 'Stop feed' : 'Start feed';
+    $('#thread-btn').textContent = lathe.cycle ? `Stop (pass ${lathe.cycle.pass}/5)` : 'Start thread cycle';
+    const stop = `Feed and threading stop at Z ${mm(lathe.stopZ, 1)} mm.`;
+    if ($('#stop-out').textContent !== stop) $('#stop-out').textContent = stop;
+    if (measuring) measure.update();
+  }
   $('#run').textContent = sim.running ? 'Pause' : 'Run';
 }
+let drawnDro = '';
 let last = performance.now();
 renderer.setAnimationLoop(now => {
   const dt = Math.min(.05, (now - last) / 1000);

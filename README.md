@@ -14,20 +14,19 @@ Open http://localhost:8000/. Modules and `fetch` do not work from `file://`, so 
 
 ## Controls
 
-**Lathe**
-- Tool chips: ROUGHING, FINISHING, GROOVING (each shows its max depth of cut).
-- RPM slider (0–2000). Touching stock at 50 RPM or below is a crash.
-- Jog with the on-screen buttons, arrow keys or WASD. Step chips: Hold, 0.01, 0.1, 1 mm. Shift = fine jog. Z runs along the bar; X is shown as diameter Ø.
+The mill is switched off for now (`"machines": { "mill": false }` in `data/levels.json`); its code and orders are kept and still self-tested.
 
-**Mill**
-- Build a block from the command chips (G00, G01, G02, G03, M03, M05, T1–T3) and the X/Y/Z/R steppers, then **+ Add block**. G02 is clockwise, G03 anticlockwise, R is the arc radius. Click a block to delete it.
-- **Load preset** fills in the order's solution; **Clear** empties the program. **Step** runs one block; **Run** / **Pause** runs the program.
-- Editing the program restarts from fresh stock.
+**Units:** sizes are shown in mm, with cm beside them. Stock is Ø30 × 80 mm; Z is measured from the chuck end.
 
-**Both**
-- Top bar: **Blueprint**, **Mesh** (ghost target), **Sound**, **Next Order**.
-- Footer: **Reset Stock** (clears the workpiece and its crashes), **Submit Part**.
-- Camera: drag to orbit, scroll to zoom.
+**Cut tab**
+- Tools: ROUGH, FINISH, GROOVE, THREAD, KNURL (each shows its max depth of cut). The tool stops against metal it cannot cut, and against the chuck; that counts as a crash.
+- Jog pad or arrow keys / WASD. Steps: Hold, 0.1, 1, 10 mm. X is stepped and shown as diameter Ø.
+- **Power feed:** pick mm/rev, **Set stop here**, move to the start, **Start feed**.
+- **Threading:** turn the diameter, set the stop at the chuck end of the thread, move to the start, choose THREAD and a pitch, then **Start thread cycle** (five passes, 100–500 RPM).
+- **Knurling:** up to 600 RPM, press no more than 0.3 mm and traverse.
+- **Coolant:** dry heavy cutting builds heat; overheating is a crash.
+
+**Measure tab** (spindle stopped, tool retracted): vernier caliper (outside Ø, groove depth, length), micrometer, steel rule and thread pitch gauge.
 
 ## Orders: `data/levels.json`
 
@@ -35,7 +34,7 @@ Open http://localhost:8000/. Modules and `fetch` do not work from `file://`, so 
 - `id`: unique string; paid orders are remembered by it.
 - `name`, `machine` (`"lathe"` or `"mill"`), `tolerance` (mm, > 0), `payout` (> 0).
 
-**Lathe** adds `profile`: segments `{ "z0", "z1", "r0", "r1" }` that run from z = 0 to z = 8 with no gaps or overlaps. Radius is in mm, 0.25–1.5, linear from r0 to r1. `"curve": "round"` gives a quarter-circle shoulder. Optional `mustFail` lists z ranges that must fail if left uncut.
+**Lathe** may add `features`: `{ "type": "knurl", "z0", "z1" }` or `{ "type": "thread", "z0", "z1", "pitch" }` (pitch in mm), which must be made to pass. It adds `profile`: segments `{ "z0", "z1", "r0", "r1" }` that run from z = 0 to z = 8 with no gaps or overlaps. Lengths and radii in this file are in cm (0.25–1.5 radius), linear from r0 to r1. `"curve": "round"` gives a quarter-circle shoulder. Optional `mustFail` lists z ranges that must fail if left uncut.
 
 **Mill** adds `ops`: `{ "tool", "z", "path" }` items.
 - `tool`: T1, T2 or T3.
@@ -79,4 +78,5 @@ Open http://localhost:8000/?test. `js/selftest.js` checks arc direction and reje
 - `js/levels.js`: loads and validates levels, builds presets and targets. `js/config.js`: machine constants and tools.
 - `js/lathe.js`: lathe simulation. `js/mill.js`: mill simulation and G-code runner. `js/paths.js`: arcs and heightmap cutting.
 - `js/scoring.js`: pass, accuracy, payout, heat colours. `js/storage.js`: saved progress.
+- `js/measure.js`: measuring tools.
 - `js/blueprint.js`: blueprint drawing. `js/audio.js`: sound. `js/selftest.js`: `?test` checks.

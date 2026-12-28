@@ -1,0 +1,17 @@
+/* Measuring panel (js/measure.js). Everything is scoped under .ms; compact for a ~44vh phone panel. */
+.ms{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.ms [hidden]{display:none!important}
+.ms-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.ms-row>button{flex:1 1 0;min-width:0;min-height:40px;padding:6px 4px;font-size:12px;touch-action:manipulation}
+.ms-row input[type=range]{flex:1;min-width:0;min-height:40px;accent-color:#38bdf8}
+.ms-pos{font:700 14px 'JetBrains Mono',monospace;color:#4ade80;min-width:84px;text-align:right}
+.ms-scale{background:#050a14;border:1px solid #324468;border-radius:6px;overflow-x:auto;height:96px}
+.ms-scale svg{display:block;height:96px;width:auto}
+.ms-scale line{stroke:#94a3b8;stroke-width:1}
+.ms-scale line.hi{stroke:#38bdf8;stroke-width:2}
+.ms-scale text{fill:#cbd5e1;font:10px 'JetBrains Mono',monospace;text-anchor:middle}
+.ms-val{min-height:40px;align-items:baseline;gap:8px}
+.ms-val button{flex:0 0 auto}
+.ms-val b{font:700 24px 'JetBrains Mono',monospace;color:#4ade80}
+.ms-val small{font:600 13px 'JetBrains Mono',monospace;color:#94a3b8}
+.ms-status{color:#fbbf24;min-height:1em}

@@ -10,6 +10,7 @@
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/measure.css">
 
 </head>
 <body>
@@ -20,19 +21,41 @@
   <span>Score <b id="score">0</b></span><span>$<b id="cash">0</b></span>
   <button id="blueprint-btn">Blueprint</button>
   <button id="mesh-btn">Mesh: ON</button>
-  <button id="mute-btn">Sound: ON</button>
-  <button id="next-btn">Next Order</button>
+  <button id="mute-btn" aria-label="Sound on">🔊</button>
+  <button id="next-btn" aria-label="Next order">Next ▸</button>
 </header>
 <aside id="side-panel">
   <div id="dro-panel" role="group" aria-label="Digital readout"></div>
   <div class="body" id="lathe-panel">
-    <div class="row" id="tools"></div>
-    <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
-    <div class="row" id="steps" role="group" aria-label="Jog step"></div>
-    <div class="row"><button data-jog="0,-1">▲ In (X−)</button></div>
-    <div class="row"><button data-jog="-1,0">◀ Z−</button><button data-jog="1,0">Z+ ▶</button></div>
-    <div class="row"><button data-jog="0,1">▼ Out (X+)</button></div>
-    <p>Arrow keys or WASD jog too. Shift = fine (in Hold). Ø is the diameter.</p>
+    <div class="row" role="group" aria-label="Lathe view"><button id="tab-cut" class="on" aria-pressed="true">Cut</button><button id="tab-measure" aria-pressed="false">Measure</button></div>
+    <div id="cut-tab">
+      <div class="row" id="tools"></div>
+      <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
+      <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+      <div id="pad">
+        <button data-jog="0,-1">▲ X−</button>
+        <button data-jog="-1,0">◀ Z−</button>
+        <button data-jog="1,0">Z+ ▶</button>
+        <button data-jog="0,1">▼ X+</button>
+        <button id="coolant-btn" aria-pressed="false">Coolant OFF</button>
+      </div>
+      <div class="row"><label for="heat">Heat</label><meter id="heat" min="0" max="1" low=".5" high=".8" optimum="0" value="0"></meter></div>
+      <h2>Power feed</h2>
+      <div class="row" id="feeds" role="group" aria-label="Feed in mm per revolution"></div>
+      <div class="row"><button id="set-stop">Set stop here</button><button id="feed-btn">Start feed</button></div>
+      <p id="stop-out"></p>
+      <div id="thread-tools" hidden>
+        <h2>Thread pitch (mm)</h2>
+        <div class="row" id="pitches"></div>
+        <div class="row"><button id="thread-btn">Start thread cycle</button></div>
+        <p>Turn the diameter first. Set the stop at the chuck end of the thread, move to the start, then run.</p>
+      </div>
+      <p>Arrow keys or WASD jog too. Ø is the diameter; Z is measured from the chuck end.</p>
+    </div>
+    <div id="measure-tab" hidden>
+      <div class="row"><button id="stop-spindle">Stop spindle and retract</button></div>
+      <div id="measure"></div>
+    </div>
   </div>
   <div class="body" id="mill-panel" hidden>
     <div class="row" id="cmds"></div>

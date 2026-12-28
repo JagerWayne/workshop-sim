@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R, LATHE_TOOLS } from './config.js';
+import { LEN, SLICES, BAR_R } from './config.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -14,6 +14,15 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(mid('G02').x < .3 && mid('G02').y < .3, 'G02 direction');
   check(makeMove({ x: 0, y: 0, z: 1 }, { cmd: 'G02', x: 3, y: 0, z: 1, r: 1 }) === null, 'impossible arc accepted');
 
+  // collisions: a refused move leaves the tool outside the metal
+  load(0);
+  lathe.toolZ = 7.5; lathe.toolX = 2; lathe.move(0, -.6);
+  check(Math.abs(lathe.toolX - 1.4) < 1e-6, 'plunge');
+  lathe.reset(); lathe.toolZ = 8.4; lathe.toolX = 1; check(!lathe.move(-1, 0) && lathe.toolZ > 8.3, 'over-deep cut went in');
+  lathe.reset(); lathe.toolZ = 1; check(lathe.move(-2, 0) && !lathe.move(0, -1) && lathe.toolX >= 1.5, 'chuck not solid');
+  lathe.reset(); lathe.rpm = 0; lathe.toolZ = 4; check(!lathe.move(0, -1) && lathe.toolX > 1.499 && lathe.crashes === 1, 'stopped spindle cut');
+  lathe.rpm = 800; lathe.reset();
+
   levels.forEach((level, index) => {
     load(index);
     const fail = (actual, target, what) => check(!evaluate(level, actual, target).pass, `${level.id}: passes with ${what}`);
@@ -24,22 +33,44 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
       for (const [z0, z1] of level.mustFail ?? []) {
         fail(target.map((r, i) => { const z = (i + .5) * LEN / SLICES; return z > z0 && z < z1 ? BAR_R : r; }), target, `${z0}-${z1} uncut`);
       }
-      // turn it for real with the groove tool, in passes no deeper than allowed
-      lathe.selectTool('groove');
+      // turn it for real with the groove tool, through move() so that every collision rule applies
+      lathe.reset();
+      lathe.coolant = true;
+      check(lathe.selectTool('groove'), `${level.id}: tool change refused`);
       for (let pass = BAR_R; pass > .25; pass -= .3) {
         target.forEach((_, i) => {
-          lathe.toolZ = (i + .5) * LEN / SLICES;
+          const z = Math.max(.05, (i + .5) * LEN / SLICES); // the holder cannot go closer to the jaws
           // the tool is wider than a slice, so plunge only as deep as the biggest radius under it allows
           let r = 0;
-          target.forEach((t, k) => { if (Math.abs((k - i) * LEN / SLICES) <= LATHE_TOOLS.groove.width / 2 + 1e-9) r = Math.max(r, t); });
-          lathe.toolX = 2; lathe.cut();
-          lathe.toolX = Math.max(r, pass - .3); lathe.cut();
+          const c = Math.floor(z * SLICES / LEN);
+          for (let k = Math.max(0, c - 10); k <= Math.min(SLICES - 1, c + 10); k++) r = Math.max(r, target[k]);
+          const x = Math.max(r, pass - .3);
+          if (x >= pass) return;
+          lathe.toolZ = z; lathe.toolX = 2; lathe.heat = 0;
+          lathe.move(0, x - 2);
         });
+      }
+      // add the features the level asks for
+      for (const f of level.features ?? []) {
+        check(!lathe.has(f), `${level.id}: has ${f.type} before making it`);
+        if (f.type === 'knurl') {
+          lathe.toolX = 2; lathe.selectTool('knurl'); lathe.rpm = 300;
+          const r = target[Math.round((f.z0 + f.z1) / 2 * SLICES / LEN)];
+          lathe.toolZ = f.z0 + .4; lathe.move(0, r - 2); lathe.move(f.z1 - f.z0 - .8, 0);
+          lathe.move(0, 2 - r);
+        } else {
+          lathe.toolX = 2; lathe.toolZ = 8.3; lathe.selectTool('thread'); lathe.rpm = 300;
+          lathe.stopZ = f.z0 - .05;
+          lathe.startThread(f.pitch);
+          for (let n = 0; n < 5000 && lathe.cycle; n++) lathe.step(.05);
+        }
+        check(lathe.has(f), `${level.id}: ${f.type} not made`);
+        lathe.rpm = 800;
       }
       const res = evaluate(level, lathe.radii, target, { crashes: lathe.crashes });
       report.push(`${level.id} err ${res.avgErr.toFixed(4)} crashes ${lathe.crashes}`);
-      check(res.pass, `${level.id}: cannot be turned to pass, error ${res.avgErr}`);
-      lathe.selectTool('rough');
+      check(res.pass && !lathe.crashes, `${level.id}: cannot be turned cleanly, error ${res.avgErr}, crashes ${lathe.crashes}`);
+      lathe.toolX = 2; lathe.selectTool('rough'); lathe.coolant = false;
       return;
     }
     const target = mill.targetHeights;

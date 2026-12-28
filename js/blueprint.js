@@ -1,5 +1,5 @@
 // Builds the SVG drawing for a level. Numbers only come from validated level data.
-import { LEN, SLICES, SIZE, TOP, MILL_TOOLS } from './config.js';
+import { LEN, SIZE, TOP, MILL_TOOLS, mm } from './config.js';
 import { radiusAt, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 
@@ -17,12 +17,19 @@ function lathe(level) {
   }
   const side = sign => pts.map(([z, r]) => `${(z * S).toFixed(1)},${(-sign * r * S).toFixed(1)}`);
   const labels = level.profile.map(s => {
-    const mid = (s.z0 + s.z1) / 2 * S, dia = s.r0 === s.r1 ? `Ø${(s.r0 * 2).toFixed(2)}` : `Ø${(s.r0 * 2).toFixed(2)}→${(s.r1 * 2).toFixed(2)}${s.curve ? ' R' : ''}`;
-    return `<text x="${mid}" y="${-Math.max(s.r0, s.r1) * S - 8}">${dia}</text><text x="${mid}" y="115">${+(s.z1 - s.z0).toFixed(2)}</text>`;
+    const mid = (s.z0 + s.z1) / 2 * S, dia = s.r0 === s.r1 ? `Ø${mm(s.r0 * 2, 1)}` : `Ø${mm(s.r0 * 2, 1)}→${mm(s.r1 * 2, 1)}${s.curve ? ' R' : ''}`;
+    return `<text x="${mid}" y="${-Math.max(s.r0, s.r1) * S - 8}">${dia}</text><text x="${mid}" y="115">${+mm(s.z1 - s.z0, 1)}</text>`;
   }).join('');
-  return `<svg viewBox="-20 -120 520 250" fill="#e2e8f0" font-size="11" text-anchor="middle">
+  const features = (level.features ?? []).map(f => {
+    const seg = level.profile.find(s => f.z0 >= s.z0 && f.z0 < s.z1), h = seg.r0 * S;
+    const name = f.type === 'knurl' ? 'KNURL' : `M${+mm(seg.r0 * 2, 1)}×${f.pitch}`;
+    return `<rect x="${f.z0 * S}" y="${-h}" width="${(f.z1 - f.z0) * S}" height="${2 * h}" fill="#fbbf2433" stroke="#fbbf24" stroke-dasharray="4 3"/>
+      <text x="${(f.z0 + f.z1) / 2 * S}" y="4" font-weight="700">${name} ${+mm(f.z0, 1)}–${+mm(f.z1, 1)}</text>`;
+  }).join('');
+  return `<svg viewBox="-20 -120 520 270" fill="#e2e8f0" font-size="11" text-anchor="middle">
     <polygon points="${[...side(1), ...side(-1).reverse()].join(' ')}" fill="#38bdf822" stroke="#7dd3fc" stroke-width="2"/>
-    <line x1="-15" x2="${LEN * S + 15}" stroke="#fbbf24" stroke-dasharray="10 4"/>${labels}</svg>`;
+    <line x1="-15" x2="${LEN * S + 15}" stroke="#fbbf24" stroke-dasharray="10 4"/>${features}${labels}
+    <text x="${LEN * S / 2}" y="140">All sizes in mm. Overall ${mm(LEN, 0)} mm (${LEN} cm). Z0 at the chuck end.</text></svg>`;
 }
 
 function mill(level) {

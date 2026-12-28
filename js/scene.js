@@ -14,9 +14,13 @@ export const camera = new THREE.PerspectiveCamera(45, 1, .1, 100);
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = .07;
-const key = new THREE.DirectionalLight(0xffffff, 2.2);
+controls.minDistance = 5; // closer than this the camera ends up inside the part
+controls.maxDistance = 40;
+const key = new THREE.DirectionalLight(0xffffff, 1.7);
 key.position.set(4, 9, 6);
 key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.normalBias = .03; // stops the jagged self-shadow on curved faces
 Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
 const rim = new THREE.DirectionalLight(0x22d3ee, 1.2);
 rim.position.set(-6, 3, -5);
@@ -37,7 +41,7 @@ export function aim(target, dir) {
 }
 new ResizeObserver(frame).observe(view);
 
-export const metal = (color, extra) => new THREE.MeshStandardMaterial({ color, metalness: .65, roughness: .38, ...extra });
+export const metal = (color, extra) => new THREE.MeshStandardMaterial({ color, metalness: .5, roughness: .46, ...extra });
 export const heatMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: .1, roughness: .8 });
 export const mesh = (geo, mat, parent) => {
   const m = new THREE.Mesh(geo, mat);

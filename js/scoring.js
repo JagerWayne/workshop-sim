@@ -1,14 +1,14 @@
 import { CRASH_PENALTY, MAX_PENALTY, HEAT_BAND } from './config.js';
 
 // Pass is on mean absolute error. Crashes and presets only change the pay.
-export function evaluate(level, actual, target, { crashes = 0, assisted = false } = {}) {
+export function evaluate(level, actual, target, { crashes = 0, assisted = false, missing = [] } = {}) {
   let sum = 0;
   for (let i = 0; i < actual.length; i++) sum += Math.abs(actual[i] - target[i]);
-  const avgErr = sum / actual.length, pass = avgErr <= level.tolerance;
+  const avgErr = sum / actual.length, pass = avgErr <= level.tolerance && !missing.length;
   const scale = level.machine === 'lathe' ? 1 : .8;
   const accuracy = Math.max(0, Math.min(100, Math.round((1 - avgErr / scale) * 100)));
   const keep = 1 - Math.min(MAX_PENALTY, crashes * CRASH_PENALTY);
-  return { avgErr, pass, accuracy, crashes, assisted, payout: pass && !assisted ? Math.round(level.payout * accuracy / 100 * keep) : 0 };
+  return { avgErr, pass, missing, accuracy, crashes, assisted, payout: pass && !assisted ? Math.round(level.payout * accuracy / 100 * keep) : 0 };
 }
 
 // Heatmap colour for one point: green in band, amber = material left, red = cut too deep.

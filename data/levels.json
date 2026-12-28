@@ -1,4 +1,5 @@
 {
+  "machines": { "lathe": true, "mill": false },
   "levels": [
     {
       "id": "lathe-shaft", "name": "Stepped Drive Shaft", "machine": "lathe", "tolerance": 0.08, "payout": 250,
@@ -76,6 +77,25 @@
         { "tool": "T2", "z": 0.9, "path": [{ "x": -2, "y": -1 }, { "x": 1, "y": -1 }, { "x": 2, "y": 0, "r": 1, "cw": false }, { "x": 2, "y": 1 }, { "x": 1, "y": 2, "r": 1, "cw": true }, { "x": -2, "y": 2 }] },
         { "tool": "T2", "z": 0.9, "path": [{ "x": -2, "y": -2.5 }, { "x": 2, "y": -2.5 }] }
       ]
+    },
+    {
+      "id": "lathe-knurl", "name": "Knurled Handle", "machine": "lathe", "tolerance": 0.04, "payout": 550,
+      "profile": [
+        { "z0": 0, "z1": 1.5, "r0": 1.3, "r1": 1.3 },
+        { "z0": 1.5, "z1": 6, "r0": 1.1, "r1": 1.1 },
+        { "z0": 6, "z1": 8, "r0": 0.8, "r1": 0.8 }
+      ],
+      "features": [{ "type": "knurl", "z0": 2.5, "z1": 5 }],
+      "mustFail": [[6, 8]]
+    },
+    {
+      "id": "lathe-bolt", "name": "M16 x 2 Bolt", "machine": "lathe", "tolerance": 0.04, "payout": 600,
+      "profile": [
+        { "z0": 0, "z1": 2.5, "r0": 1.2, "r1": 1.2 },
+        { "z0": 2.5, "z1": 8, "r0": 0.8, "r1": 0.8 }
+      ],
+      "features": [{ "type": "thread", "z0": 4.5, "z1": 8, "pitch": 2 }],
+      "mustFail": [[2.5, 8]]
     }
   ]
 }

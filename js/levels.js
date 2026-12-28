@@ -1,13 +1,14 @@
 // Loads data/levels.json, validates it, and builds targets and presets from the data.
-import { LEN, SLICES, BAR_R, MIN_R, SIZE, RES, TOP, SAFE, FLOOR, MILL_TOOLS } from './config.js';
+import { LEN, SLICES, BAR_R, MIN_R, SIZE, RES, TOP, SAFE, FLOOR, MILL_TOOLS, PITCHES } from './config.js';
 import { makeMove, cutHeights } from './paths.js';
 
 export async function loadLevels() {
   const res = await fetch(new URL('../data/levels.json', import.meta.url));
   if (!res.ok) throw new Error(`levels.json: HTTP ${res.status}`);
-  const { levels } = await res.json();
+  const { levels, machines = {} } = await res.json();
   if (!levels?.length) throw new Error('levels.json: no levels');
   levels.forEach(validate);
+  levels.forEach(l => { l.enabled = machines[l.machine] !== false; });
   return levels;
 }
 
@@ -22,6 +23,7 @@ function validate(l) {
       z = s.z1;
     }
     need(Math.abs(z - LEN) < 1e-9, `profile must end at z=${LEN}`);
+    for (const f of l.features ?? []) need(f.z0 >= 0 && f.z1 > f.z0 && f.z1 <= LEN && (f.type === 'knurl' || f.type === 'thread' && PITCHES.includes(f.pitch)), 'bad feature');
     return;
   }
   need(l.machine === 'mill' && l.ops?.length, 'needs machine "lathe" or "mill" with ops');
