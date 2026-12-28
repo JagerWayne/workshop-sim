@@ -143,7 +143,7 @@ export function createMachine(group) {
   const W = bucket();
   put(W, 'steel', box(1.2, .75, 1.2, 0, -.175, 0));            // four-way block, top y 0.2
   for (const sx of [-.38, .38]) for (const sz of [-.35, .35]) put(W, 'black', cyl(.09, .09, .14, sx, .26, sz));
-  put(W, 'black', cyl(.07, .07, .8, .35, .5, 0, 'x'));         // clamp handle
+  put(W, 'black', cyl(.07, .07, .8, .35, .25, 0, 'x'));         // clamp handle
   put(W, 'brass', box(.06, .04, .55, 0, -.5, .85));             // pointer over the dial
   bake(swivel, W, true);
   const face = Object.assign(document.createElement('canvas'), { width: 512, height: 512 });
@@ -158,7 +158,7 @@ export function createMachine(group) {
   }
   const map = new THREE.CanvasTexture(face);
   map.colorSpace = THREE.SRGBColorSpace;
-  const dial = new THREE.Mesh(new THREE.CircleGeometry(1.15, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: .5 }));
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(1.15, 48, Math.PI, Math.PI).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: .5 }));
   dial.position.set(0, -.545, POST);
   post.add(dial);
 
@@ -185,6 +185,7 @@ export function createMachine(group) {
     update(z, x, spin, hidePost, angle = 0, shift = 0) {
       const cz = Math.max(-.5, z + POST * Math.sin(angle));
       sad.position.x = cz;
+      post.position.x = z + POST * Math.sin(angle) - cz; // the holder stays on the shank even when the saddle is at its end
       crs.position.set(cz, 0, x + shift + POST * (Math.cos(angle) - 1));
       swivel.rotation.y = angle;
       post.visible = !hidePost;

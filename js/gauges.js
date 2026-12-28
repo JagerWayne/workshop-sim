@@ -144,6 +144,7 @@ function pitchGauge(parent) {
     g.visible = kind === 'pitch';
     if (!g.visible) return;
     g.position.set(a, ra + .3, 0);
+    g.scale.setScalar(2); g.rotation.x = .7; // tipped towards the operator, or the thin leaves are seen edge-on
     const hit = PITCHES.findIndex(q => pitch != null && Math.abs(q - pitch) < .01);
     leaves.forEach((o, i) => { o.rotation.y = i === hit ? 0 : (i - (hit < 0 ? 2.5 : hit)) * .28; });
   };

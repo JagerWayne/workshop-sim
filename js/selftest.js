@@ -42,6 +42,15 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(lathe.crashes === 1 && lathe.toolZ > .2, 'turned holder passes through the chuck');
   lathe.reset(); lathe.setAngle(0); lathe.selectTool('knurl');
   check(!lathe.setAngle(15) && lathe.angle === 0, 'knurl holder turned');
+  for (const key of ['rough', 'finish', 'groove', 'flat', 'angled', 'round']) {
+    for (const angle of [-45, 0, 30]) {
+      lathe.rpm = 800; lathe.reset(); lathe.toolZ = 4; lathe.selectTool(key); lathe.setAngle(angle);
+      lathe.toolZ = 2; lathe.toolX = 1.6; lathe.startFeed(.4);
+      for (let n = 0; n < 600 && lathe.feed; n++) lathe.step(.05);
+      check(!lathe.crashes && !lathe.feed, `${key} at ${angle}: feed stop hits the chuck`);
+    }
+    lathe.reset(); lathe.setAngle(0);
+  }
   lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough');
 
   levels.forEach((level, index) => {

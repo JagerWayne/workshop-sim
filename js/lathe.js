@@ -375,6 +375,10 @@ export class LatheEngine {
     }
     return ok / (hi - lo + 1) >= .9;
   }
+  // the bar as machined so far, threads included (knurling is only a surface picture)
+  partGeometry() {
+    return barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch });
+  }
   // what the measuring tools touch
   surface(z) {
     if (z < 0 || z > LEN) return { r: 0, depth: 0, pitch: 0 };

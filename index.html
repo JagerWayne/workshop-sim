@@ -29,9 +29,6 @@
   <div class="body" id="lathe-panel">
     <div class="row" role="group" aria-label="Lathe view"><button id="tab-cut" class="on" aria-pressed="true">Cut</button><button id="tab-measure" aria-pressed="false">Measure</button></div>
     <div id="cut-tab">
-      <div class="row" id="tools"></div>
-      <div class="row" id="holder"><label for="angle">Angle</label><button id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0"><button id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
-      <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
       <div class="row" id="steps" role="group" aria-label="Jog step"></div>
       <div id="pad">
         <button data-jog="0,-1">▲ X−</button>
@@ -40,6 +37,10 @@
         <button data-jog="0,1">▼ X+</button>
         <button id="coolant-btn" aria-pressed="false">Coolant OFF</button>
       </div>
+      <div class="row" id="tools"></div>
+      <div class="row" id="holder"><label for="angle">Angle</label><button id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0"><button id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
+      <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
+      
       <div class="row"><label for="heat">Heat</label><meter id="heat" min="0" max="1" low=".5" high=".8" optimum="0" value="0"></meter></div>
       <h2>Power feed</h2>
       <div class="row" id="feeds" role="group" aria-label="Feed in mm per revolution"></div>
@@ -67,7 +68,7 @@
     <p>Z is height from the table (stock top = 1.5). G02 = clockwise arc, G03 = anticlockwise, R = radius. Click a block to delete it.</p>
     <ol id="program"></ol>
   </div>
-  <footer><button id="reset">Reset Stock</button><button id="submit">Submit Part</button></footer>
+  <footer><button id="reset">Reset Stock</button><button id="save-glb" aria-label="Export my part as GLB">⭳ GLB</button><button id="save-obj" aria-label="Export my part as OBJ">⭳ OBJ</button><button id="submit">Submit Part</button></footer>
 </aside>
 <div id="topbox">
   <div id="topbar-view"><span>TOP VIEW</span><button id="zoom-btn" aria-label="Zoom top view">🔍</button><button id="top-btn" aria-pressed="true" aria-label="Show top view">▣</button><button id="lamp-btn" aria-pressed="true" aria-label="Work lamp">💡</button></div>

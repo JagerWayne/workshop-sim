@@ -3,6 +3,7 @@ import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
+import { partFile, download } from './export.js';
 import { createWorkshop } from './workshop.js';
 import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
@@ -207,6 +208,7 @@ function loadOrder() {
   $('#lathe-panel').hidden = !isLathe();
   $('#mill-panel').hidden = isLathe();
   $('#topbox').hidden = !isLathe();
+  $('#save-glb').hidden = $('#save-obj').hidden = !isLathe();
   $('#legend').hidden = true;
   held.clear();
   showTab(false);
@@ -260,6 +262,17 @@ $('#mute-btn').onclick = e => {
   e.target.textContent = muted ? '🔇' : '🔊';
   e.target.setAttribute('aria-label', `Sound ${muted ? 'off' : 'on'}`);
 };
+for (const format of ['glb', 'obj']) {
+  $(`#save-${format}`).onclick = async () => {
+    const name = `${level().id}.${format}`;
+    try {
+      download(await partFile(lathe.partGeometry(), format), name);
+      toast(`Saved your part as ${name}`);
+    } catch {
+      toast('Export failed. Check the connection and try again.');
+    }
+  };
+}
 $('#zoom-btn').onclick = () => topView.zoom();
 $('#top-btn').onclick = e => {
   const box = $('#topscreen');
@@ -310,6 +323,7 @@ function update(dt) {
   if (isLathe()) {
     machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift);
     swarf.step(dt);
+    lathe.toolParts.visible = !measuring;
     lamp.target.position.set(lathe.toolZ + lathe.group.position.x, 0, lathe.toolX * .5);
   }
   audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);

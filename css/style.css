@@ -83,3 +83,4 @@ meter{flex:1;height:14px}
 #holder input{flex:1;min-width:0}
 #holder>button{flex:none}
 #holder output{width:4ch;text-align:right}
+#save-glb,#save-obj{flex:0 0 auto;white-space:nowrap}
