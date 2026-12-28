@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { shared } from './pbr.js';
 import { createSSAO } from './ssao.js';
+import { createVolumetrics } from './volumetrics.js';
 import { BLIT_VERT, BLIT_FRAG } from './shaders/blit.glsl.js';
 
 // Overlays, sparks, sprites and lines must not write depth or occlude the AO: hide them for the prepass.
@@ -19,10 +20,12 @@ function hideOverlays(scene) {
   return () => hidden.forEach(o => { o.visible = true; });
 }
 
-export function createPipeline({ renderer, scene, camera, view, reflection, settings }) {
+export function createPipeline({ renderer, scene, camera, view, reflection, lamp, settings }) {
   const ext = renderer.extensions;
   const hdrOK = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
-  let hdr = null, ssao = null, hdrW = 0, hdrH = 0;
+  let hdr = null, ssao = null, vol = null, hdrW = 0, hdrH = 0;
+  // shortcut: the volumetrics depth is the half-res prepass, so the shafts are raymarched at quarter res.
+  // upgrade: a full-res depth prepass when volumetrics is on.
   let lastW = 0, lastH = 0;
 
   const blit = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.RawShaderMaterial({
@@ -42,11 +45,14 @@ export function createPipeline({ renderer, scene, camera, view, reflection, sett
     else hdr.setSize(w, h);
     if (!ssao) ssao = createSSAO(renderer);
     ssao.setSize(w, h);
+    if (!vol) vol = createVolumetrics(renderer, { steps: 24 });
+    vol.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); // matches the half-res prepass depth
     hdrW = w; hdrH = h;
   }
 
   return {
-    render() {
+    // context.lathe: volumetrics only lights the lathe's work lamp
+    render(context = {}) {
       const w = renderer.domElement.width, h = renderer.domElement.height;
       if (!w || !h) return; // minimised or zero-sized: nothing to draw
       if (w !== lastW || h !== lastH) {
@@ -73,10 +79,16 @@ export function createPipeline({ renderer, scene, camera, view, reflection, sett
       // 2. planar reflection, drawn without the AO term
       if (settings.reflection) reflection?.render();
 
-      // 3. main HDR pass, then the copy to the canvas
+      // 3. main HDR pass
       shared.uSsaoOn.value = settings.ssao ? 1 : 0;
       renderer.setRenderTarget(hdr);
       renderer.render(scene, camera);
+
+      // 4. work-lamp shafts, added onto the HDR buffer. The lamp's shadow map gives occlusion,
+      // so castShadow is on only while the shafts are (it costs every material a texture unit).
+      const shafts = settings.volumetrics && settings.ssao && context.lathe && lamp.visible;
+      lamp.castShadow = !!shafts;
+      if (shafts) vol.render({ camera, lamp, depthTexture: ssao.depthTexture, hdrTarget: hdr });
       blit.material.uniforms.tSrc.value = hdr.texture;
       blit.material.uniforms.uSize.value.set(w, h);
       renderer.setRenderTarget(null);
@@ -85,6 +97,7 @@ export function createPipeline({ renderer, scene, camera, view, reflection, sett
     dispose() {
       hdr?.dispose();
       ssao?.dispose();
+      vol?.dispose();
       blit.geometry.dispose();
       blit.material.dispose();
     },
