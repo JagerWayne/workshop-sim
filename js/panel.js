@@ -4,7 +4,7 @@ import { glyph } from './font5x7.js';
 import { guideSteps } from './guide.js';
 import { LATHE_TOOLS, PITCHES, FEEDS } from './config.js';
 
-const COLS = 19, BODY = 3, DOT = 4, W = 115, H = 48; // 5 rows (title, 3 of body, hint); canvas pixels per dot
+const COLS = 25, BODY = 3, DOT = 4, W = COLS * 6 + 1, H = 48; // 5 rows (title, 3 of body, hint); canvas pixels per dot
 const INK = '#7dfc9a', OFF = '#0f2a1a', BG = '#061309';
 const $ = s => document.querySelector(s);
 const press = sel => $(sel).click();
