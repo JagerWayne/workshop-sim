@@ -1,13 +1,15 @@
-// Scroll chuck (3 or 4 jaw) for the lathe. Spindle along local +X, jaw tips at x = 0, body toward -X.
+// Scroll chuck (3 or 4 jaw) for the lathe. Spindle along local +X; jaw tips at x = 0 (CHUCK_Z in the lathe), body toward -X.
 import * as THREE from 'three';
-import { CHUCK_R } from './config.js';
+import { CHUCK_R, CHUCK_BODY_R, CHUCK_JAW_R } from './config.js';
 
-const FACE = -.25;            // front face of the body; the jaws stand on it up to x = 0
-const BACK = -.85;
+const FACE = -.65;            // front face of the body; the jaws stand on it up to x = 0
+const BACK = -1.2;            // back of the body, against the headstock
+const BODY_R = CHUCK_BODY_R;  // body radius; the jaws overhang it
 const BORE = .42;             // centre bore radius
-const H0 = .42;               // hard jaw radial length from its gripping face
-const LIMIT = CHUCK_R - .03;  // nothing passes the rim
-const KEY_X = -.55;           // key sockets sit mid-body
+const JAW_R = CHUCK_JAW_R;    // jaw radial length from its gripping face; fixed, so jaws only slide
+const JAW_W = .56;            // jaw width across the slot
+const MASTER_TOP = FACE + .04; // master jaw top sits just proud of the face: a visible joint under the hard jaw
+const KEY_X = (FACE + BACK) / 2;
 
 // Shared across both chucks, so dispose() never frees them.
 const STEEL = new THREE.MeshStandardMaterial({ color: 0xc4ccd5, metalness: .8, roughness: .42, side: THREE.DoubleSide });
@@ -48,13 +50,26 @@ function frame(a) {
     new THREE.Vector3(0, -Math.sin(a), Math.cos(a)));
 }
 
-// Hard jaw in its own frame: gripping face at y = 0, sawtooth teeth running across the jaw, stepped and chamfered outer end.
+// Hard jaw in (axial x, radial y) with three risers that each carry serrated teeth. Risers step outward and rise axially,
+// so the outer step is the tallest; the chamfered tip sits at x = 0.
 function hardJawGeometry() {
+  const B = MASTER_TOP;
   const s = new THREE.Shape();
-  s.moveTo(-.2, 0);
-  for (let i = 0; i < 4; i++) { s.lineTo(-.2 + .05 * i + .025, .03); s.lineTo(-.2 + .05 * (i + 1), 0); }
-  s.lineTo(0, H0 - .05); s.lineTo(-.05, H0); s.lineTo(-.1, H0); s.lineTo(-.1, H0 - .08); s.lineTo(-.2, H0 - .08);
-  return new THREE.ExtrudeGeometry(s, { depth: .34, bevelEnabled: false }).translate(0, 0, -.17);
+  // serrations along a riser at radial y = yb from x0 to x1: V teeth cut into the riser
+  const teeth = (x0, yb, x1) => {
+    const m = Math.max(1, Math.round((x1 - x0) / .06)), p = (x1 - x0) / m, d = .03;
+    for (let i = 0; i < m; i++) { s.lineTo(x0 + (i + .5) * p, yb + d); s.lineTo(x0 + (i + 1) * p, yb); }
+  };
+  s.moveTo(B, 0);
+  teeth(B, 0, -.22);
+  s.lineTo(-.22, .22); teeth(-.22, .22, -.1);
+  s.lineTo(-.1, .42); teeth(-.1, .42, 0);
+  s.lineTo(0, .55); s.lineTo(-.05, JAW_R); s.lineTo(B, JAW_R); s.closePath();
+  const hard = new Merge().add(new THREE.ExtrudeGeometry(s, { depth: JAW_W, bevelEnabled: false }).translate(0, 0, -JAW_W / 2), new THREE.Matrix4());
+  // two counterbored socket-head bolts on the upper step, one each side
+  const bolt = new THREE.CylinderGeometry(.07, .07, .04, 16).rotateZ(Math.PI / 2);
+  for (const z of [-.18, .18]) hard.add(bolt.clone().translate(-.08, .32, z), new THREE.Matrix4());
+  return hard.geometry();
 }
 
 // Builds a chuck with n jaws (3 or 4). Returns { group, setJaws, sockets, dispose }.
@@ -63,7 +78,7 @@ export function createChuck(n) {
   const steel = new Merge(), dark = new Merge();
 
   // Body: one lathe surface with chamfered rim and a through bore.
-  const profile = [[BORE, BACK], [CHUCK_R - .05, BACK], [CHUCK_R, BACK + .05], [CHUCK_R, FACE - .05], [CHUCK_R - .05, FACE], [BORE, FACE], [BORE, BACK]]
+  const profile = [[BORE, BACK], [BODY_R - .05, BACK], [BODY_R, BACK + .05], [BODY_R, FACE - .05], [BODY_R - .05, FACE], [BORE, FACE], [BORE, BACK]]
     .map(([r, y]) => new THREE.Vector2(r, y));
   // The lathe revolves about Y; this turns the profile's axial coordinate onto X.
   steel.add(new THREE.LatheGeometry(profile, 48), new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
@@ -71,25 +86,26 @@ export function createChuck(n) {
   // Concentric grooves on the face, raised a hair so they read against the flat face without z-fighting.
   const faceRot = new THREE.Matrix4().makeRotationY(Math.PI / 2); // circles in XY onto the YZ face, normal +X
   const onFace = new THREE.Matrix4().makeTranslation(FACE + .004, 0, 0).multiply(faceRot);
-  for (const r of [1.2, 1.5, 1.78]) dark.add(new THREE.RingGeometry(r, r + .03, 64), onFace);
+  for (const r of [1.2, 1.5, 1.8]) dark.add(new THREE.RingGeometry(r, r + .03, 64), onFace);
 
   for (let k = 0; k < n; k++) {
     const a = 2 * Math.PI * k / n, m = frame(a);
-    // Slot walls on both sides of the master jaw.
-    for (const z of [-.225, .225]) dark.add(new THREE.BoxGeometry(.012, LIMIT - BORE, .03).translate(FACE + .002, (LIMIT + BORE) / 2, z), m);
-    // Counterbored mounting hole between the jaws: dark bottom, lighter lip.
+    // T-slot: dark walls either side of the master jaw
+    for (const z of [-JAW_W / 2 - .03, JAW_W / 2 + .03]) dark.add(new THREE.BoxGeometry(.012, BODY_R - BORE, .03).translate(FACE + .002, (BODY_R + BORE) / 2, z), m);
+    // counterbored mounting hole between the jaws: dark bottom, lighter lip
     const hm = frame(a + Math.PI / n);
     const hole = new THREE.Matrix4().makeTranslation(FACE + .002, 1.0, 0).multiply(faceRot);
     dark.add(new THREE.CircleGeometry(.1, 20), hm.clone().multiply(hole));
     steel.add(new THREE.RingGeometry(.1, .15, 20), hm.clone().multiply(hole));
-    // Square key socket on the rim, its opening facing outward along the jaw.
-    dark.add(new THREE.BoxGeometry(.16, .04, .16).translate(KEY_X, CHUCK_R, 0), m);
+    // rim key socket: bright bezel, dark opening facing outward along the jaw
+    steel.add(new THREE.BoxGeometry(.24, .06, .24).translate(KEY_X, BODY_R, 0), m);
+    dark.add(new THREE.BoxGeometry(.14, .08, .14).translate(KEY_X, BODY_R + .01, 0), m);
   }
 
   group.add(new THREE.Mesh(steel.geometry(), STEEL), new THREE.Mesh(dark.geometry(), DARK));
 
-  // Jaws move radially; master jaw (steel) and hard jaw (serrated) share one group per jaw.
-  const masterGeo = new THREE.BoxGeometry(.1, 1, .42).translate(FACE, .5, 0);
+  // Jaws slide radially; each is a fixed-size master (steel) plus a stepped hard jaw (serrated, bolted).
+  const masterGeo = new THREE.BoxGeometry(FACE + .04 - (FACE - .1), JAW_R, JAW_W).translate(FACE - .03, JAW_R / 2, 0);
   const hardGeo = hardJawGeometry();
   const jaws = [], sockets = [];
   for (let k = 0; k < n; k++) {
@@ -99,23 +115,22 @@ export function createChuck(n) {
     const master = new THREE.Mesh(masterGeo, STEEL), hard = new THREE.Mesh(hardGeo, HARD);
     grp.add(master, hard);
     group.add(grp);
-    jaws.push({ grp, master, hard, a });
+    jaws.push({ grp, a });
 
     // Sockets point radially outward so a key can be aimed straight in.
     const s = new THREE.Object3D();
-    s.position.set(KEY_X, CHUCK_R * Math.cos(a), CHUCK_R * Math.sin(a));
+    s.position.set(KEY_X, BODY_R * Math.cos(a), BODY_R * Math.sin(a));
     s.quaternion.setFromRotationMatrix(frame(a));
     group.add(s);
     sockets.push(s);
   }
 
-  // contacts[k]: radial distance from the spindle axis to jaw k's gripping face. The master jaw runs from there to the rim and the hard jaw is shortened once there is no room left for it.
+  // contacts[k]: radial distance from the spindle axis to jaw k's gripping face. Jaws never change size; the
+  // contact is clamped so the whole jaw stays inside CHUCK_R.
   function setJaws(contacts) {
     jaws.forEach((j, k) => {
-      const c = THREE.MathUtils.clamp(contacts[k], .05, CHUCK_R - .15);
+      const c = THREE.MathUtils.clamp(contacts[k], .05, CHUCK_R - JAW_R);
       j.grp.position.set(0, c * Math.cos(j.a), c * Math.sin(j.a));
-      j.master.scale.y = LIMIT - c;
-      j.hard.scale.y = Math.min(1, (LIMIT - c) / H0);
     });
   }
   setJaws(new Array(n).fill(1));

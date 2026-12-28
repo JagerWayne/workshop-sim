@@ -32,7 +32,9 @@ export const LATHE_TOOLS = {
   knurl:  { name: 'KNURL',  width: .80, maxDoc: .03, reach: .6,  block: .5, rpm: 200, maxRpm: 400, color: 0xcbd5e1, desc: 'Diamond knurling wheel', kind: 'knurl' },
 };
 export const POST = 2.45, ANGLE_MAX = 45;               // tip to holder swivel axis; holder angle limit, degrees
-export const CHUCK_Z = -.2, CHUCK_R = 1.95;            // jaw faces and jaw outer radius
+export const CHUCK_Z = -.2, CHUCK_R = 2.5;             // jaw tips; CHUCK_R is the collision envelope (jaws at full reach)
+export const CHUCK_OFF_R = 1.95;                       // the offset and contact limit keep the old chuck radius
+export const CHUCK_BODY_R = 2.2, CHUCK_JAW_R = .6;     // chuck body radius; jaw radial length (chuck.js draws them)
 export const KNURL_PRESS = .03, KNURL_RPM = 400, THREAD_RPM = 500, THREAD_DEPTH = .6134; // x pitch
 export const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3], FEEDS = [.05, .1, .2, .4];             // mm, mm/rev
 export const mm = (v, d = 2) => (v * 10).toFixed(d);

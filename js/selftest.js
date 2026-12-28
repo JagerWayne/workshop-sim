@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R, K, CHUCK_R } from './config.js';
+import { LEN, SLICES, BAR_R, K, CHUCK_OFF_R } from './config.js';
 import { LATHE_TOOLS, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
 import * as THREE from 'three';
@@ -24,7 +24,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.toolZ = 7.5; lathe.toolX = 2; lathe.move(0, -.6);
   check(Math.abs(lathe.toolX - 1.4) < 1e-6, 'plunge');
   lathe.reset(); lathe.toolZ = 8.4; lathe.toolX = 1; check(!lathe.move(-1, 0) && lathe.toolZ > 8.3, 'over-deep cut went in');
-  lathe.reset(); lathe.toolZ = 1; check(lathe.move(-2, 0) && !lathe.move(0, -1) && lathe.toolX >= 1.5, 'chuck not solid');
+  lathe.reset(); lathe.toolZ = 1; lathe.toolX = lathe.chuckEnv() + .3; check(lathe.move(-2, 0) && !lathe.move(0, -1) && lathe.toolX > lathe.chuckEnv() - 1e-6, "chuck not solid");
   lathe.reset(); lathe.rpm = 0; lathe.toolZ = 4; check(!lathe.move(0, -1) && lathe.toolX > 1.499 && lathe.crashes === 1, 'stopped spindle cut');
   lathe.rpm = 300; lathe.reset(); lathe.selectTool('knurl'); lathe.toolZ = 4; lathe.move(0, -.53);
   lathe.rpm = 0; lathe.crashed = false; lathe.crashes = 0;
@@ -51,7 +51,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     for (const angle of [-45, 0, 30]) {
       lathe.rpm = 800; lathe.reset(); lathe.toolZ = 4; lathe.selectTool(key); lathe.setAngle(angle);
       lathe.toolZ = 2; lathe.toolX = 1.6; lathe.startFeed(.4);
-      for (let n = 0; n < 600 && lathe.feed; n++) lathe.step(.05);
+      for (let n = 0; n < 2000 && lathe.feed; n++) lathe.step(.05); // the bigger chuck stops the feed further off
       check(!lathe.crashes && !lathe.feed, `${key} at ${angle}: feed stop hits the chuck`);
     }
     lathe.reset(); lathe.setAngle(0);
@@ -182,7 +182,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   // chuck: the gripped end reaches from the jaws to the bar start, and every jaw touches the bar at each size and offset
   for (const [len, r] of [[4, .75], [4, 12.5], [40, 6], [100, .75], [100, 12.5]]) {
     lathe.setStock(len, r);
-    const sK = K, lim = Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R));
+    const sK = K, lim = Math.max(0, Math.min(CHUCK_OFF_R * K - BAR_R - .15 * K, .6 * BAR_R));
     for (const off of [0, .9 * lim, -.9 * lim]) {
       lathe.reset(); lathe.setOffset(off);
       const stubStart = (lathe.stub.position.x - lathe.stub.geometry.parameters.height / 2) / sK;

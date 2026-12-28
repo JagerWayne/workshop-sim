@@ -1,6 +1,6 @@
 import { paintMaterial } from './modelimport.js';
 import * as THREE from 'three';
-import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
+import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_BODY_R, CHUCK_JAW_R, CHUCK_OFF_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
@@ -273,7 +273,7 @@ export class LatheEngine {
     this.updateJaws();
   }
   // the most the bar axis may sit from the spindle: the chuck holds the bar and the spindle stays inside it
-  offLimit() { return Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R)); }
+  offLimit() { return Math.max(0, Math.min(CHUCK_OFF_R * K - BAR_R - .15 * K, .6 * BAR_R)); }
   // the bar axis at (y, z) cm from the spindle axis, any direction. Off-centre stock builds the grid; centred round stock does not.
   setAxis(y, z, keepDir = false) {
     const lim = this.offLimit(), m = Math.hypot(y, z);
@@ -381,9 +381,11 @@ export class LatheEngine {
     this.buildTool();
     return true;
   }
+  // the chuck's outline in view units: the body, or a jaw at its contact with its reach, whichever sticks out further
+  chuckEnv() { return Math.max(CHUCK_BODY_R, ...this.faces.map(f => f + CHUCK_JAW_R)); }
   hitsChuck(shape, z, x) {
     // outlines are engine cm, so the chuck's native dimensions are scaled by K as well
-    return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z * K - z) < CHUCK_R * K - x);
+    return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z * K - z) < this.chuckEnv() * K - x);
   }
   hitsCentre(shape, z, x) {
     if (!this.center) return false;
@@ -727,8 +729,8 @@ export class LatheEngine {
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
       // furthest toward the chuck that the turned tool can go at this X
-      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, CHUCK_R * K - this.toolX)));
-      const stop = Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach);
+      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, this.chuckEnv() * K - this.toolX)));
+      const stop = Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach + 1e-3); // a hair clear: the chuck test refuses touching
       const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt * K; // long bars feed K times faster in engine cm
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);
       if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;
