@@ -35,6 +35,7 @@ Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
 const rim = new THREE.DirectionalLight(0x22d3ee, .35);
 rim.position.set(-6, 3, -5);
 scene.add(new THREE.AmbientLight(0xffffff, .25), key, rim);
+export const rimLight = rim; // the quality presets switch it off on Low
 
 // something for the metal to reflect
 // a room with a window onto a procedural sky (no HDRI file is shipped); prefiltered by PMREM

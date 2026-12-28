@@ -19,8 +19,9 @@ uniform float uBias;
 uniform vec3 uKernel[16];
 out vec4 outColor;
 
+// textureLod: these lookups sit inside loops with varying coordinates, where implicit derivatives are undefined
 vec3 viewPos(vec2 uv) {
-  float d = texture(tDepth, uv).r;
+  float d = textureLod(tDepth, uv, 0.0).r;
   vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return v.xyz / v.w;
 }
@@ -57,7 +58,7 @@ uniform mat4 uInvProj;
 out vec4 outColor;
 
 float linZ(vec2 uv) {
-  float d = texture(tDepth, uv).r;
+  float d = textureLod(tDepth, uv, 0.0).r;
   vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   return (v / v.w).z;
 }
@@ -68,7 +69,7 @@ void main() {
   for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
     vec2 o = vec2(float(x), float(y)) / uSize;
     float w = abs(linZ(uv + o) - z0) < 0.05 * abs(z0) + 0.02 ? 1.0 : 0.0;
-    sum += texture(tAO, uv + o).r * w;
+    sum += textureLod(tAO, uv + o, 0.0).r * w;
     wsum += w;
   }
   outColor = vec4(vec3(wsum > 0.0 ? sum / wsum : texture(tAO, uv).r), 1.0);

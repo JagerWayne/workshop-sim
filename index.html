@@ -12,6 +12,7 @@
 </script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/measure.css">
+<link rel="stylesheet" href="css/render.css">
 </head>
 <body>
 <!-- Icons are inline SVG paths from Lucide (ISC licence, https://lucide.dev). -->
@@ -26,6 +27,7 @@
 </header>
 
 <div id="view" role="region" aria-label="3D view of the workpiece">
+  <div id="fps" hidden aria-hidden="true"></div>
   <div id="topbox"><div id="topscreen" role="img" aria-label="Top-down view of the tool"></div></div>
   <div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
   <div id="readout">
@@ -129,6 +131,18 @@
     <button type="button" id="save-glb" data-close aria-label="Export my part as GLB"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part GLB</button>
     <button type="button" id="save-obj" data-close aria-label="Export my part as OBJ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part OBJ</button>
   </div>
+  <fieldset class="gfx" id="gfx">
+    <legend>Graphics</legend>
+    <div class="seg" role="group" aria-label="Quality"><button type="button" data-level="low">Low</button><button type="button" data-level="medium">Medium</button><button type="button" data-level="high">High</button></div>
+    <div class="gfx-toggles">
+      <button type="button" id="gfx-auto" aria-pressed="true" class="on">Auto quality (60 fps)</button>
+      <button type="button" id="gfx-fps" aria-pressed="true" class="on">FPS counter</button>
+      <button type="button" data-effect="ssao" aria-pressed="false">Ambient occlusion</button>
+      <button type="button" data-effect="reflection" aria-pressed="false">Bench reflection</button>
+      <button type="button" data-effect="volumetrics" aria-pressed="false">Lamp shafts</button>
+      <button type="button" data-effect="bloom" aria-pressed="false">Glow</button>
+    </div>
+  </fieldset>
   <p class="menu-note">Jog with the arrow keys or WASD too (not while a slider or dialog has focus).</p>
 </dialog>
 

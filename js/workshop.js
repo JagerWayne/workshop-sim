@@ -271,10 +271,23 @@ export function createWorkshop(scene) {
     const mesh = new THREE.Mesh(geo, mats[key]);
     mesh.castShadow = false;
     mesh.receiveShadow = key === 'concrete' || key === 'wood';
+    mesh.name = key; // setSceneryLevel finds the buckets by name
     g.add(mesh);
   }
 
   scene.add(g);
   g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   return g;
+}
+
+// Background only: the lathe, part, tools and gauges are never in this group.
+// level 0 (Low): hides the pegboard, cabinets, stool and clock; background shadows off.
+// level 1 (Medium): background shadows off. level 2 (High): everything.
+const HIDDEN_AT = [['peg', 'plastic', 'clock'], [], []];
+export function setSceneryLevel(g, level) {
+  for (const m of g.children) {
+    if (!m.isMesh) continue;
+    m.visible = !HIDDEN_AT[level].includes(m.name);
+    m.receiveShadow = level === 2 && (m.name === 'concrete' || m.name === 'wood');
+  }
 }

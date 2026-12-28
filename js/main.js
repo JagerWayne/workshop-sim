@@ -1,14 +1,15 @@
 // App wiring: HUD, side panels, input and the frame loop.
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
-import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, view } from './scene.js';
-import { snapKeyShadow } from './render/shadows.js';
+import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
+import { snapKeyShadow, setShadowSize } from './render/shadows.js';
+import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
 import { createPlanarReflection } from './render/planarReflection.js';
 import { createPipeline } from './render/pipeline.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
 import { partFile, download } from './export.js';
-import { createWorkshop } from './workshop.js';
+import { createWorkshop, setSceneryLevel } from './workshop.js';
 import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
 import { LatheEngine } from './lathe.js';
@@ -61,7 +62,7 @@ const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
 const machine = createMachine(lathe.group);
 swarf = createChips(lathe.group);
-createWorkshop(scene);
+const shop = createWorkshop(scene);
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
 const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2] });
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
@@ -334,6 +335,53 @@ $('#lamp-btn').onclick = e => {
   lamp.visible = !lamp.visible;
   setPressed(e.currentTarget, lamp.visible);
 };
+
+/* ---------- graphics ---------- */
+// The saved choice is the player's; liveLevel is what runs now (auto can step it down). ?test is always Low.
+let gfx = testing ? { level: 'low', auto: false, fps: false, overrides: {} } : loadGraphics();
+let liveLevel = gfx.level;
+const governor = createGovernor(); // reads frame times for the auto step-down
+let dprSeen = devicePixelRatio;
+function applyGraphics() {
+  const cfg = effective(liveLevel, gfx.overrides);
+  Object.assign(graphics, cfg); // the pipeline and the top view read this object
+  renderer.setPixelRatio(Math.min(devicePixelRatio, cfg.dpr));
+  dprSeen = devicePixelRatio;
+  frame();
+  setShadowSize(keyLight, cfg.shadow);
+  rimLight.visible = cfg.rim;
+  setSceneryLevel(shop, cfg.scenery);
+  governor.reset();
+  paintGraphics();
+}
+function paintGraphics() {
+  const on = (b, v) => { b.setAttribute('aria-pressed', v); b.classList.toggle('on', v); };
+  document.querySelectorAll('[data-level]').forEach(b => on(b, b.dataset.level === gfx.level));
+  document.querySelectorAll('[data-effect]').forEach(b => on(b, !!effective(liveLevel, gfx.overrides)[b.dataset.effect]));
+  on($('#gfx-auto'), gfx.auto);
+  on($('#gfx-fps'), gfx.fps);
+}
+function saveAndApply() {
+  if (!testing) saveGraphics(gfx);
+  applyGraphics();
+}
+document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
+  gfx = { ...gfx, level: b.dataset.level, auto: false, overrides: {} }; // a level picked by hand turns auto off
+  liveLevel = gfx.level;
+  saveAndApply();
+});
+$('#gfx-auto').onclick = () => {
+  gfx = { ...gfx, auto: !gfx.auto };
+  liveLevel = gfx.auto ? gfx.level : liveLevel;
+  saveAndApply();
+};
+$('#gfx-fps').onclick = () => { gfx = { ...gfx, fps: !gfx.fps }; saveAndApply(); };
+document.querySelectorAll('[data-effect]').forEach(b => b.onclick = () => {
+  const e = b.dataset.effect;
+  gfx = { ...gfx, overrides: { ...gfx.overrides, [e]: !effective(liveLevel, gfx.overrides)[e] } };
+  saveAndApply();
+});
+applyGraphics();
 addEventListener('pointerdown', () => audio.unlock());
 addEventListener('keydown', () => audio.unlock());
 
@@ -415,8 +463,10 @@ function update(dt) {
 }
 let drawnDro = '';
 let last = performance.now();
+let fpsFrames = 0, fpsSince = performance.now();
 renderer.setAnimationLoop(now => {
-  const dt = Math.min(.05, (now - last) / 1000);
+  const rawMs = now - last;
+  const dt = Math.min(.05, rawMs / 1000);
   last = now;
   update(dt);
   controls.update();
@@ -427,6 +477,21 @@ renderer.setAnimationLoop(now => {
     const z = measuring ? Number($('#measure input[type=range]')?.value ?? 0) / 10 : lathe.toolZ;
     topView.render(z + lathe.group.position.x, measuring ? 0 : lathe.toolX, lathe.heated); // crosshair = tool tip
   }
+  // quality: step down when the median frame misses 60 fps; a change of pixel ratio is applied at once
+  if (!testing && gfx.auto && governor.frame(rawMs, !document.hidden) && liveLevel !== 'low') {
+    liveLevel = LEVELS[LEVELS.indexOf(liveLevel) - 1];
+    applyGraphics();
+  }
+  if (devicePixelRatio !== dprSeen) applyGraphics();
+  fpsFrames++;
+  const t = performance.now();
+  if (t - fpsSince >= 500) {
+    const fps = Math.round(fpsFrames * 1000 / (t - fpsSince));
+    fpsFrames = 0; fpsSince = t;
+    const el = $('#fps');
+    el.hidden = !gfx.fps;
+    el.textContent = `${fps} fps · ${liveLevel.toUpperCase()}${gfx.auto ? ' auto' : ''}`;
+  }
 });
 
 showCash();
@@ -434,6 +499,7 @@ loadOrder();
 $('#loading').hidden = true;
 document.body.dataset.ready = '1'; // index.html's fallback checks this before showing a start-up error
 if (testing) {
+  governorSelfCheck(); // throws, and so fails the self-test start, if the quality rules break
   const { selfTest } = await import('./selftest.js');
   selfTest({ levels, lathe, mill, sim, load: i => { index = i; loadOrder(); } });
 }
