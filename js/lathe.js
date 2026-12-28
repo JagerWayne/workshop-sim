@@ -50,21 +50,34 @@ function* under(poly, z) {
 
 // Surface of revolution from the slice data. Shoulders get doubled rings (hard edge); tapers share rings (smooth).
 // Threaded slices are displaced by angle as well as z, which makes a true helix.
-function barGeo(radii, { depth, pitch, offset = 0, segments = 96, key = () => 0, slices = [] } = {}) {
+// diamond knurl for exports, cm: tooth height and spacing. On screen it is only a texture.
+const KNURL_DEPTH = .025, KNURL_STEP = .2;
+const tri = t => Math.abs(2 * (t - Math.floor(t)) - 1);
+
+function barGeo(radii, { depth, pitch, knurl, offset = 0, segments = 96, key = () => 0, slices = [] } = {}) {
   const rows = [];
   const add = (z, i, r = radii[i] + offset) => {
-    rows.push([z, r, depth?.[i] || 0, pitch?.[i] / 10 || 0]);
+    const teeth = knurl?.[i] && !depth?.[i] ? Math.round(2 * Math.PI * r / KNURL_STEP) : 0; // teeth round the bar
+    rows.push([z, r, depth?.[i] || 0, pitch?.[i] / 10 || 0, teeth]);
     slices.push(i);
   };
   const corner = (z, i, r) => { add(z, i, r); add(z, i, r); };
   corner(0, 0, 0);
   for (let i = 0, from = 0; i < SLICES; i++) {
     const threaded = depth?.[from] > 0;
-    if (!threaded && i + 1 < SLICES && !(depth?.[i + 1] > 0) && Math.abs(radii[i + 1] - radii[from]) < 1e-4 && key(i + 1) === key(from)) continue;
+    // knurled slices go two to a row, fine enough for the teeth
+    const knurled = !threaded && knurl?.[from];
+    const same = i + 1 < SLICES && knurl?.[i + 1] === knurl?.[from] && Math.abs(radii[i + 1] - radii[from]) < 1e-4;
+    if (knurled && i === from && same) continue;
+    if (!threaded && !knurled && i + 1 < SLICES && knurl?.[i + 1] === knurl?.[from] && !(depth?.[i + 1] > 0) && Math.abs(radii[i + 1] - radii[from]) < 1e-4 && key(i + 1) === key(from)) continue;
     const hard = j => j < 0 || j >= SLICES || Math.abs(radii[j] - radii[from]) > .02 || key(j) !== key(from);
     if (threaded) {
       add(from * DZ, from);
       if (!(depth[i + 1] > 0) || Math.abs(radii[i + 1] - radii[i]) > 1e-4 || key(i + 1) !== key(i)) add((i + 1) * DZ, from);
+    }
+    else if (knurled) {
+      add(from * DZ, from);
+      if (!same) add((i + 1) * DZ, from);
     }
     else if (i === from && !hard(from - 1) && !hard(i + 1)) add(sliceZ(from), from);
     else { corner(from * DZ, from); corner((i + 1) * DZ, from); }
@@ -73,10 +86,11 @@ function barGeo(radii, { depth, pitch, offset = 0, segments = 96, key = () => 0,
   corner(LEN, SLICES - 1, 0);
 
   const cols = segments + 1, pos = new Float32Array(rows.length * cols * 3), index = [];
-  rows.forEach(([z, r, d, p], k) => {
+  rows.forEach(([z, r, d, p, teeth], k) => {
     for (let s = 0; s < cols; s++) {
       const a = s / segments * Math.PI * 2;
-      const rr = d && r ? r - d * Math.abs(2 * ((((z / p - s / segments) % 1) + 1) % 1) - 1) : r;
+      const u = z / KNURL_STEP, v = s / segments * teeth; // two opposed spirals of grooves leave diamonds
+      const rr = !r ? r : d ? r - d * tri(z / p - s / segments) : teeth ? r - KNURL_DEPTH * Math.max(tri(u + v), tri(u - v)) : r;
       pos.set([rr * Math.sin(a), z, rr * Math.cos(a)], (k * cols + s) * 3);
       if (k && s) {
         const c = k * cols + s, a0 = c - cols - 1;
@@ -375,9 +389,10 @@ export class LatheEngine {
     }
     return ok / (hi - lo + 1) >= .9;
   }
-  // the bar as machined so far, threads included (knurling is only a surface picture)
+  // the bar as machined so far, with threads and knurl teeth as real surface
   partGeometry() {
-    return barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch });
+    const segments = this.knurl.includes(1) ? 288 : 96; // about six points across each knurl tooth
+    return barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments });
   }
   // what the measuring tools touch
   surface(z) {

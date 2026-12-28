@@ -30,7 +30,7 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Tool holder:** turn it up to ±45° on the protractor (thread and knurl tools stay square). Tools: rough, finish, groove, flat, angled, round, thread, knurl. Chips pile up until Reset Stock.
 
-**Export:** ↓ GLB / ↓ OBJ save the part you machined (GLB in metres, OBJ in millimetres; threads are real geometry, knurling is not).
+**Export:** ↓ GLB / ↓ OBJ save the part you machined (GLB in metres, OBJ in millimetres; threads and knurl teeth are real geometry).
 
 **Measure tab** (spindle stopped, tool retracted): vernier caliper (outside Ø, groove depth, length), micrometer, steel rule and thread pitch gauge.
 

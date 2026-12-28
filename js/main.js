@@ -1,5 +1,5 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, mm } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
@@ -14,9 +14,12 @@ import { blueprintSVG } from './blueprint.js';
 import { createAudio } from './audio.js';
 import { createMeasure } from './measure.js';
 import { loadProgress, saveProgress } from './storage.js';
+import { initUI, openSheet, closeSheet, setChipValues, ask } from './ui.js';
 
 const $ = s => document.querySelector(s);
 const testing = new URLSearchParams(location.search).has('test');
+const setPressed = (b, on) => { b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); };
+const vibrate = ms => navigator.vibrate?.(ms); // feature-detected: not on iOS or desktop
 
 let levels;
 try {
@@ -26,9 +29,11 @@ try {
   const box = $('#fatal');
   box.textContent = `Could not load the levels. ${e.message}`;
   box.hidden = false;
+  vibrate([80, 40, 80]);
   document.title = 'SELF-TEST FAIL';
   throw e;
 }
+initUI();
 
 /* ---------- state ---------- */
 const progress = testing ? { score: 0, cash: 0, paid: [] } : loadProgress();
@@ -46,7 +51,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, 3200);
 }
 let swarf;
-const hooks = { toast, sound: name => audio[name](), chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear() };
+const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear() };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
@@ -84,7 +89,7 @@ $('#angle').oninput = e => turnHolder(Number(e.target.value));
 $('#angle-down').onclick = () => turnHolder(lathe.angle - 5);
 $('#angle-up').onclick = () => turnHolder(lathe.angle + 5);
 for (const [k, t] of Object.entries(LATHE_TOOLS)) {
-  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); } });
+  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); closeSheet(); } });
 }
 select($('#tools'), $('#tools').firstChild);
 [...$('#tools').children].forEach((b, i) => {
@@ -107,14 +112,17 @@ $('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; }
 $('#feed-btn').onclick = () => held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(feedRate);
 $('#thread-btn').onclick = () => held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(pitch);
 const showCoolant = () => {
-  $('#coolant-btn').textContent = `Coolant ${lathe.coolant ? 'ON' : 'OFF'}`;
-  $('#coolant-btn').classList.toggle('on', lathe.coolant);
-  $('#coolant-btn').setAttribute('aria-pressed', lathe.coolant);
+  $('#coolant-btn .st').textContent = lathe.coolant ? 'ON' : 'OFF';
+  setPressed($('#coolant-btn'), lathe.coolant);
 };
 $('#coolant-btn').onclick = () => { lathe.coolant = !lathe.coolant; showCoolant(); };
+$('#feed-stop').onclick = () => lathe.stopCycle(); // always reachable while feeding or threading
 
 // measuring
 const setRpm = v => { lathe.rpm = v; $('#rpm').value = v; $('#rpm-out').value = v; };
+const nudgeRpm = d => setRpm(Math.min(2000, Math.max(0, lathe.rpm + d)));
+$('#rpm-down').onclick = () => nudgeRpm(-50);
+$('#rpm-up').onclick = () => nudgeRpm(50);
 const measure = createMeasure({
   panel: $('#measure'), group: lathe.group, surface: z => lathe.surface(z),
   ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < 1.6 ? 'Retract the tool before measuring.' : null,
@@ -124,6 +132,8 @@ function showTab(m) {
   measuring = m;
   held.clear();
   lathe.stopCycle();
+  closeSheet();
+  $('#side-panel').classList.toggle('measuring', m); // the reading needs the room the footer would take
   $('#cut-tab').hidden = m;
   $('#measure-tab').hidden = !m;
   select($('#tab-cut').parentElement, $(m ? '#tab-measure' : '#tab-cut'));
@@ -201,7 +211,8 @@ $('#run').onclick = () => {
 /* ---------- orders ---------- */
 function loadOrder() {
   const l = level();
-  $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> · ${index + 1}/${levels.length} · ±${mm(l.tolerance)} mm · $${l.payout}${paid.has(l.id) ? ' · paid' : ''}`;
+  // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
+  $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
   $('#order b').textContent = l.name;
   lathe.group.visible = isLathe();
   mill.group.visible = !isLathe();
@@ -209,7 +220,9 @@ function loadOrder() {
   $('#mill-panel').hidden = isLathe();
   $('#topbox').hidden = !isLathe();
   $('#save-glb').hidden = $('#save-obj').hidden = !isLathe();
+  $('#heat').hidden = !isLathe();
   $('#legend').hidden = true;
+  closeSheet();
   held.clear();
   showTab(false);
   if (isLathe() && !lathe.rpm) setRpm(800);
@@ -220,8 +233,18 @@ function loadOrder() {
   clearSparks();
   aim(isLathe() ? [.6, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]);
 }
-$('#next-btn').onclick = () => { index = (index + 1) % levels.length; loadOrder(); };
-$('#reset').onclick = () => isLathe() ? lathe.reset() : restart();
+// Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
+const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .001)
+  || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0); // neither changes the radius
+$('#next-btn').onclick = async () => {
+  if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order')) return;
+  index = (index + 1) % levels.length;
+  loadOrder();
+};
+$('#reset').onclick = async () => {
+  if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
+  isLathe() ? lathe.reset() : restart();
+};
 
 $('#submit').onclick = () => {
   const l = level(), e = engine();
@@ -236,7 +259,7 @@ $('#submit').onclick = () => {
   if (res.assisted) return toast(`PASS with preset · no pay (${err})`);
   if (paid.has(l.id)) return toast(`PASS · already paid for this order (${err})`);
   paid.add(l.id);
-  $('#order').append(' · paid');
+  $('#order').insertAdjacentHTML('beforeend', ' <span class="paid">· paid</span>');
   progress.score += res.accuracy;
   progress.cash += res.payout;
   if (!testing) saveProgress({ ...progress, paid: [...paid] });
@@ -253,14 +276,13 @@ $('#blueprint-btn').onclick = () => {
 let meshOn = true;
 $('#mesh-btn').onclick = e => {
   meshOn = !meshOn;
-  e.target.textContent = `Mesh: ${meshOn ? 'ON' : 'OFF'}`;
+  setPressed(e.currentTarget, meshOn);
 };
 let muted = false;
 $('#mute-btn').onclick = e => {
   muted = !muted;
   audio.setMuted(muted);
-  e.target.textContent = muted ? '🔇' : '🔊';
-  e.target.setAttribute('aria-label', `Sound ${muted ? 'off' : 'on'}`);
+  setPressed(e.currentTarget, !muted);
 };
 for (const format of ['glb', 'obj']) {
   $(`#save-${format}`).onclick = async () => {
@@ -277,11 +299,11 @@ $('#zoom-btn').onclick = () => topView.zoom();
 $('#top-btn').onclick = e => {
   const box = $('#topscreen');
   box.hidden = !box.hidden;
-  e.target.setAttribute('aria-pressed', !box.hidden);
+  setPressed(e.currentTarget, !box.hidden);
 };
 $('#lamp-btn').onclick = e => {
   lamp.visible = !lamp.visible;
-  e.target.setAttribute('aria-pressed', lamp.visible);
+  setPressed(e.currentTarget, lamp.visible);
 };
 addEventListener('pointerdown', () => audio.unlock());
 addEventListener('keydown', () => audio.unlock());
@@ -300,11 +322,14 @@ for (const b of document.querySelectorAll('[data-jog]')) {
   };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held.delete(b);
   b.onclick = e => { if (!e.detail) stepJog(d, stepSize || .1); }; // Enter/Space on a focused button
+  b.oncontextmenu = e => e.preventDefault(); // a long press on a phone must not open the menu
 }
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+// keys belong to sliders, selects, text and open dialogs while those have focus or are open
+const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]');
 addEventListener('keydown', e => {
   fine = e.shiftKey;
-  if (!KEYS[e.code] || $('#modal').open || !isLathe() || (e.target.id === 'rpm' && e.code.startsWith('Arrow')) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!KEYS[e.code] || keysBelongElsewhere(e) || !isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
   if (measuring) return;
   if (!stepSize) { lathe.stopCycle(); held.set(e.code, KEYS[e.code]); }
@@ -340,6 +365,13 @@ function update(dt) {
     $('#heat').value = lathe.heat;
     $('#feed-btn').textContent = lathe.feed ? 'Stop feed' : 'Start feed';
     $('#thread-btn').textContent = lathe.cycle ? `Stop (pass ${lathe.cycle.pass}/5)` : 'Start thread cycle';
+    $('#feed-stop').hidden = !(lathe.feed || lathe.cycle);
+    setChipValues({
+      tool: LATHE_TOOLS[lathe.toolKey]?.name ?? '–',
+      angle: `${lathe.angle}°`,
+      rpm: `${lathe.rpm}`,
+      feed: lathe.cycle ? `P${lathe.cycle.pitch}` : `${feedRate.toFixed(2)}${lathe.feed ? ' on' : ''}`,
+    });
     const stop = `Feed and threading stop at Z ${mm(lathe.stopZ, 1)} mm.`;
     if ($('#stop-out').textContent !== stop) $('#stop-out').textContent = stop;
     if (measuring) measure.update();
@@ -363,6 +395,8 @@ renderer.setAnimationLoop(now => {
 
 showCash();
 loadOrder();
+$('#loading').hidden = true;
+document.body.dataset.ready = '1'; // index.html's fallback checks this before showing a start-up error
 if (testing) {
   const { selfTest } = await import('./selftest.js');
   selfTest({ levels, lathe, mill, sim, load: i => { index = i; loadOrder(); } });

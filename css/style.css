@@ -1,86 +1,175 @@
+/* Portrait phones: header / view / bottom panel stacked. Landscape: view left, panel right. */
+:root{--bg:#0b1020;--panel:#111a30;--line:#24314f;--btn:#1c2945;--btn-line:#324468;--ink:#e2e8f0;--dim:#94a3b8;--acc:#38bdf8;--ok:#4ade80;--t:.18s;--ui-h:48px;--jog:48px}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:14px Inter,system-ui,sans-serif;background:#0b1020;color:#e2e8f0;height:100dvh;overflow:hidden}
-#view{position:fixed;left:0;top:60px;right:340px;bottom:0;touch-action:none}
-#top-bar{position:fixed;inset:0 0 auto 0;height:60px;display:flex;gap:14px;align-items:center;padding:0 14px;background:#111a30;border-bottom:1px solid #24314f;white-space:nowrap}
-#order{flex:1;overflow:hidden;text-overflow:ellipsis;color:#94a3b8}
-#order b{color:#e2e8f0}
-.badge{background:#38bdf8;color:#04121f;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;text-transform:uppercase}
-button{font:600 13px Inter,system-ui,sans-serif;background:#1c2945;color:#e2e8f0;border:1px solid #324468;border-radius:6px;padding:8px 10px;cursor:pointer;user-select:none}
-[data-jog]{touch-action:none}
-button:hover{border-color:#38bdf8}
-button.on{background:#38bdf8;color:#04121f}
-#side-panel{position:fixed;top:60px;right:0;bottom:0;width:340px;display:flex;flex-direction:column;background:#111a30;border-left:1px solid #24314f}
-#dro-panel{font:700 18px 'JetBrains Mono',monospace;color:#4ade80;background:#050a14;padding:10px 14px;white-space:pre}
-.body{flex:1;overflow:auto;padding:12px}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
-.row>button{flex:1}
-input[type=range]{flex:1}
-.step output{font-family:'JetBrains Mono',monospace;width:74px;text-align:center}
-#program{font:500 12px 'JetBrains Mono',monospace;list-style:none}
-#program button{width:100%;text-align:left;font:inherit;margin-bottom:3px}
-#program .done{opacity:.6}
-footer{display:flex;gap:8px;padding:10px;border-top:1px solid #24314f}
-footer button{flex:1}
-#toast{position:fixed;top:72px;left:12px;max-width:80vw;background:#1c2945;border-left:4px solid #38bdf8;padding:10px 14px;border-radius:6px;pointer-events:none;opacity:0;transition:opacity .2s}
-#toast.show{opacity:1}
-dialog{margin:auto;background:#0f2a4a;color:#e2e8f0;border:1px solid #38bdf8;border-radius:10px;padding:16px;width:min(640px,94vw)}
-dialog svg{width:100%;height:auto;max-height:65vh;margin:10px 0}
-[hidden]{display:none!important}
-@media(max-width:768px){
-  #top-bar{height:104px;flex-wrap:wrap;gap:6px;padding:6px 8px;align-content:center;font-size:12px}
-  #top-bar button{padding:6px 8px}
-  #order{flex-basis:100%;order:-1}
-  #brand{display:none}
-  #view{top:104px;right:0;bottom:44vh}
-  #side-panel{top:auto;left:0;width:auto;height:44vh;border-top:1px solid #24314f}
-  #toast{top:152px}
+html{height:100%;background:var(--bg)}
+body{font:14px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+@media (orientation:landscape){
+  body{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+  #top-bar{grid-column:1/-1;grid-row:1}
+  #view{grid-column:1;grid-row:2}
+  #side-panel{grid-column:2;grid-row:2;border-top:0;border-left:1px solid var(--line);overflow:auto}
 }
-@media(max-width:768px) and (max-height:500px){#side-panel{overflow:auto}.body{flex:none}}
-#tools button small{display:block;font-weight:400}
-#legend{position:fixed;left:12px;bottom:12px;background:#111a30e6;border:1px solid #324468;border-radius:6px;padding:6px 10px;font-size:12px}
-#legend i{display:inline-block;width:10px;height:10px;margin:0 4px 0 10px;border-radius:2px}
-#legend i:first-child{margin-left:0}
-#fatal{position:fixed;inset:20% 10% auto;background:#450a0a;border:1px solid #ef4444;border-radius:8px;padding:16px;z-index:9}
-@media(max-width:768px){#legend{bottom:calc(44vh + 8px)}}h2{font-size:12px;text-transform:uppercase;color:#94a3b8;margin:4px 0 6px}
-.body p{margin-bottom:8px;font-size:12px;color:#94a3b8}
-#pad{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:6px;margin-bottom:10px}
-#pad [data-jog]{min-height:40px}
-#pad [data-jog="0,-1"]{grid-area:1/2}
-#pad [data-jog="-1,0"]{grid-area:2/1}
-#pad [data-jog="1,0"]{grid-area:2/3}
-#pad [data-jog="0,1"]{grid-area:2/2}
-#coolant-btn{grid-area:1/3}
-meter{flex:1;height:14px}
-#tools{flex-wrap:nowrap;gap:4px}
-#tools button{padding:6px 2px;font-size:12px}
-#dro-panel small{font-size:11px;font-weight:500;color:#94a3b8;margin-left:4px}
-@media(max-width:768px){
-  #top-bar{gap:4px;font-size:11px}
-  #top-bar button{padding:5px 6px;font-size:11px}
-  #dro-panel{padding:6px 10px}
-  .body{padding:8px}
-  .row{margin-bottom:6px}
-}
-#topbox{position:fixed;top:68px;right:348px;width:260px}
-#topbar-view{display:flex;gap:4px;align-items:center;justify-content:flex-end;font:700 10px 'JetBrains Mono',monospace;color:#94a3b8;margin-bottom:3px}
-#topbar-view span{margin-right:auto;white-space:nowrap}
-#topbar-view button{padding:3px 8px;font-size:12px}
-#topbar-view button[aria-pressed="false"]{opacity:.45}
-#topscreen{height:160px;border:3px solid #0b0f19;border-radius:6px;box-shadow:0 0 0 1px #475569;cursor:pointer;position:relative}
+
+/* header */
+#top-bar{display:flex;align-items:center;gap:10px;height:var(--ui-h);padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+#order{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
+#order b{color:var(--ink)}
+#order .paid{color:var(--ok)}
+.score,.cash{font:700 13px 'JetBrains Mono',monospace;color:var(--dim);white-space:nowrap}
+.score b,.cash b{color:var(--ink)}
+.badge{background:var(--acc);color:#04121f;border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;text-transform:uppercase}
+#menu-btn{flex:none;min-width:48px;min-height:48px;padding:0}
+
+/* 3D view and its overlays. The WebGL canvas is appended last, so overlays need z-index. */
+#view{position:relative;overflow:hidden;min-height:0;min-width:0;touch-action:none;background:var(--bg)}
+#view canvas{position:absolute;left:0;top:0;display:block}
+#topbox{position:absolute;top:8px;right:8px;z-index:2;width:clamp(120px,36%,180px);pointer-events:none}
+#topbox[hidden]{display:none!important}
+#topscreen{width:100%;height:96px;border:2px solid #0b0f19;border-radius:6px;box-shadow:0 0 0 1px #475569;cursor:pointer;position:relative;pointer-events:auto;background:transparent}
 #topscreen::before,#topscreen::after{content:'';position:absolute;background:#4ade8055}
 #topscreen::before{left:50%;top:0;bottom:0;width:1px}
 #topscreen::after{top:50%;left:0;right:0;height:1px}
-#topscreen.big{height:240px}
-@media(max-width:768px){
-  #topbox{top:110px;right:6px;width:150px}
-  #topscreen{height:100px}
-  #topbar-view span{display:none}
-  #topscreen.big{height:170px}
-  #toast{top:auto;bottom:calc(44vh + 38px)}
-}
-#tools{display:grid;grid-template-columns:repeat(4,1fr)}
+#topscreen.big{height:170px}
+#readout{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;background:linear-gradient(#05071000,#050a14e6 45%)}
+#dro-panel{font:700 18px 'JetBrains Mono',monospace;color:var(--ok);padding:10px 12px 4px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#dro-panel small{font-size:11px;font-weight:500;color:var(--dim);margin-left:4px}
+#heat{display:block;width:100%;height:6px;border:0;margin:0 0 0}
+meter::-webkit-meter-bar{background:#0f172a;border:0}
+#legend{position:absolute;left:8px;top:8px;z-index:2;max-width:60%;background:#111a30e6;border:1px solid var(--btn-line);border-radius:6px;padding:6px 8px;font-size:12px;pointer-events:none}
+#legend[hidden]{display:none!important}
+#legend i{display:inline-block;width:10px;height:10px;margin:0 4px 0 8px;border-radius:2px}
+#legend i:first-child{margin-left:0}
+
+/* bottom panel */
+#side-panel{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-top:1px solid var(--line);max-height:64dvh}
+.body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px}
+#mill-panel{overflow:auto}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+.row>button{flex:1}
+input[type=range]{flex:1;min-width:0;min-height:44px;accent-color:var(--acc)}
+#program{font:500 12px 'JetBrains Mono',monospace;list-style:none}
+#program button{width:100%;text-align:left;font:inherit;margin-bottom:3px}
+#program .done{opacity:.6}
+h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;letter-spacing:.03em}
+.body p{margin-bottom:8px;font-size:12px;color:var(--dim)}
+.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin-bottom:8px;background:#0a1224;border:1px solid var(--line);border-radius:10px}
+.seg button{border:0;background:transparent;min-height:48px}
+.seg button.on{background:var(--acc);color:#04121f}
+
+/* jog: steps row, then the cross pad with coolant in the top-left corner */
+#steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
+#steps button{min-height:48px}
+#pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,var(--jog));gap:6px;max-width:300px;margin:0 auto 8px}
+#pad [data-jog]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:none;-webkit-touch-callout:none;font-size:14px;padding:4px}
+#pad [data-jog] .lbl{font-size:12px;line-height:1}
+#pad [data-jog="0,-1"]{grid-area:1/2}
+#pad [data-jog="-1,0"]{grid-area:2/1}
+#pad [data-jog="1,0"]{grid-area:2/3}
+#pad [data-jog="0,1"]{grid-area:3/2}
+#coolant-btn{grid-area:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;padding:4px}
+#coolant-btn .st{font:700 11px 'JetBrains Mono',monospace}
+#coolant-btn.on .st{color:#04121f}
+
+/* the four setting chips */
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:5px 8px;text-align:left;min-width:0}
+.chip .k{font-size:10px;text-transform:uppercase;color:var(--dim);letter-spacing:.04em}
+.chip .v{font:700 13px 'JetBrains Mono',monospace;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip[aria-expanded="true"]{border-color:var(--acc);background:#16294a}
+
+/* the setting sheet, shown in place of the steps and jog pad */
+#sheet{background:#0a1224;border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;max-height:min(40dvh,300px);overflow:auto}
+#sheet[hidden]{display:none!important}
+.sheet-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.sheet-head h2{flex:1;margin:0;color:var(--ink);font-size:13px}
+.sheet-head h2:focus{outline:none}
+#sheet-close{flex:none;min-width:48px;min-height:48px;padding:0}
+#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;padding:4px 2px;font-size:12px}
+#tools button small{display:block;font-weight:400;color:var(--dim);font-size:11px}
+#tools button.on small{color:#04121f}
 #holder{flex-wrap:nowrap}
 #holder input{flex:1;min-width:0}
-#holder>button{flex:none}
-#holder output{width:4ch;text-align:right}
-#save-glb,#save-obj{flex:0 0 auto;white-space:nowrap}
+#holder>button{flex:none;min-width:56px}
+#holder output,#rpm-row output{font:700 14px 'JetBrains Mono',monospace;min-width:52px;text-align:right}
+#rpm-row{flex-wrap:nowrap}
+#rpm-row>button{flex:none;min-width:52px;min-height:48px;padding:0}
+#feeds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#pitches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#stop-out{min-height:1em}
+#thread-tools{margin-top:4px}
+#thread-tools[hidden]{display:none!important}
+
+/* footer: reset and submit, always visible */
+footer{display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel)}
+footer button{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
+#feed-stop{flex:0 0 auto}
+#side-panel.measuring footer{display:none}
+#side-panel.measuring{max-height:none} /* the reading and scale must fit without scrolling: the view gives up the room */
+#submit.primary,button.primary{background:var(--acc);color:#04121f;border-color:var(--acc)}
+button.danger{background:#7f1d1d;border-color:#f87171;color:#fee2e2}
+
+/* generic controls */
+button{font:600 13px Inter,system-ui,sans-serif;background:var(--btn);color:var(--ink);border:1px solid var(--btn-line);border-radius:8px;min-height:48px;padding:8px 10px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background var(--t),border-color var(--t),color var(--t),transform var(--t)}
+button:active{transform:scale(.97)}
+button.on{background:var(--acc);color:#04121f;border-color:var(--acc)}
+button.icon{display:inline-flex;align-items:center;justify-content:center;padding:0}
+button:disabled{opacity:.5;cursor:default}
+@media (hover:hover) and (pointer:fine){button:hover{border-color:var(--acc)}}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+[data-jog]{touch-action:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* menu, confirm and blueprint dialogs */
+dialog{margin:auto;background:#0f2a4a;color:var(--ink);border:1px solid var(--acc);border-radius:12px;padding:14px;width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+dialog::backdrop{background:#020617b3}
+.dlg-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dlg-head h2{flex:1;margin:0;font-size:14px;color:var(--ink)}
+.dlg-head .icon{min-width:48px;min-height:48px}
+.menu-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu-list button{display:flex;align-items:center;gap:8px;justify-content:flex-start;min-height:52px;text-align:left}
+.menu-note{margin-top:10px;font-size:12px;color:var(--dim)}
+#confirm{width:min(360px,calc(100vw - 24px))}
+#confirm p{margin-bottom:12px}
+.dlg-actions{display:flex;gap:8px;justify-content:flex-end}
+.dlg-actions button{min-width:96px;min-height:48px}
+#modal{width:min(640px,calc(100vw - 16px))}
+#modal .dlg-head .zoom{display:flex;gap:6px}
+#modal .dlg-head .zoom button{min-width:48px;min-height:48px}
+#bp{overflow:auto;max-height:58dvh;margin:4px 0 10px;touch-action:pan-x pan-y pinch-zoom;overscroll-behavior:contain;--s:1}
+#bp svg{display:block;width:calc(var(--s) * 100%);max-width:none;height:auto;margin:0 auto}
+#modal>form>button[value=close]{width:100%;min-height:48px}
+
+/* toast, loading, fatal */
+#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:10;max-width:92vw;background:#1c2945;border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity var(--t)}
+#toast.show{opacity:1}
+#loading{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--bg);color:var(--dim)}
+.spinner{width:18px;height:18px;border:2px solid var(--btn-line);border-top-color:var(--acc);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#fatal{position:fixed;left:12px;right:12px;top:30%;z-index:30;background:#450a0a;border:1px solid #ef4444;border-radius:10px;padding:16px;line-height:1.4}
+
+/* phone portrait: the header has room only for the order name, tolerance, score, cash and menu */
+@media (orientation:portrait){
+  #brand,#order .badge,#order .more{display:none}
+  .body{padding:6px 8px}
+  .row{margin-bottom:6px}
+  .seg{margin-bottom:6px;padding:2px}
+  #steps{margin-bottom:6px}
+  #pad{margin-bottom:6px}
+  .chips{margin-bottom:6px}
+  .chip{min-height:48px;padding:4px 8px}
+  footer{padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+  footer button{min-height:48px}
+}
+
+/* phones with a tall viewport keep the view comfortably big */
+@media (max-width:420px) and (orientation:portrait){
+  #topscreen{height:84px}
+  #topscreen.big{height:150px}
+  .chip .k{font-size:9px}
+}
+#order{line-height:1.25}
+#order b{display:block;overflow:hidden;text-overflow:ellipsis}

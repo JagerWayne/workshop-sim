@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
 <title>Precision Shop 3D</title>
 <link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -11,74 +12,156 @@
 </script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/measure.css">
-
 </head>
 <body>
-<div id="view" role="img" aria-label="3D view of the workpiece"></div>
+<!-- Icons are inline SVG paths from Lucide (ISC licence, https://lucide.dev). -->
+<div id="loading" role="status"><span class="spinner" aria-hidden="true"></span><span>Loading the workshop…</span></div>
+
 <header id="top-bar">
   <span class="badge" id="brand">Precision Shop 3D</span>
   <div id="order" role="status"></div>
-  <span>Score <b id="score">0</b></span><span>$<b id="cash">0</b></span>
-  <button id="blueprint-btn">Blueprint</button>
-  <button id="mesh-btn">Mesh: ON</button>
-  <button id="mute-btn" aria-label="Sound on">🔊</button>
-  <button id="next-btn" aria-label="Next order">Next ▸</button>
+  <span class="score">Score <b id="score">0</b></span>
+  <span class="cash">$<b id="cash">0</b></span>
+  <button type="button" id="menu-btn" class="icon" aria-haspopup="dialog" aria-controls="menu" aria-label="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </header>
-<aside id="side-panel">
-  <div id="dro-panel" role="group" aria-label="Digital readout"></div>
+
+<div id="view" role="region" aria-label="3D view of the workpiece">
+  <div id="topbox"><div id="topscreen" role="img" aria-label="Top-down view of the tool"></div></div>
+  <div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
+  <div id="readout">
+    <div id="dro-panel" role="group" aria-label="Digital readout"></div>
+    <meter id="heat" min="0" max="1" low=".5" high=".8" optimum="0" value="0" aria-label="Tool heat"></meter>
+  </div>
+</div>
+
+<aside id="side-panel" aria-label="Machine controls">
   <div class="body" id="lathe-panel">
-    <div class="row" role="group" aria-label="Lathe view"><button id="tab-cut" class="on" aria-pressed="true">Cut</button><button id="tab-measure" aria-pressed="false">Measure</button></div>
+    <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true">Cut</button><button type="button" id="tab-measure" aria-pressed="false">Measure</button></div>
     <div id="cut-tab">
-      <div class="row" id="steps" role="group" aria-label="Jog step"></div>
-      <div id="pad">
-        <button data-jog="0,-1">▲ X−</button>
-        <button data-jog="-1,0">◀ Z−</button>
-        <button data-jog="1,0">Z+ ▶</button>
-        <button data-jog="0,1">▼ X+</button>
-        <button id="coolant-btn" aria-pressed="false">Coolant OFF</button>
+      <div id="jog">
+        <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+        <div id="pad">
+          <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span class="st">OFF</span></button>
+          <button type="button" data-jog="0,-1" aria-label="Jog X minus, up"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg><span class="lbl">X−</span></button>
+          <button type="button" data-jog="-1,0" aria-label="Jog Z minus, left"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="lbl">Z−</span></button>
+          <button type="button" data-jog="1,0" aria-label="Jog Z plus, right"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span class="lbl">Z+</span></button>
+          <button type="button" data-jog="0,1" aria-label="Jog X plus, down"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="lbl">X+</span></button>
+        </div>
       </div>
-      <div class="row" id="tools"></div>
-      <div class="row" id="holder"><label for="angle">Angle</label><button id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0"><button id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
-      <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
-      
-      <div class="row"><label for="heat">Heat</label><meter id="heat" min="0" max="1" low=".5" high=".8" optimum="0" value="0"></meter></div>
-      <h2>Power feed</h2>
-      <div class="row" id="feeds" role="group" aria-label="Feed in mm per revolution"></div>
-      <div class="row"><button id="set-stop">Set stop here</button><button id="feed-btn">Start feed</button></div>
-      <p id="stop-out"></p>
-      <div id="thread-tools" hidden>
-        <h2>Thread pitch (mm)</h2>
-        <div class="row" id="pitches"></div>
-        <div class="row"><button id="thread-btn">Start thread cycle</button></div>
-        <p>Turn the diameter first. Set the stop at the chuck end of the thread, move to the start, then run.</p>
+
+      <section id="sheet" aria-labelledby="sheet-title" hidden>
+        <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button type="button" id="sheet-close" class="icon" aria-label="Close setting"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+        <div data-part="tool" hidden><div id="tools" role="group" aria-label="Lathe tool"></div></div>
+        <div data-part="angle" hidden>
+          <div class="row" id="holder"><button type="button" id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0" aria-label="Holder angle"><button type="button" id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
+        </div>
+        <div data-part="rpm" hidden>
+          <div class="row" id="rpm-row"><button type="button" id="rpm-down" class="icon" aria-label="Spindle 50 rpm slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input id="rpm" type="range" min="0" max="2000" step="50" value="800" aria-label="Spindle speed in rpm"><button type="button" id="rpm-up" class="icon" aria-label="Spindle 50 rpm faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><output id="rpm-out">800</output></div>
+        </div>
+        <div data-part="feed" hidden>
+          <div class="row" id="feeds" role="group" aria-label="Feed in mm per revolution"></div>
+          <div class="row"><button type="button" id="set-stop">Set stop here</button><button type="button" id="feed-btn">Start feed</button></div>
+          <p id="stop-out"></p>
+          <div id="thread-tools" hidden>
+            <h2>Thread pitch (mm)</h2>
+            <div class="row" id="pitches" role="group" aria-label="Thread pitch in mm"></div>
+            <div class="row"><button type="button" id="thread-btn">Start thread cycle</button></div>
+            <p>Turn the diameter first. Set the stop at the chuck end of the thread, move to the start, then run.</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="chips" role="group" aria-label="Current settings">
+        <button type="button" class="chip" data-sheet="tool" aria-expanded="false" aria-controls="sheet"><span class="k">Tool</span><span class="v" id="v-tool">–</span></button>
+        <button type="button" class="chip" data-sheet="angle" aria-expanded="false" aria-controls="sheet"><span class="k">Angle</span><span class="v" id="v-angle">0°</span></button>
+        <button type="button" class="chip" data-sheet="rpm" aria-expanded="false" aria-controls="sheet"><span class="k">RPM</span><span class="v" id="v-rpm">800</span></button>
+        <button type="button" class="chip" data-sheet="feed" aria-expanded="false" aria-controls="sheet"><span class="k">Feed</span><span class="v" id="v-feed">0.10</span></button>
       </div>
-      <p>Arrow keys or WASD jog too. Ø is the diameter; Z is measured from the chuck end.</p>
     </div>
     <div id="measure-tab" hidden>
-      <div class="row"><button id="stop-spindle">Stop spindle and retract</button></div>
+      <div class="row"><button type="button" id="stop-spindle">Stop spindle and retract</button></div>
       <div id="measure"></div>
     </div>
   </div>
+
   <div class="body" id="mill-panel" hidden>
     <div class="row" id="cmds"></div>
     <div id="steppers"></div>
-    <div class="row"><button id="add">+ Add block</button></div>
-    <div class="row"><button id="preset">Load preset</button><button id="clear">Clear</button></div>
-    <div class="row"><button id="step">Step</button><button id="run">Run</button></div>
+    <div class="row"><button type="button" id="add">+ Add block</button></div>
+    <div class="row"><button type="button" id="preset">Load preset</button><button type="button" id="clear">Clear</button></div>
+    <div class="row"><button type="button" id="step">Step</button><button type="button" id="run">Run</button></div>
     <p>Z is height from the table (stock top = 1.5). G02 = clockwise arc, G03 = anticlockwise, R = radius. Click a block to delete it.</p>
     <ol id="program"></ol>
   </div>
-  <footer><button id="reset">Reset Stock</button><button id="save-glb" aria-label="Export my part as GLB">↓ GLB</button><button id="save-obj" aria-label="Export my part as OBJ">↓ OBJ</button><button id="submit">Submit Part</button></footer>
-</aside>
-<div id="topbox">
-  <div id="topbar-view"><span>TOP VIEW</span><button id="zoom-btn" aria-label="Zoom top view">🔍</button><button id="top-btn" aria-pressed="true" aria-label="Show top view">▣</button><button id="lamp-btn" aria-pressed="true" aria-label="Work lamp">💡</button></div>
-  <div id="topscreen" role="img" aria-label="Top-down view of the tool"></div>
-</div>
-<div id="toast" role="status"></div>
-<div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
-<div id="fatal" role="alert" hidden></div>
-<dialog id="modal" aria-labelledby="bp-title"><form method="dialog"><b id="bp-title"></b><div id="bp"></div><button>Close</button></form></dialog>
 
+  <footer id="actions">
+    <button type="button" id="feed-stop" class="danger" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop feed</button>
+    <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
+    <button type="button" id="submit" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Submit Part</button>
+  </footer>
+</aside>
+
+<dialog id="menu" aria-labelledby="menu-title">
+  <div class="dlg-head"><h2 id="menu-title">Menu</h2><button type="button" id="menu-close" class="icon" aria-label="Close menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="menu-list">
+    <button type="button" id="blueprint-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>Blueprint</button>
+    <button type="button" id="mesh-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Mesh</button>
+    <button type="button" id="mute-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
+    <button type="button" id="lamp-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
+    <button type="button" id="top-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Top view</button>
+    <button type="button" id="zoom-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>Zoom top view</button>
+    <button type="button" id="next-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></svg>Next order</button>
+    <button type="button" id="save-glb" data-close aria-label="Export my part as GLB"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part GLB</button>
+    <button type="button" id="save-obj" data-close aria-label="Export my part as OBJ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part OBJ</button>
+  </div>
+  <p class="menu-note">Jog with the arrow keys or WASD too (not while a slider or dialog has focus).</p>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-msg">
+  <form method="dialog">
+    <p id="confirm-msg"></p>
+    <div class="dlg-actions"><button type="submit" value="no">Cancel</button><button type="submit" value="yes" class="primary" id="confirm-yes">OK</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+<div id="fatal" role="alert" hidden></div>
+<dialog id="modal" aria-labelledby="bp-title">
+  <form method="dialog">
+    <div class="dlg-head"><b id="bp-title"></b><span class="zoom"><button type="button" id="bp-out" aria-label="Zoom blueprint out">−</button><button type="button" id="bp-fit" aria-label="Reset blueprint zoom">Fit</button><button type="button" id="bp-in" aria-label="Zoom blueprint in">+</button></span></div>
+    <div id="bp"></div>
+    <button value="close">Close</button>
+  </form>
+</dialog>
+
+<script>
+  // Runs before the modules have finished: shows why the workshop did not start (no WebGL, blocked CDN, script error)
+  // instead of leaving a blank screen. Main.js sets data-ready once the scene is up.
+  (function () {
+    var fatal = document.getElementById('fatal');
+    function fail(msg) {
+      if (document.body.dataset.ready || !fatal.hidden) return;
+      document.getElementById('loading').hidden = true;
+      fatal.textContent = msg;
+      fatal.hidden = false;
+      document.title = 'Precision Shop 3D: not started';
+      if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+    }
+    var probe = document.createElement('canvas');
+    if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) {
+      fail('This browser has no WebGL, so the 3D view cannot start. Turn on hardware acceleration or try another browser.');
+    }
+    addEventListener('error', function () {
+      fail('The workshop failed to start. Reload the page; if it keeps happening, check the connection, the 3D library loads from a CDN.');
+    });
+    addEventListener('unhandledrejection', function () {
+      fail('The workshop failed to start. Reload the page; if it keeps happening, check the connection, the 3D library loads from a CDN.');
+    });
+    setTimeout(function () {
+      fail('Still loading after 20 seconds. Check the connection, then reload.');
+    }, 20000);
+  })();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

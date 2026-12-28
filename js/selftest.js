@@ -60,6 +60,17 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
   }
   geo.dispose();
+  // knurling must reach the exported mesh as grooves in the surface
+  lathe.knurl.fill(1, 200, 450);
+  const k = lathe.partGeometry(), q = k.attributes.position;
+  let low = 9, high = 0;
+  for (let i = 0; i < q.count; i++) {
+    if (q.getY(i) < 2.1 || q.getY(i) > 4.4) continue;
+    const r = Math.hypot(q.getX(i), q.getZ(i));
+    low = Math.min(low, r); high = Math.max(high, r);
+  }
+  check(high - low > .02 && high <= BAR_R + 1e-4, `knurl missing from export: ${low.toFixed(3)} to ${high.toFixed(3)}`);
+  k.dispose(); lathe.knurl.fill(0);
   check(Math.abs(volume / (Math.PI * BAR_R ** 2 * LEN) - 1) < .01, `bar faces inwards, volume ${volume.toFixed(2)}`);
 
   levels.forEach((level, index) => {
