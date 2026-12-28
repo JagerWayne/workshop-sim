@@ -34,6 +34,8 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Panel tab:** a five-line dot-matrix control screen with a direction pad, OK, Back and a drag or scroll wheel for values. HOW TO walks through the current order step by step, ticks finished steps and presets the tool with OK.
 
+**Speeds:** each tool picks its own RPM and limits how fast it can go; RPM moves in steps of 10. LOAD lights on the Panel tab show strain on the tool.
+
 **Measure tab** (spindle stopped, tool retracted): vernier caliper (outside Ø, groove depth, length), micrometer, steel rule and thread pitch gauge.
 
 ## Orders: `data/levels.json`

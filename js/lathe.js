@@ -126,6 +126,7 @@ export class LatheEngine {
   knurl = new Uint8Array(SLICES);
   toolKey = 'rough';
   angle = 0; // holder angle, degrees
+  strain = 0; // load on the tool for the warning lights, 1 = at its limit
   rpm = 800;
   coolant = false;
   // hooks: { toast(msg), sound(name) }
@@ -246,6 +247,7 @@ export class LatheEngine {
     this.dirty = true;
   }
   crash(msg) {
+    this.strain = 1.2;
     if (this.crashed) return; // one crash per contact, not one per substep
     this.crashed = true;
     this.crashes++;
@@ -295,15 +297,25 @@ export class LatheEngine {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
       if (!this.knurl[i]) { if (this.heated) this.showHeat(false); this.knurl[i] = 1; this.dirty = true; }
+      this.strain = .5 + .4 * this.rpm / KNURL_RPM; this.idle = 0;
     }
     return touched;
   }
+  // smoothed, so one uneven slice does not flash the lights
+  strainTo(load) {
+    this.strain = this.strain * .7 + load * .3;
+    this.idle = 0;
+  }
   cut(x, t, depth, dist) {
+    let removed = 0; // side view area taken off in this substep
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
       if (this.radii[i] <= x + h) continue;
+      removed += (this.radii[i] - x - h) * DZ;
       this.radii[i] = x + h;
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
     }
+    // per unit of travel: the depth when turning, the width when plunging
+    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm));
     this.hooks.chips(this.toolZ, this.toolX, depth, dist, !this.coolant);
     if (this.heated) this.showHeat(false);
     this.dirty = true;
@@ -366,6 +378,7 @@ export class LatheEngine {
       this.knurl[i] = 0;
     }
     if (hi >= lo) {
+      this.strain = .35 + c.pitch / 8; this.idle = 0; // coarser threads pull harder
       if (this.heated) this.showHeat(false);
       this.dirty = true;
       this.hooks.sound('cut');
@@ -436,6 +449,7 @@ export class LatheEngine {
       if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;
     }
     this.idle += dt;
+    if (this.idle > .15) this.strain = Math.max(0, this.strain - dt * 2);
     if (this.idle > .4) this.heat = Math.max(0, this.heat - dt * (this.coolant ? .6 : .2));
     this.carriage.position.set(this.toolZ, 0, this.toolX);
     if (this.coolant && this.rpm > 50) emitSparks(this.group.position.x + this.toolZ, .3, this.toolX + .15, 1, 0x60a5fa);

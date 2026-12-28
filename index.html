@@ -56,7 +56,7 @@
           <div class="row" id="holder"><button type="button" id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0" aria-label="Holder angle"><button type="button" id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
         </div>
         <div data-part="rpm" hidden>
-          <div class="row" id="rpm-row"><button type="button" id="rpm-down" class="icon" aria-label="Spindle 50 rpm slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input id="rpm" type="range" min="0" max="2000" step="50" value="800" aria-label="Spindle speed in rpm"><button type="button" id="rpm-up" class="icon" aria-label="Spindle 50 rpm faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><output id="rpm-out">800</output></div>
+          <div class="row" id="rpm-row"><button type="button" id="rpm-down" class="icon" aria-label="Spindle 10 rpm slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><input id="rpm" type="range" min="0" max="1200" step="10" value="800" aria-label="Spindle speed in rpm"><button type="button" id="rpm-up" class="icon" aria-label="Spindle 10 rpm faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><output id="rpm-out">800</output></div>
         </div>
         <div data-part="feed" hidden>
           <div class="row" id="feeds" role="group" aria-label="Feed in mm per revolution"></div>
@@ -79,6 +79,7 @@
       </div>
     </div>
     <div id="panel-tab" hidden>
+      <div id="leds" role="img" aria-label="Tool load lights"><span>LOAD</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>OVERLOAD</b></div>
       <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
       <div id="lcd-keys" role="group" aria-label="Control screen buttons">
         <button type="button" class="key back" data-key="back">BACK</button>

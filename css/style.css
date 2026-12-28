@@ -194,3 +194,15 @@ dialog::backdrop{background:#020617b3}
 /* the heat meter's default white track read as a stray bar */
 #heat::-webkit-meter-bar{background:#1e293b;border:0}
 .seg:has(#tab-panel){grid-template-columns:repeat(3,1fr)}
+/* tool load lights: green, amber, red */
+#leds{display:flex;align-items:center;justify-content:center;gap:5px;margin-bottom:6px;font:700 10px/1 monospace;color:#94a3b8}
+#leds i{width:13px;height:13px;border-radius:50%;background:#123322;box-shadow:inset 0 0 0 1px #0006}
+#leds i:nth-of-type(n+5){background:#3a2c0c}
+#leds i:nth-of-type(n+7){background:#3a1313}
+#leds i.on{background:#22c55e;box-shadow:0 0 7px #22c55e}
+#leds i.on:nth-of-type(n+5){background:#fbbf24;box-shadow:0 0 7px #fbbf24}
+#leds i.on:nth-of-type(n+7){background:#ef4444;box-shadow:0 0 8px #ef4444}
+#leds b{color:#3a1313}
+#leds.over b{color:#ef4444;animation:blink .5s steps(2,start) infinite}
+@keyframes blink{to{visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#leds.over b{animation:none}}

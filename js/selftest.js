@@ -1,5 +1,6 @@
 // Open the page with ?test. Checks every level in data/levels.json.
 import { LEN, SLICES, BAR_R } from './config.js';
+import { LATHE_TOOLS } from './config.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -51,6 +52,12 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     }
     lathe.reset(); lathe.setAngle(0);
   }
+  // the load lights: a shallow pass stays low, a full-depth pass runs them near the limit
+  lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough');
+  const peak = x => { lathe.reset(); lathe.strain = 0; lathe.toolZ = 8.6; lathe.toolX = x; lathe.move(-2, 0); return lathe.strain; };
+  const light = peak(1.4), heavy = peak(1.06);
+  check(light > .1 && light < .4 && heavy > .85 && heavy <= 1.1, `load lights: ${light.toFixed(2)} light, ${heavy.toFixed(2)} heavy`);
+  for (const [k, t] of Object.entries(LATHE_TOOLS)) check(t.rpm <= t.maxRpm, `${k}: picks a speed above its own limit`);
   lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough');
   // signed volume is positive only when every face points outwards; an inside-out bar looks see-through
   const geo = lathe.partGeometry(), p = geo.attributes.position, ix = geo.index.array;

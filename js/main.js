@@ -90,7 +90,7 @@ $('#angle').oninput = e => turnHolder(Number(e.target.value));
 $('#angle-down').onclick = () => turnHolder(lathe.angle - 5);
 $('#angle-up').onclick = () => turnHolder(lathe.angle + 5);
 for (const [k, t] of Object.entries(LATHE_TOOLS)) {
-  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); closeSheet(); } });
+  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); closeSheet(); toolSpeed(); } });
 }
 select($('#tools'), $('#tools').firstChild);
 [...$('#tools').children].forEach((b, i) => {
@@ -121,9 +121,15 @@ $('#feed-stop').onclick = () => lathe.stopCycle(); // always reachable while fee
 
 // measuring
 const setRpm = v => { lathe.rpm = v; $('#rpm').value = v; $('#rpm-out').value = v; };
-const nudgeRpm = d => setRpm(Math.min(2000, Math.max(0, lathe.rpm + d)));
-$('#rpm-down').onclick = () => nudgeRpm(-50);
-$('#rpm-up').onclick = () => nudgeRpm(50);
+const nudgeRpm = d => setRpm(Math.min(+$('#rpm').max, Math.max(0, lathe.rpm + d)));
+// each tool picks its own speed and caps the control, so it cannot be run far too fast
+function toolSpeed() {
+  const t = LATHE_TOOLS[lathe.toolKey];
+  $('#rpm').max = t.maxRpm;
+  setRpm(t.rpm);
+}
+$('#rpm-down').onclick = () => nudgeRpm(-10);
+$('#rpm-up').onclick = () => nudgeRpm(10);
 const measure = createMeasure({
   panel: $('#measure'), group: lathe.group, surface: z => lathe.surface(z),
   ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < 1.6 ? 'Retract the tool before measuring.' : null,
@@ -144,7 +150,7 @@ function showTab(m) {
 // seen from the tailstock side and closer, the gauge frames show their shape
 const lookAtLathe = m => aim([.8, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
 const panel = createPanel({ canvas: $('#lcd'), keys: $('#lcd-keys'), lathe, level });
-$('#tab-panel').onclick = () => {
+function openPanel() {
   showTab(false);
   lookAtLathe(false);
   $('#cut-tab').hidden = true;
@@ -152,7 +158,8 @@ $('#tab-panel').onclick = () => {
   $('#side-panel').classList.add('measuring'); // same room as the measure tab: no footer
   select($('#tab-cut').parentElement, $('#tab-panel'));
   panel.update();
-};
+}
+$('#tab-panel').onclick = openPanel;
 $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
 $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
 $('#stop-spindle').onclick = () => {
@@ -222,7 +229,6 @@ $('#run').onclick = () => {
 
 /* ---------- orders ---------- */
 function loadOrder() {
-  if (!$('#panel-tab').hidden) showTab(false);
   const l = level();
   // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
   $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
@@ -238,13 +244,15 @@ function loadOrder() {
   closeSheet();
   held.clear();
   showTab(false);
-  if (isLathe() && !lathe.rpm) setRpm(800);
+  if (isLathe()) toolSpeed();
   sim.program = [];
   assisted = false;
   restart();
   engine().load(l);
   clearSparks();
   aim(isLathe() ? [.6, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]);
+  if (isLathe() && !testing) openPanel(); // the control screen is the normal way in
+  panel.reset();
 }
 // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
 const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .001)
@@ -358,7 +366,12 @@ function update(dt) {
     for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
   } else sim.tick(dt);
   engine().step(dt);
-  if (!$('#panel-tab').hidden) panel.update();
+  if (!$('#panel-tab').hidden) {
+    panel.update();
+    const lit = Math.ceil(Math.min(1, lathe.strain) * 8 - .2);
+    document.querySelectorAll('#leds i').forEach((led, i) => led.classList.toggle('on', i < lit));
+    $('#leds').classList.toggle('over', lathe.strain >= .97);
+  }
   if (isLathe()) {
     machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift);
     swarf.step(dt);

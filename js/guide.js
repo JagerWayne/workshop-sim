@@ -13,7 +13,7 @@ export function guideSteps(level, lathe) {
     }
     return true;
   };
-  const steps = [{ title: 'SPINDLE', text: 'OK SETS RPM 800\nAND COOLANT ON', setup: { rpm: 800, coolant: true } }];
+  const steps = [{ title: 'SPINDLE', text: 'OK TURNS COOLANT ON\nEACH TOOL SETS\nITS OWN RPM', setup: { coolant: true } }];
 
   // biggest diameters first, so every later cut starts from a smaller bar
   const cuts = level.profile.filter(s => Math.min(s.r0, s.r1) < BAR_R - .001)
@@ -29,14 +29,14 @@ export function guideSteps(level, lathe) {
       : narrow
         ? `GROOVE TO Ø${d(s.r0)}\n1 Z TO ${z(s.z1 - half)}\n2 X- TO Ø${d(s.r0)}\n3 X+ OUT\n4 Z 1.5 TO CHUCK\n5 REPEAT 2-4\nLAST CUT AT Z${end}`
         : `1 Z+ TO 85\n2 X- TO Ø${d(s.r0)}\n3 Z- TO ${end}\n4 X+ OUT TO Ø34\n5 Z+ BACK\nMAX ${max}MM Ø A PASS`;
-    steps.push({ title: `${tool} Ø${d(Math.min(s.r0, s.r1))}`, text, done: cutTo(s.z0, s.z1), setup: { tool: key, rpm: 800 } });
+    steps.push({ title: `${tool} Ø${d(Math.min(s.r0, s.r1))}`, text, done: cutTo(s.z0, s.z1), setup: { tool: key } });
   }
   for (const f of level.features ?? []) {
     const dia = d(target[Math.floor((f.z0 + f.z1) / 2 / LEN * SLICES)]), edge = LATHE_TOOLS.knurl.width / 2;
     steps.push(f.type === 'knurl'
-      ? { title: 'KNURL', setup: { tool: 'knurl', rpm: 400 }, done: () => lathe.has(f),
+      ? { title: 'KNURL', setup: { tool: 'knurl' }, done: () => lathe.has(f),
           text: `1 Z TO ${z(f.z1 - edge)}\n2 X- IN 0.1 STEPS\n  UNTIL Ø${+(dia - .4).toFixed(1)}\n3 Z- TO ${z(f.z0 + edge)}\n4 X+ OUT` }
-      : { title: `M${dia}X${f.pitch}`, setup: { tool: 'thread', rpm: 500, pitch: f.pitch }, done: () => lathe.has(f),
+      : { title: `M${dia}X${f.pitch}`, setup: { tool: 'thread', pitch: f.pitch }, done: () => lathe.has(f),
           text: `1 X TO Ø${dia + 2}\n2 Z TO ${z(f.z0)}\n3 FEED MENU:\n  SET STOP HERE\n4 Z+ TO ${z(Math.min(f.z1 + .2, LEN + .2))}\n5 START THREAD\nWAIT FOR 5 PASSES` });
   }
   steps.push({ title: 'SUBMIT', text: `CHECK Ø IN MEASURE\nWITHIN ${+(tol * 10).toFixed(2)} MM\nTHEN SUBMIT PART` });
