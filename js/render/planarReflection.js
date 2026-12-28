@@ -49,6 +49,7 @@ export function createPlanarReflection(renderer, options) {
   const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(cx, y + .02, cz);
   const mesh = new THREE.Mesh(geo, material);
   mesh.castShadow = mesh.receiveShadow = false;
+  mesh.layers.set(1); // the main camera enables layer 1; the top view draws layer 0 only, so it gets no mirror
   scene.add(mesh);
 
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
