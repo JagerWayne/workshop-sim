@@ -217,6 +217,22 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.hooks.toast = m => { toast = m; }; lathe.crash('test'); lathe.hooks.toast = hooked;
   check(toast.includes('Pay is reduced'), `paid crash text: ${toast}`);
   check(LEN === 8 && K === 1 && SLICES === 800, 'stock restored');
+  // step sizes: the Cut tab's step row (the panel's switch clicks the same buttons) starts at 1 mm and moves Z and
+  // diameter by exactly the chosen size, down to 0.01 mm; a 0.01 mm diameter cut takes metal off the bar
+  const stepBtn = v => [...document.querySelectorAll('#steps button')].find(b => +b.dataset.v === v);
+  const jogBtn = d => document.querySelector(`[data-jog="${d}"]`);
+  check(stepBtn(.1).getAttribute('aria-pressed') === 'true', 'default step is not 1 mm');
+  check(['0.01', '0.1', '1', '10'].every((t, i) => document.querySelectorAll('[data-step]')[i]?.textContent === t), 'panel step switch labels');
+  lathe.rpm = 0; lathe.reset(); lathe.toolZ = 4; lathe.toolX = 2; // outside the bar: nothing to cut
+  stepBtn(.001).click();
+  let z0 = lathe.toolZ; jogBtn('1,0').click();
+  check(Math.abs(lathe.toolZ - z0 - .001) < 1e-9, `0.01 mm Z step moved ${((lathe.toolZ - z0) * 10).toFixed(4)} mm`);
+  let x0 = lathe.toolX; jogBtn('0,1').click();
+  check(Math.abs(lathe.toolX - x0 - .0005) < 1e-9, `0.01 mm diameter step moved ${((lathe.toolX - x0) * 20).toFixed(4)} mm`);
+  lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough'); lathe.toolZ = 4; lathe.toolX = 1.5;
+  jogBtn('0,-1').click();
+  check(!lathe.crashes && Math.abs(lathe.radii[400] - 1.4995) < 2e-4, `0.01 mm diameter cut left radius ${lathe.radii[400].toFixed(5)}`);
+  stepBtn(.1).click(); lathe.reset();
   load(0);
   console.log(report.join('\n'));
   if (failures.length) console.error('SELF-TEST FAIL\n' + failures.join('\n'));

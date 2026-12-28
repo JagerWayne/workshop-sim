@@ -82,17 +82,40 @@
     </div>
     <div id="panel-tab" hidden>
       <div id="leds" role="img" aria-label="Tool load lights"><span>LOAD</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>OVERLOAD</b></div>
-      <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
-      <div id="lcd-keys" role="group" aria-label="Control screen buttons">
-        <button type="button" class="key back" data-key="back">BACK</button>
-        <div class="dpad">
+      <div id="panel-top">
+        <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
+        <div id="wheel" role="slider" tabindex="0" aria-label="Value wheel: drag or scroll up and down" aria-orientation="vertical" aria-valuenow="0" aria-valuetext="menu: turn to scroll"></div>
+      </div>
+      <div id="panel-grid">
+        <div class="pg-axis" role="group" aria-label="Wheel and arrows drive">
+          <button type="button" data-axis="z" aria-pressed="false" aria-label="Wheel drives Z, the position along the bar">Z</button>
+          <button type="button" data-axis="x" aria-pressed="false" aria-label="Wheel drives diameter">Ø</button>
+          <button type="button" data-axis="menu" aria-pressed="true" class="on" aria-label="Wheel scrolls the menu">MENU</button>
+        </div>
+        <button type="button" id="p-tool" class="pg-tool" aria-label="Switch to the next tool">TOOL</button>
+        <div class="pg-step" role="group" aria-label="Step size in mm">
+          <button type="button" data-step=".001" aria-pressed="false">0.01</button>
+          <button type="button" data-step=".01" aria-pressed="false">0.1</button>
+          <button type="button" data-step=".1" aria-pressed="true" class="on">1</button>
+          <button type="button" data-step="1" aria-pressed="false">10</button>
+        </div>
+        <button type="button" id="p-feed" class="pg-feed" aria-pressed="false" aria-label="Power feed and thread cycle">FEED</button>
+        <button type="button" id="p-rpm-down" class="pg-rpm" aria-label="Spindle 10 rpm slower">RPM−</button>
+        <button type="button" id="p-spin" class="pg-spin" aria-label="Spindle stop or run">STOP</button>
+        <button type="button" id="p-rpm-up" class="pg-rpm" aria-label="Spindle 10 rpm faster">RPM+</button>
+        <button type="button" id="p-coolant" class="pg-cool" aria-pressed="false" aria-label="Coolant">COOL</button>
+        <button type="button" id="p-reset" class="pg-reset">RESET</button>
+        <div class="dpad" role="group" aria-label="Control screen buttons">
+          <button type="button" class="key back" data-key="back">BACK</button>
           <button type="button" class="key up" data-key="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l7 9H5z"/></svg></button>
+          <span class="key-gap" aria-hidden="true"></span>
           <button type="button" class="key left" data-key="left" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12l9-7v14z"/></svg></button>
           <button type="button" class="key ok" data-key="ok">OK</button>
           <button type="button" class="key right" data-key="right" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12l-9 7V5z"/></svg></button>
+          <span class="key-gap" aria-hidden="true"></span>
           <button type="button" class="key down" data-key="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17l-7-9h14z"/></svg></button>
+          <button type="button" id="p-submit" class="key submit">SUBMIT</button>
         </div>
-        <div id="wheel" role="slider" tabindex="0" aria-label="Value wheel: drag or scroll up and down" aria-orientation="vertical" aria-valuenow="0" aria-valuetext="turn to change"></div>
       </div>
     </div>
     <div id="measure-tab" hidden>

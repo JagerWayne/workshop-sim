@@ -99,7 +99,7 @@ const select = (parent, chosen) => [...parent.children].forEach(c => {
   c.setAttribute('aria-pressed', c === chosen);
 });
 const chips = (parent, entries, onPick, initial = 0) => {
-  entries.forEach(([value, text]) => { const b = button(parent, text, () => { onPick(value); select(parent, b); }); });
+  entries.forEach(([value, text]) => { const b = button(parent, text, () => { onPick(value); select(parent, b); }); b.dataset.v = value; });
   select(parent, parent.children[initial]);
 };
 
@@ -122,9 +122,10 @@ select($('#tools'), $('#tools').firstChild);
 });
 $('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.target.value; };
 
-// jog: 0 = hold to move continuously, otherwise one exact step per press. X is shown and stepped as diameter.
-let stepSize = 0;
-chips($('#steps'), [[0, 'Hold'], [.01, '0.1'], [.1, '1'], [1, '10 mm'], [10, '100 mm']], v => { stepSize = v; held.clear(); });
+// jog: 0 = hold to move continuously, otherwise one exact step per press. Values are cm (1 mm = .1); X is shown and
+// stepped as diameter. Default 1 mm. The panel's step switch clicks these same buttons, so both always agree.
+let stepSize = .1;
+chips($('#steps'), [[0, 'Hold'], [.001, '0.01'], [.01, '0.1'], [.1, '1'], [1, '10'], [10, '100']], v => { stepSize = v; held.clear(); }, 3);
 const stepJog = ([dz, dx], size) => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); };
 
 // power feed, threading, coolant
@@ -171,7 +172,18 @@ function showTab(m) {
 }
 // seen from the tailstock side and closer, the gauge frames show their shape
 const lookAtLathe = m => aim([.8 + (LEN / K - 8) / 2, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
-const panel = createPanel({ canvas: $('#lcd'), keys: $('#lcd-keys'), lathe, level });
+const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level });
+// the control screen's own switches: tool, spindle, coolant, feed and reset run the Cut tab's controls
+const cycleTool = () => { const keys = Object.keys(LATHE_TOOLS); $('#tools').children[(keys.indexOf(lathe.toolKey) + 1) % keys.length].click(); };
+$('#p-tool').onclick = cycleTool;
+$('#p-rpm-down').onclick = () => nudgeRpm(-10);
+$('#p-rpm-up').onclick = () => nudgeRpm(10);
+// STOP stops the spindle and any feed or thread cycle; RUN brings the tool's own speed back (the tool stays where it is)
+$('#p-spin').onclick = () => { if (lathe.rpm > 0) { lathe.stopCycle(); setRpm(0); } else toolSpeed(); };
+$('#p-coolant').onclick = () => $('#coolant-btn').click();
+$('#p-feed').onclick = () => { if (lathe.feed || lathe.cycle) lathe.stopCycle(); else $('#feed-btn').click(); };
+$('#p-reset').onclick = () => $('#reset').click();
+$('#p-submit').onclick = () => $('#submit').click();
 function openPanel() {
   showTab(false);
   lookAtLathe(false);
@@ -279,7 +291,8 @@ function loadOrder() {
   panel.reset();
 }
 // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
-const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .001)
+// .0001 cm: a 0.01 mm diameter step is a radius of .0005 cm, so it still counts as a cut
+const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .0001)
   || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0) || lathe.shaped; // neither changes the radius
 /* ---------- free mode ---------- */
 // Free stock: any length and diameter from the dialog, or an SVG part. Nothing is paid, saved or checked.
@@ -454,7 +467,8 @@ for (const b of document.querySelectorAll('[data-jog]')) {
 }
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 // keys belong to sliders, selects, text and open dialogs while those have focus or are open
-const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]');
+// the control screen takes the arrows itself (panel.js), so the tool does not also jog
+const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden;
 addEventListener('keydown', e => {
   fine = e.shiftKey;
   if (!KEYS[e.code] || keysBelongElsewhere(e) || !isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -501,6 +515,13 @@ function update(dt) {
     $('#feed-btn').textContent = lathe.feed ? 'Stop feed' : 'Start feed';
     $('#thread-btn').textContent = lathe.cycle ? `Stop (pass ${lathe.cycle.pass}/5)` : 'Start thread cycle';
     $('#feed-stop').hidden = !(lathe.feed || lathe.cycle);
+    // control screen: the same state, in the buttons of the panel
+    const setText = (sel, t) => { if ($(sel).textContent !== t) $(sel).textContent = t; };
+    setText('#p-tool', `TOOL ${LATHE_TOOLS[lathe.toolKey]?.name ?? ''}`);
+    setText('#p-spin', lathe.rpm > 0 ? 'STOP' : 'RUN');
+    setPressed($('#p-feed'), !!(lathe.feed || lathe.cycle));
+    setPressed($('#p-coolant'), lathe.coolant);
+    setText('#p-coolant', lathe.coolant ? 'COOL ON' : 'COOL');
     setChipValues({
       tool: LATHE_TOOLS[lathe.toolKey]?.name ?? '–',
       angle: `${lathe.angle}°`,

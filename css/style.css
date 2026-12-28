@@ -4,7 +4,7 @@
 html{height:100%;background:var(--bg)}
 body{font:14px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 @media (orientation:landscape){
-  body{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}
+  body{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr)}
   #top-bar{grid-column:1/-1;grid-row:1}
   #view{grid-column:1;grid-row:2}
   #side-panel{grid-column:2;grid-row:2;border-top:0;border-left:1px solid var(--line);overflow:auto}
@@ -59,8 +59,8 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 .seg button.on{background:var(--acc);color:#04121f}
 
 /* jog: steps row, then the cross pad with coolant in the top-left corner */
-#steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
-#steps button{min-height:48px}
+#steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:6px}
+#steps button{min-height:48px;padding:8px 2px;font-size:12px}
 #pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,var(--jog));gap:6px;max-width:300px;margin:0 auto 8px}
 #pad [data-jog]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:none;-webkit-touch-callout:none;font-size:14px;padding:4px}
 #pad [data-jog] .lbl{font-size:12px;line-height:1}
@@ -174,21 +174,44 @@ dialog::backdrop{background:#020617b3}
 #order{line-height:1.25}
 #order b{display:block;overflow:hidden;text-overflow:ellipsis}
 /* dot-matrix control screen */
-#lcd{display:block;margin:0 auto 8px;border:6px solid #1f2937;border-radius:10px;box-sizing:content-box}
-#lcd-keys{display:flex;align-items:center;justify-content:center;gap:14px;user-select:none;-webkit-user-select:none}
+/* LCD beside the wheel (the wheel stretches to the LCD's height); below it an 8 x 3 grid:
+   switches, tool, feed and spindle on the left five columns, the d-pad in the right three */
+#panel-top{display:flex;gap:6px;align-items:stretch;justify-content:center;margin-bottom:6px;user-select:none;-webkit-user-select:none}
+#lcd{display:block;flex:none;border:3px solid #1f2937;border-radius:8px;box-sizing:content-box}
+#panel-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(40px,auto));gap:4px;user-select:none;-webkit-user-select:none}
+#panel-grid>button,#panel-grid>.pg-axis,#panel-grid>.pg-step{min-height:40px;padding:0 2px;font-size:12px}
+#panel-grid button{min-width:0}
+.pg-axis{grid-column:1/4;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:2px;background:#0a1224;border:1px solid var(--line);border-radius:10px}
+.pg-axis button{border:0;background:transparent;min-height:40px;padding:0;font-size:12px}
+.pg-axis button.on{background:var(--acc);color:#04121f}
+.pg-tool{grid-column:4/6;grid-row:1;line-height:1.15}
+.pg-step{grid-column:1/5;grid-row:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:2px;background:#0a1224;border:1px solid var(--line);border-radius:10px}
+.pg-step button{border:0;background:transparent;min-height:40px;padding:0;font-size:13px}
+.pg-step button.on{background:var(--acc);color:#04121f}
+.pg-feed{grid-column:5;grid-row:2}
+.pg-rpm{grid-row:3}
+.pg-spin{grid-row:3;grid-column:2}
+.pg-cool{grid-column:4;grid-row:3}
+.pg-reset{grid-column:5;grid-row:3}
+#p-rpm-down{grid-column:1}
+#p-rpm-up{grid-column:3}
+.pg-reset,.pg-cool{font-size:11px}
+/* the d-pad: BACK in the top-left corner, SUBMIT in the bottom-right */
+.dpad{grid-column:6/9;grid-row:1/4;display:grid;grid-template:repeat(3,minmax(40px,1fr))/repeat(3,minmax(40px,1fr));gap:4px;min-height:0}
 /* raised keys that sink when pressed */
-#lcd-keys .key{background:linear-gradient(#3b4a66,#243049);border:1px solid #0b1020;box-shadow:inset 0 1px 0 #ffffff33,0 4px 0 #0b1020,0 6px 8px #0006;color:#e8eefc;font-weight:700;padding:0;display:grid;place-items:center;touch-action:manipulation}
-#lcd-keys .key:active{transform:translateY(3px);box-shadow:inset 0 1px 0 #ffffff22,0 1px 0 #0b1020}
-#lcd-keys svg{width:22px;height:22px;fill:currentColor}
-.dpad{display:grid;grid-template:repeat(3,54px)/repeat(3,54px);gap:4px}
-.dpad .up{grid-area:1/2;border-radius:14px 14px 6px 6px}
-.dpad .left{grid-area:2/1;border-radius:14px 6px 6px 14px}
-.dpad .right{grid-area:2/3;border-radius:6px 14px 14px 6px}
-.dpad .down{grid-area:3/2;border-radius:6px 6px 14px 14px}
-#lcd-keys .dpad .ok{grid-area:2/2;border-radius:50%;background:linear-gradient(#7dd3fc,#0ea5e9);color:#04121f}
-#lcd-keys .back{width:62px;height:62px;border-radius:50%;font-size:12px}
-/* ridged thumbwheel; the ridges follow the finger */
-#wheel{width:56px;height:170px;border-radius:14px;border:3px solid #0b1020;cursor:ns-resize;touch-action:none;
+.dpad .key{background:linear-gradient(#3b4a66,#243049);border:1px solid #0b1020;box-shadow:inset 0 1px 0 #ffffff33,0 3px 0 #0b1020,0 4px 6px #0006;color:#e8eefc;font-weight:700;padding:0;display:grid;place-items:center;touch-action:manipulation;min-height:40px;font-size:11px}
+.dpad .key:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #ffffff22,0 1px 0 #0b1020}
+.dpad svg{width:20px;height:20px;fill:currentColor}
+.dpad .up{grid-area:1/2;border-radius:12px 12px 6px 6px}
+.dpad .left{grid-area:2/1;border-radius:12px 6px 6px 12px}
+.dpad .right{grid-area:2/3;border-radius:6px 12px 12px 6px}
+.dpad .down{grid-area:3/2;border-radius:6px 6px 12px 12px}
+.dpad .ok{grid-area:2/2;border-radius:50%;background:linear-gradient(#7dd3fc,#0ea5e9);color:#04121f}
+.dpad .back{grid-area:1/1;border-radius:50%;font-size:10px}
+.dpad .submit{grid-area:3/3;border-radius:50%;background:linear-gradient(#4ade80,#16a34a);color:#04121f;font-size:9px}
+.dpad .key-gap{display:block}
+/* ridged thumbwheel beside the LCD; the ridges follow the finger */
+#wheel{flex:0 0 46px;min-height:110px;border-radius:12px;border:3px solid #0b1020;cursor:ns-resize;touch-action:none;
   background:linear-gradient(#000c,#0000 30%,#ffffff1f 50%,#0000 70%,#000c),repeating-linear-gradient(#556685 0 6px,#1a2338 6px 14px);
   background-position:0 0,0 var(--turn,0px);box-shadow:0 4px 8px #0008}
 /* the heat meter's default white track read as a stray bar */
