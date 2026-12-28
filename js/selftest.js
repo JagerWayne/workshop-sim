@@ -3,7 +3,7 @@ import { LEN, SLICES, BAR_R, K, CHUCK_R } from './config.js';
 import { LATHE_TOOLS, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
 import * as THREE from 'three';
-import { modelStock, triangles } from './modelimport.js';
+import { modelStock, triangles, bakePaint } from './modelimport.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -272,6 +272,13 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(Math.abs(inner - 1) < 1e-3 && Math.abs(outer - Math.SQRT2) < 1e-3, `model section ${inner} to ${outer}`);
   lathe.bar.turn(0, 10, .5); lathe.reset();
   check(Math.abs(lathe.bar.minMax(5)[1] - Math.SQRT2) < 1e-3, 'reset did not restore the model');
+  // the model's own colours: a red box stays red on screen and in the exported picture
+  const red = modelStock(triangles(new THREE.Mesh(new THREE.BoxGeometry(20, 20, 60), new THREE.MeshBasicMaterial({ color: 0xff0000 })), .1));
+  lathe.setStock(red.length, red.radius, { free: true, model: Object.assign(red, { own: true }) });
+  const px = () => Array.from(lathe.paint.data.slice((5 * lathe.paint.cols + 300) * 4, (5 * lathe.paint.cols + 300) * 4 + 3));
+  check(red.coloured && !model.coloured && px().join() === '255,0,0', `model colour ${lathe.paint && px()}`);
+  const baked = bakePaint(lathe.partGeometry(), lathe.paint);
+  check(baked.canvas.getContext('2d').getImageData(300, 100, 1, 1).data[0] === 255 && baked.geometry.attributes.uv.count === baked.geometry.attributes.position.count, 'painted export');
   lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));

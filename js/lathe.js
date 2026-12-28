@@ -1,3 +1,4 @@
+import { paintMaterial } from './modelimport.js';
 import * as THREE from 'three';
 import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
@@ -260,6 +261,10 @@ export class LatheEngine {
     this.long = free && SLICES > 1000;
     this.allocate();
     this.model = model ? model.rows(SLICES) : null; // an imported shape to cut, restored by every reset
+    this.paint = model?.own ? this.model.paint : null; // the model's own colours, when they were chosen
+    this.paintMat?.dispose();
+    this.paintMat = this.paint ? paintMaterial(this.paint) : null;
+    if (this.paintMat) this.stockMaterial = this.paintMat;
     this.targetRadii.fill(BAR_R);
     this.rpm = Math.min(this.rpm, this.rpmCap());
     this.reset();

@@ -11,6 +11,7 @@ import { createOverheadCamera } from './render/overheadCamera.js';
 import { createMachine } from './machine.js';
 import { createPanel } from './panel.js';
 import { bakeWood } from './wood.js';
+import { bakePaint } from './modelimport.js';
 import { createExportDialog } from './exportdialog.js';
 import { createWorkshop, setSceneryLevel } from './workshop.js';
 import { createTopView } from './topview.js';
@@ -414,6 +415,11 @@ $('#mute-btn').onclick = e => {
 // the machined part for export; wood gets its grain baked into a texture (STL has none, so it skips the bake)
 function makePart(format) {
   const geometry = lathe.partGeometry(), name = `${level().id}${lathe.wood ? '-wood' : ''}`;
+  if (lathe.paint && format !== 'stl') {
+    const baked = bakePaint(geometry, lathe.paint);
+    geometry.dispose();
+    return { geometry: baked.geometry, textureCanvas: baked.canvas, name };
+  }
   if (!lathe.wood || format === 'stl') return { geometry, name };
   const baked = bakeWood(geometry, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
   geometry.dispose();

@@ -186,7 +186,8 @@
     <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span></div>
     <input type="file" id="free-file" accept=".svg,image/svg+xml" hidden>
     <div class="free-row"><button type="button" id="free-model-btn">Import 3D model (STL, OBJ, GLB, 3MF)</button></div>
-    <input type="file" id="free-model" accept=".stl,.obj,.glb,.3mf" hidden>
+    <input type="file" id="free-model" accept=".stl,.obj,.glb,.3mf,.mtl,.png,.jpg,.jpeg" multiple hidden>
+    <p class="menu-note">For OBJ colours, select the .obj, .mtl and pictures together.</p>
     <div class="free-row" id="free-mat" role="group" aria-label="Stock material"></div>
     <div class="free-row" id="free-axis" role="group" aria-label="Axis of the part"></div>
     <div class="free-row"><button type="button" id="free-flip" aria-pressed="false">Flip the part</button></div>

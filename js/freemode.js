@@ -34,7 +34,7 @@ export function createFreeDialog({ onStart, toast }) {
     chipRow('#free-dia', DIAMETERS, st.dia, v => { st.dia = v; refresh(); });
     chipRow('#free-axis', st.tri ? MODEL_AXES : AXES, st.axis, v => { st.axis = v; st.tri ? shape() : parse(); });
     $('#free-len').hidden = $('#free-dia').hidden = !!st.tri; // a model brings its own size
-    chipRow('#free-mat', MATERIALS, st.mat, v => { st.mat = v; refresh(); });
+    chipRow('#free-mat', st.model?.coloured ? [['own', 'Model colours'], ...MATERIALS] : MATERIALS, st.mat, v => { st.mat = v; refresh(); });
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
     checkFit();
@@ -53,7 +53,7 @@ export function createFreeDialog({ onStart, toast }) {
     if (st.tri) why = st.model ? '' : 'This model cannot be used. Try another axis or file.';
     start.disabled = !!why;
     const m = st.model;
-    $('#free-fit').textContent = why || (m ? `Model stock: ${Math.round(m.length * 100) / 10} mm long, Ø${Math.round(m.radius * 200) / 10} mm.${m.scale < 1 ? ` Shrunk to ${Math.round(m.scale * 100)}% to fit the lathe.` : ''} Hollows and undercuts are filled in.`
+    $('#free-fit').textContent = why || (m ? `Model stock: ${Math.round(m.length * 100) / 10} mm long, Ø${Math.round(m.radius * 200) / 10} mm.${m.scale < 1 ? ` Shrunk to ${Math.round(m.scale * 100)}% to fit the lathe.` : ''} Hollows and undercuts are filled in.${m.coloured ? '' : ' The file has no colours: choose a material.'}`
       : part ? `Fits: ${Math.round(part.length * 100) / 10} mm long, Ø${Math.round(part.maxRadius * 200) / 10} mm max. Unused stock is turned at the chuck end.` : '');
   }
 
@@ -76,18 +76,20 @@ export function createFreeDialog({ onStart, toast }) {
     st.model = null;
     $('#free-warn').textContent = '';
     try { st.model = modelStock(st.tri, { axis: st.axis, flip: st.flip }); } catch (e) { $('#free-warn').textContent = e.message; }
+    if (!st.model?.coloured && st.mat === 'own') st.mat = 'steel';
     refresh();
   }
 
   $('#free-model-btn').onclick = () => $('#free-model').click();
   $('#free-model').onchange = async e => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = [...e.target.files];
+    if (!files.length) return;
     e.target.value = '';
-    Object.assign(st, { text: null, part: null, tri: null, model: null, axis: 'auto', flip: false, name: file.name });
-    $('#free-name').textContent = file.name;
+    const name = (files.find(f => /\.(stl|obj|glb|3mf)$/i.test(f.name)) ?? files[0]).name;
+    Object.assign(st, { text: null, part: null, tri: null, model: null, axis: 'auto', flip: false, mat: 'own', name });
+    $('#free-name').textContent = name;
     $('#free-warn').textContent = 'Reading the model…';
-    try { st.tri = await readModel(file); } catch (err) { refresh(); $('#free-warn').textContent = err.message || 'This file could not be read.'; return; }
+    try { st.tri = await readModel(files); } catch (err) { st.mat = 'steel'; refresh(); $('#free-warn').textContent = err.message || 'This file could not be read.'; return; }
     shape();
   };
 
@@ -96,7 +98,7 @@ export function createFreeDialog({ onStart, toast }) {
     const file = e.target.files[0];
     if (!file) return;
     st.name = file.name;
-    st.tri = null; st.model = null;
+    st.tri = null; st.model = null; if (st.mat === 'own') st.mat = 'steel';
     st.text = await file.text();
     st.axis = 'auto'; st.flip = false;
     parse();
@@ -108,6 +110,7 @@ export function createFreeDialog({ onStart, toast }) {
     if ($('#free-start').disabled) return;
     dlg.close();
     const m = st.model;
+    if (m) m.own = st.mat === 'own';
     onStart({ len: m ? m.length : st.len / 10, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || m ? st.name : 'Free stock', wood: st.mat === 'wood' });
   };
   $('#free-cancel').onclick = () => dlg.close();
