@@ -81,8 +81,15 @@
     <div id="panel-tab" hidden>
       <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
       <div id="lcd-keys" role="group" aria-label="Control screen buttons">
-        <button type="button" data-key="back">BACK</button><button type="button" data-key="up" aria-label="Up">▲</button><button type="button" data-key="ok">OK</button>
-        <button type="button" data-key="left" aria-label="Left">◀</button><button type="button" data-key="down" aria-label="Down">▼</button><button type="button" data-key="right" aria-label="Right">▶</button>
+        <button type="button" class="key back" data-key="back">BACK</button>
+        <div class="dpad">
+          <button type="button" class="key up" data-key="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l7 9H5z"/></svg></button>
+          <button type="button" class="key left" data-key="left" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12l9-7v14z"/></svg></button>
+          <button type="button" class="key ok" data-key="ok">OK</button>
+          <button type="button" class="key right" data-key="right" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12l-9 7V5z"/></svg></button>
+          <button type="button" class="key down" data-key="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17l-7-9h14z"/></svg></button>
+        </div>
+        <div id="wheel" role="slider" tabindex="0" aria-label="Value wheel: drag or scroll up and down" aria-orientation="vertical" aria-valuenow="0" aria-valuetext="turn to change"></div>
       </div>
     </div>
     <div id="measure-tab" hidden>

@@ -175,8 +175,22 @@ dialog::backdrop{background:#020617b3}
 #order b{display:block;overflow:hidden;text-overflow:ellipsis}
 /* dot-matrix control screen */
 #lcd{display:block;width:230px;height:96px;margin:0 auto 8px;border:6px solid #1f2937;border-radius:10px;box-sizing:content-box}
-#lcd-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:320px;margin:0 auto}
-#lcd-keys button{min-height:50px;font-weight:700;touch-action:manipulation;user-select:none}
+#lcd-keys{display:flex;align-items:center;justify-content:center;gap:14px;user-select:none;-webkit-user-select:none}
+/* raised keys that sink when pressed */
+#lcd-keys .key{background:linear-gradient(#3b4a66,#243049);border:1px solid #0b1020;box-shadow:inset 0 1px 0 #ffffff33,0 4px 0 #0b1020,0 6px 8px #0006;color:#e8eefc;font-weight:700;padding:0;display:grid;place-items:center;touch-action:manipulation}
+#lcd-keys .key:active{transform:translateY(3px);box-shadow:inset 0 1px 0 #ffffff22,0 1px 0 #0b1020}
+#lcd-keys svg{width:22px;height:22px;fill:currentColor}
+.dpad{display:grid;grid-template:repeat(3,54px)/repeat(3,54px);gap:4px}
+.dpad .up{grid-area:1/2;border-radius:14px 14px 6px 6px}
+.dpad .left{grid-area:2/1;border-radius:14px 6px 6px 14px}
+.dpad .right{grid-area:2/3;border-radius:6px 14px 14px 6px}
+.dpad .down{grid-area:3/2;border-radius:6px 6px 14px 14px}
+#lcd-keys .dpad .ok{grid-area:2/2;border-radius:50%;background:linear-gradient(#7dd3fc,#0ea5e9);color:#04121f}
+#lcd-keys .back{width:62px;height:62px;border-radius:50%;font-size:12px}
+/* ridged thumbwheel; the ridges follow the finger */
+#wheel{width:56px;height:170px;border-radius:14px;border:3px solid #0b1020;cursor:ns-resize;touch-action:none;
+  background:linear-gradient(#000c,#0000 30%,#ffffff1f 50%,#0000 70%,#000c),repeating-linear-gradient(#556685 0 6px,#1a2338 6px 14px);
+  background-position:0 0,0 var(--turn,0px);box-shadow:0 4px 8px #0008}
 /* the heat meter's default white track read as a stray bar */
 #heat::-webkit-meter-bar{background:#1e293b;border:0}
 .seg:has(#tab-panel){grid-template-columns:repeat(3,1fr)}

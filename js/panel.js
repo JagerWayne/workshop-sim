@@ -22,6 +22,7 @@ export function createPanel({ canvas, keys, lathe, level }) {
   const ctx = canvas.getContext('2d');
   canvas.width = W * DOT; canvas.height = H * DOT;
   let screen = 'menu', cursor = 0, page = 0, scroll = 0, step = 2, feed = 1, pitch = 3, drawn = '';
+  let axis = 'z'; // the axis the wheel drives while jogging: the last one an arrow moved
 
   const tools = Object.keys(LATHE_TOOLS);
   const MENU = [['HOW TO (GUIDE)', 'guide'], ['JOG THE TOOL', 'jog'], ['SETTINGS', 'set'], ['FEED + THREAD', 'feed'],
@@ -51,7 +52,7 @@ export function createPanel({ canvas, keys, lathe, level }) {
     if (screen === 'menu') body = rows(MENU.map(([name]) => name));
     if (screen === 'set') { title = 'SETTINGS'; hint = '<> CHANGE  BACK'; body = rows(SETTINGS.map(([name, value]) => `${name.padEnd(8)}${value()}`)); }
     if (screen === 'feed') { title = `FEED  STOP Z${(lathe.stopZ * 10).toFixed(1)}`; hint = 'OK RUN  BACK'; body = rows(FEEDMENU.map(([name]) => (typeof name === 'function' ? name() : name))); }
-    if (screen === 'jog') { title = `JOG  STEP ${[0, .1, 1, 10][step]} MM`; hint = 'OK STEP  BACK'; body = [`Z ${(lathe.toolZ * 10).toFixed(2)}`, `Ø ${(lathe.toolX * 20).toFixed(2)}`, 'ARROWS MOVE TOOL']; }
+    if (screen === 'jog') { title = `JOG  STEP ${[0, .1, 1, 10][step]} MM`; hint = 'OK STEP  BACK'; body = [`Z ${(lathe.toolZ * 10).toFixed(2)}`, `Ø ${(lathe.toolX * 20).toFixed(2)}`, `WHEEL MOVES ${axis === 'z' ? 'Z' : 'Ø'}`]; }
     if (screen === 'guide') {
       const steps = guideSteps(level(), lathe);
       page = Math.min(page, steps.length - 1);
@@ -94,7 +95,7 @@ export function createPanel({ canvas, keys, lathe, level }) {
     const list = { menu: MENU, set: SETTINGS, feed: FEEDMENU }[screen];
     if (screen === 'jog') {
       const dir = { up: '0,-1', down: '0,1', left: '-1,0', right: '1,0' }[k];
-      if (dir) press(`[data-jog="${dir}"]`);
+      if (dir) { press(`[data-jog="${dir}"]`); axis = k === 'left' || k === 'right' ? 'z' : 'x'; }
       if (k === 'ok') choose('#steps', step = step % 3 + 1);
     } else if (screen === 'guide') {
       if (k === 'left' || k === 'right') { page = Math.max(0, page + (k === 'right' ? 1 : -1)); scroll = 0; }
@@ -114,6 +115,36 @@ export function createPanel({ canvas, keys, lathe, level }) {
     update();
   }
   keys.addEventListener('click', e => { const k = e.target.closest('[data-key]')?.dataset.key; if (k) key(k); });
+
+  // one notch of the wheel; up raises the value, or moves to the item above
+  function turn(by) {
+    if (screen === 'set') SETTINGS[cursor][2](by);
+    else if (screen === 'jog') press(`[data-jog="${axis === 'z' ? `${by},0` : `0,${by}`}"]`);
+    else if (screen === 'guide') scroll -= by;
+    else key(by > 0 ? 'up' : 'down');
+    update();
+  }
+  const wheel = keys.querySelector('#wheel'), NOTCH = 16; // finger travel per step, px
+  let from = null, travel = 0, turned = 0;
+  const roll = dy => {
+    wheel.style.setProperty('--turn', `${turned += dy}px`);
+    for (travel += dy; Math.abs(travel) >= NOTCH; travel -= Math.sign(travel) * NOTCH) {
+      turn(travel < 0 ? 1 : -1);
+      navigator.vibrate?.(4);
+    }
+  };
+  wheel.onpointerdown = e => { from = e.clientY; travel = 0; wheel.setPointerCapture(e.pointerId); };
+  wheel.onpointermove = e => { if (from !== null) { roll(e.clientY - from); from = e.clientY; } };
+  wheel.onpointerup = wheel.onpointercancel = wheel.onlostpointercapture = () => { from = null; };
+  wheel.addEventListener('wheel', e => { e.preventDefault(); travel = 0; roll(Math.sign(e.deltaY) * NOTCH); }, { passive: false });
+  wheel.onkeydown = e => {
+    const dy = { ArrowUp: -NOTCH, ArrowDown: NOTCH }[e.key];
+    if (!dy) return;
+    e.preventDefault();
+    e.stopPropagation(); // or the arrows would also jog the tool
+    travel = 0;
+    roll(dy);
+  };
 
   return { update, reset() { page = scroll = cursor = 0; screen = 'menu'; drawn = ''; } };
 }
