@@ -64,6 +64,14 @@ const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
 let machine = createMachine(lathe.group);
+// the tube's light sits in the fixture, over the bed (group units + the group's x offset)
+const placeLamp = () => {
+  const [x, y, z] = machine.tubeCentre;
+  lamp.position.set(lathe.group.position.x + x, y, z);
+  lamp.angle = .95; lamp.penumbra = .7; // a tube lights a wide area, not a spot
+  machine.setLamp(lamp.visible);
+};
+placeLamp();
 createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the top view never sees it
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
@@ -277,6 +285,7 @@ const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r 
 function rebuildMachine() {
   machine.dispose();
   machine = createMachine(lathe.group); // its bed and tailstock are sized for the stock length
+  placeLamp();
 }
 async function startFree({ len, r, part, name }) {
   if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
@@ -372,6 +381,7 @@ $('#top-btn').onclick = e => {
 };
 $('#lamp-btn').onclick = e => {
   lamp.visible = !lamp.visible;
+  machine.setLamp(lamp.visible);
   setPressed(e.currentTarget, lamp.visible);
 };
 
@@ -384,6 +394,7 @@ let dprSeen = devicePixelRatio;
 function applyGraphics() {
   const cfg = effective(liveLevel, gfx.overrides);
   Object.assign(graphics, cfg); // the pipeline and the top view read this object
+  graphics.volumetrics = false; // the work lamp is a tube now: no spot-cone shafts
   renderer.setPixelRatio(Math.min(devicePixelRatio, cfg.dpr));
   dprSeen = devicePixelRatio;
   frame();

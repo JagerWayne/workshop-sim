@@ -10,7 +10,7 @@ const MAT = {
   steel: new THREE.MeshStandardMaterial({ color: 0xaeb6bf, metalness: .85, roughness: .3 }),    // ground steel
   black: new THREE.MeshStandardMaterial({ color: 0x16181b, metalness: .05, roughness: .55 }),   // plastic and rubber
   brass: new THREE.MeshStandardMaterial({ color: 0xc8973f, metalness: .9, roughness: .3 }),     // plates and spokes
-  bulb:  new THREE.MeshStandardMaterial({ color: 0xfff1c1, emissive: 0xffcf70, emissiveIntensity: 1.5, roughness: .4 }),
+  tube:  new THREE.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xe8f4ff, emissiveIntensity: 2.2, roughness: .3 }), // cool white glow
 };
 const TURN = 2 * Math.PI / .4; // handwheel: one turn per 4 mm of travel
 
@@ -164,7 +164,8 @@ export function createMachine(group) {
   dial.position.set(0, -.545, POST);
   post.add(dial);
 
-  /* ---------- gooseneck work lamp, layer 1 so a top-down camera skips it ---------- */
+  /* ---------- fluorescent tube fixture: a channel on two posts behind the bed, the length of the machine.
+     Layer 1, so a top-down camera skips it. The tube glows (emissive) and blooms on Medium and High. ---------- */
   const lampMesh = (geo, mat, parent = root) => {
     const m = new THREE.Mesh(geo, mat);
     m.receiveShadow = true;
@@ -172,18 +173,17 @@ export function createMachine(group) {
     parent.add(m);
     return m;
   };
-  lampMesh(cyl(.4, .4, .15, 3, -3.125, -2.2), MAT.black);     // base on the bed
-  const curve = new THREE.CatmullRomCurve3([[3, -3.05, -2.2], [3, -1, -2.6], [3, 1.5, -2.95], [3, 3.5, -3.1], [3, 4.2, -3.2]].map(p => new THREE.Vector3(...p)));
-  lampMesh(new THREE.TubeGeometry(curve, 40, .07, 8), MAT.black);
-  const head = new THREE.Group();
-  head.position.set(3, 4.2, -3.2);
-  head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -4.2, 3.2).normalize()); // aims at (3, 0, 0)
-  root.add(head);
-  lampMesh(cyl(.5, .3, .9, 0, 0, 0, 'z'), MAT.paint, head);   // shade, wide end toward the bar
-  lampMesh(new THREE.SphereGeometry(.2, 16, 12).translate(0, 0, .4), MAT.bulb, head);
+  const x0 = -4.6, x1 = 13.6 + d, TL = x1 - x0, xc = (x0 + x1) / 2, yT = 5, zT = -2.4; // bed top is y -3.2
+  const fixture = new THREE.Group();
+  root.add(fixture);
+  lampMesh(new THREE.BoxGeometry(TL, .2, .7).translate(xc, yT + .1, zT), MAT.steel, fixture);     // channel
+  for (const xp of [x0 + .3, x1 - .3]) lampMesh(new THREE.BoxGeometry(.18, yT + 3.2, .18).translate(xp, (yT - 3.2) / 2, zT), MAT.black, fixture); // posts on the bed
+  const tube = lampMesh(new THREE.CylinderGeometry(.12, .12, TL, 16).rotateZ(Math.PI / 2).translate(xc, yT - .02, zT + .05), MAT.tube, fixture);
 
   return {
     dispose() { group.remove(root); },
+    setLamp(on) { fixture.visible = on; },
+    tubeCentre: [xc, yT - .2, zT], // for the scene light; xc in group units
     // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put
     update(z, x, spin, hidePost, angle = 0, shift = 0) {
       const cz = Math.max(-.5, z + POST * Math.sin(angle));

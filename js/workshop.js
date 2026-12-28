@@ -107,11 +107,34 @@ const clockTex = canvasTex(256, 256, (g) => {
   for (const [n, a] of [[12, 0], [3, Q], [6, Math.PI], [9, -Q]]) {
     const [x, y] = pt(a, c - 50); g.fillText(String(n), x, y);
   }
-  g.lineCap = 'round';
-  const hour = (10 + 10 / 60) / 12 * Math.PI * 2, min = 10 / 60 * Math.PI * 2;
-  g.lineWidth = 8; let [x, y] = pt(hour, 48); g.beginPath(); g.moveTo(c, c); g.lineTo(x, y); g.stroke();
-  g.lineWidth = 5; [x, y] = pt(min, 82); g.beginPath(); g.moveTo(c, c); g.lineTo(x, y); g.stroke();
+  // the hands are separate meshes (see clockHands): the face texture has none
 });
+
+// Hands pivot at the face centre; hour, minute and second follow the device's local time.
+const CLOCK = { x: 17.5, y: 3, z: -11.85 };
+function clockHands() {
+  const hands = new THREE.Group();
+  hands.name = 'clock-hands';
+  hands.position.set(CLOCK.x, CLOCK.y, CLOCK.z + .03);
+  const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: .5 });
+  const hand = (w, len, color) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, len, .03).translate(0, len / 2, 0), mat(color));
+    m.castShadow = false;
+    return m;
+  };
+  const pivots = [hand(.16, 1.3, 0x2a2d31), hand(.1, 1.9, 0x2a2d31), hand(.04, 2, 0xdc2626)].map(m => {
+    const p = new THREE.Group();
+    p.add(m); hands.add(p); return p;
+  });
+  // the same three angles, clockwise from twelve; rotation.z turns counter-clockwise
+  hands.userData.tick = (date = new Date()) => {
+    const s = date.getSeconds(), m = date.getMinutes(), h = date.getHours() % 12;
+    const angles = [(h + m / 60) / 12, (m + s / 60) / 60, s / 60];
+    pivots.forEach((p, i) => { p.rotation.z = -angles[i] * Math.PI * 2; });
+  };
+  hands.userData.tick();
+  return hands;
+}
 
 // ---- geometry buckets: one merged mesh per material ----
 const bins = {};
@@ -227,7 +250,7 @@ export function createWorkshop(scene) {
   B('wood', [.3, 9, .3], [8, 3.5, -11.85], 0xb08660);
   B('wood', [12, .3, .3], [8, 3.5, -11.85], 0xb08660);
 
-  /* wall clock */
+  /* wall clock: face in the merged bucket, hands added below */
   D('clock', 2.2, [17.5, 3, -11.85]);
   R('steel', 2.25, .18, [17.5, 3, -11.8], 0x6b727a);
 
@@ -275,8 +298,12 @@ export function createWorkshop(scene) {
     g.add(mesh);
   }
 
+  const hands = clockHands();
+  g.add(hands);
   scene.add(g);
   g.traverse(o => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  hands.matrixAutoUpdate = true; // the hands turn, so they keep their own matrix
+  setInterval(() => hands.userData.tick(), 1000);
   return g;
 }
 
@@ -286,6 +313,7 @@ export function createWorkshop(scene) {
 const HIDDEN_AT = [['peg', 'plastic', 'clock'], [], []];
 export function setSceneryLevel(g, level) {
   for (const m of g.children) {
+    if (m.name === 'clock-hands') { m.visible = !HIDDEN_AT[level].includes('clock'); continue; }
     if (!m.isMesh) continue;
     m.visible = !HIDDEN_AT[level].includes(m.name);
     m.receiveShadow = level === 2 && (m.name === 'concrete' || m.name === 'wood');
