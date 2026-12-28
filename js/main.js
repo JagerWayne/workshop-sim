@@ -66,7 +66,7 @@ const topView = createTopView($('#topscreen'));
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
 const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2] });
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
-const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing } });
+const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing } });
 const engine = () => isLathe() ? lathe : mill;
 
 const showCash = () => { $('#score').textContent = progress.score; $('#cash').textContent = progress.cash; };

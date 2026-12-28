@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { shared } from './pbr.js';
 import { createSSAO } from './ssao.js';
 import { createVolumetrics } from './volumetrics.js';
+import { createBloom } from './bloom.js';
 import { BLIT_VERT, BLIT_FRAG } from './shaders/blit.glsl.js';
 
 // Overlays, sparks, sprites and lines must not write depth or occlude the AO: hide them for the prepass.
@@ -23,7 +24,7 @@ function hideOverlays(scene) {
 export function createPipeline({ renderer, scene, camera, view, reflection, lamp, settings }) {
   const ext = renderer.extensions;
   const hdrOK = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
-  let hdr = null, ssao = null, vol = null, hdrW = 0, hdrH = 0;
+  let hdr = null, ssao = null, vol = null, bloom = null, bloomT = null, hdrW = 0, hdrH = 0;
   // shortcut: the volumetrics depth is the half-res prepass, so the shafts are raymarched at quarter res.
   // upgrade: a full-res depth prepass when volumetrics is on.
   let lastW = 0, lastH = 0;
@@ -47,6 +48,10 @@ export function createPipeline({ renderer, scene, camera, view, reflection, lamp
     ssao.setSize(w, h);
     if (!vol) vol = createVolumetrics(renderer, { steps: 24 });
     vol.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); // matches the half-res prepass depth
+    if (!bloom) bloom = createBloom(renderer, { threshold: 1.0, softness: .5, intensity: .6 });
+    bloom.setSize(w, h);
+    if (!bloomT) bloomT = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    else bloomT.setSize(w, h);
     hdrW = w; hdrH = h;
   }
 
@@ -89,7 +94,14 @@ export function createPipeline({ renderer, scene, camera, view, reflection, lamp
       const shafts = settings.volumetrics && settings.ssao && context.lathe && lamp.visible;
       lamp.castShadow = !!shafts;
       if (shafts) vol.render({ camera, lamp, depthTexture: ssao.depthTexture, hdrTarget: hdr });
-      blit.material.uniforms.tSrc.value = hdr.texture;
+
+      // 5. bloom: only above the threshold (1.0 soft knee), so heatmap and gauge colours do not glow
+      let final = hdr.texture;
+      if (settings.bloom) {
+        bloom.render(hdr.texture, { target: bloomT });
+        final = bloomT.texture;
+      }
+      blit.material.uniforms.tSrc.value = final;
       blit.material.uniforms.uSize.value.set(w, h);
       renderer.setRenderTarget(null);
       renderer.render(blitScene, blitCam);
@@ -98,6 +110,8 @@ export function createPipeline({ renderer, scene, camera, view, reflection, lamp
       hdr?.dispose();
       ssao?.dispose();
       vol?.dispose();
+      bloom?.dispose();
+      bloomT?.dispose();
       blit.geometry.dispose();
       blit.material.dispose();
     },
