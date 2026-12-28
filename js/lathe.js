@@ -146,12 +146,12 @@ export class LatheEngine {
     const drum = mesh(new THREE.CylinderGeometry(1.75, 1.75, .6, 40), metal(0x475569), this.chuckGroup);
     drum.rotation.z = Math.PI / 2;
     drum.position.x = -1.1;
-    for (let k = 0; k < 3; k++) {
-      const a = k * Math.PI * 2 / 3;
+    // three jaws, placed on the bar surface by updateJaws() (their radial position follows the stock size and offset)
+    this.jaws = [0, 1, 2].map(() => {
       const jaw = mesh(new THREE.BoxGeometry(.6, .45, .35), metal(0x94a3b8), this.chuckGroup);
-      jaw.position.set(CHUCK_Z - .3, Math.cos(a) * 1.7, Math.sin(a) * 1.7);
-      jaw.rotation.x = a;
-    }
+      jaw.position.x = CHUCK_Z - .3;
+      return jaw;
+    });
     // the stock is drawn at 1/K so a big bar fits the native machine; stockPivot spins inside it
     this.stockScale = new THREE.Group();
     this.stockPivot = new THREE.Group();
@@ -186,7 +186,23 @@ export class LatheEngine {
     this.threadDepth = new Float32Array(SLICES);
     this.knurl = new Uint8Array(SLICES);
     this.stockScale.scale.setScalar(1 / K);
-    swapGeo(this.stub, new THREE.CylinderGeometry(BAR_R, BAR_R, .8, 96));
+    // the gripped end runs from the drum face to the bar start, so it stays in the jaws at any scale (0.8 view cm)
+    swapGeo(this.stub, new THREE.CylinderGeometry(BAR_R, BAR_R, .8 * K, 96));
+    this.stub.position.x = -.4 * K;
+  }
+  // Each jaw meets the bar where its ray from the spindle axis leaves the bar. The jaw face is tangent to the bar
+  // there, so it touches along its middle and the bar's surface is never buried in it (view units, .01 embed).
+  updateJaws() {
+    const r = BAR_R / K, c = this.barGroup.position, cy = c.y / K, cz = c.z / K;
+    this.jaws.forEach((jaw, k) => {
+      const a = k * Math.PI * 2 / 3, uy = Math.cos(a), uz = Math.sin(a);
+      const t = cy * uy + cz * uz + Math.sqrt(Math.max(0, r * r - (cz * uy - cy * uz) ** 2)); // ray to the bar edge
+      const py = t * uy, pz = t * uz;
+      const ny = (py - cy) / r, nz = (pz - cz) / r; // bar normal at the contact point
+      const off = .225 - .01; // jaw is .45 thick
+      jaw.position.set(CHUCK_Z - .3, py + ny * off, pz + nz * off);
+      jaw.rotation.x = Math.atan2(nz, ny); // the jaw's thick side (local y) faces along the normal
+    });
   }
   // free mode: any length and diameter, then the bar starts round and uncut
   setStock(len, r) {
@@ -257,7 +273,8 @@ export class LatheEngine {
     return true;
   }
   hitsChuck(shape, z, x) {
-    return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z - z) < CHUCK_R - x);
+    // outlines are engine cm, so the chuck's native dimensions are scaled by K as well
+    return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z * K - z) < CHUCK_R * K - x);
   }
   overlaps(shape, z, x) {
     if (this.hitsChuck(shape, z, x)) return true;
@@ -284,7 +301,8 @@ export class LatheEngine {
   // cm, signed: + is one side of the spindle, - the other. The jaws must still hold the bar.
   setOffset(cm) {
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
-    const limit = Math.max(0, CHUCK_R * K - BAR_R - .15 * K);
+    // the spindle axis must stay inside the bar, or the jaws cannot reach it; the chuck limits the rest
+    const limit = Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R));
     const v = Math.max(-limit, Math.min(limit, cm));
     if (v === 0 && !this.bar) return true;
     this.stopCycle();
@@ -293,6 +311,7 @@ export class LatheEngine {
     this.off = { e: Math.abs(v), dir: v < 0 ? Math.PI : 0 };
     // the bar axis sits opposite the spindle offset, in the spindle frame (y, z)
     this.barGroup.position.set(0, -this.off.e * Math.cos(this.off.dir), -this.off.e * Math.sin(this.off.dir));
+    this.updateJaws();
     this.refreshEnvelope();
     this.shaped = this.shaped || v !== 0;
     this.dirty = true;
@@ -338,10 +357,11 @@ export class LatheEngine {
   reset() {
     this.bar = null; this.shaped = false; this.indexed = false; this.indexRad = 0;
     this.offsetCm = 0; this.off = { e: 0, dir: 0 }; this.barGroup.position.set(0, 0, 0);
+    this.updateJaws();
     this.stockMesh.rotation.z = -Math.PI / 2;
     this.radii.fill(BAR_R);
     this.pitch.fill(0); this.threadDepth.fill(0); this.knurl.fill(0);
-    this.toolZ = LEN - .5 * K; this.toolX = BAR_R + .5 * K;
+    this.toolZ = Math.max(LEN - .5 * K, LEN / 2); this.toolX = BAR_R + .5 * K; // short bars start mid-length, clear of the jaws
     this.crashes = 0; this.crashed = false;
     this.heat = 0; this.idle = 0;
     this.stopZ = 0; this.feed = null; this.cycle = null;

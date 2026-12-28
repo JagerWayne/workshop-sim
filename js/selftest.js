@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R, K } from './config.js';
+import { LEN, SLICES, BAR_R, K, CHUCK_R } from './config.js';
 import { LATHE_TOOLS } from './config.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
@@ -175,6 +175,28 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(Math.abs(ex.boundingBox.max.y - ex.boundingBox.min.y - LEN) < .01 && Math.abs(ex.boundingBox.min.y) < .01, `grid export length ${ex.boundingBox.max.y - ex.boundingBox.min.y}`);
   lathe.reset(); lathe.rpm = 800;
   check(!lathe.indexTo(0) && !lathe.indexed, 'index refused while turning');
+  // chuck: the gripped end reaches from the jaws to the bar start, and every jaw touches the bar at each size and offset
+  for (const [len, r] of [[4, .75], [4, 12.5], [40, 6], [100, .75], [100, 12.5]]) {
+    lathe.setStock(len, r);
+    const sK = K, lim = Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R));
+    for (const off of [0, .9 * lim, -.9 * lim]) {
+      lathe.reset(); lathe.setOffset(off);
+      const stubStart = (lathe.stub.position.x - lathe.stub.geometry.parameters.height / 2) / sK;
+      check(Math.abs(stubStart + .8) < 1e-6 && Math.abs(lathe.stub.position.x / sK + .4) < 1e-6, `stub ${len}x${r} off ${off}: starts at ${stubStart}`);
+      const c = lathe.barGroup.position;
+      for (const jaw of lathe.jaws) {
+        // the jaw's inner face corners: the nearest must touch the bar and the farther must not sit inside it
+        const th = jaw.rotation.x, ny = Math.cos(th), nz = Math.sin(th), p = jaw.position;
+        const fy = p.y - .225 * ny, fz = p.z - .225 * nz;
+        const cy = c.y / sK, cz = c.z / sK, rd = r / sK;
+        const d = [-.175, .175].map(s => Math.hypot(fy - s * nz - cy, fz + s * ny - cz));
+        check(Math.min(...d) > rd - .03 && Math.max(...d) < rd + .04, `jaw ${len}x${r} off ${off}: corners ${d.map(v => v.toFixed(3))} vs bar ${rd.toFixed(3)}`);
+      }
+    }
+  }
+  // the holder cannot pass into the jaws of a big bar either
+  lathe.setStock(100, 12.5); lathe.reset(); lathe.rpm = 800; lathe.toolX = 15; lathe.toolZ = .5 * K;
+  check(!lathe.move(-2 * K, 0) && lathe.crashes >= 1, 'big bar: tool went into the jaws');
   lathe.setStock(8, 1.5);
   check(LEN === 8 && K === 1 && SLICES === 800, 'stock restored');
   load(0);
