@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R } from './config.js';
+import { LEN, SLICES, BAR_R, K } from './config.js';
 import { LATHE_TOOLS } from './config.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
@@ -149,6 +149,15 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     sim.program = [];
   });
 
+  // free-mode stock: any length and diameter. Big bars use bigger outlines, a slower spindle cap and a real cut.
+  lathe.setStock(100, 12.5);
+  check(SLICES === 10000 && lathe.radii.length === 10000 && Math.abs(K - 12.5 / 1.5) < 1e-9, 'setStock sizes');
+  check(lathe.rpmCap() >= 100 && lathe.rpmCap() <= 150, `rpm cap ${lathe.rpmCap()}`);
+  lathe.selectTool('rough'); lathe.reset(); lathe.rpm = lathe.rpmCap(); lathe.toolZ = 50;
+  check(lathe.move(0, -.5 * K) && !lathe.crashes, 'big bar: touching the surface');
+  check(lathe.move(0, -.3) && !lathe.crashes && Math.abs(lathe.radii[5000] - 12.2) < .05, `big bar: shallow cut ${lathe.radii[5000]}`);
+  lathe.setStock(8, 1.5);
+  check(LEN === 8 && K === 1 && SLICES === 800, 'stock restored');
   load(0);
   console.log(report.join('\n'));
   if (failures.length) console.error('SELF-TEST FAIL\n' + failures.join('\n'));

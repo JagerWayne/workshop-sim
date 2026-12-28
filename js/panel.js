@@ -26,15 +26,15 @@ export function createPanel({ canvas, keys, lathe, level }) {
   canvas.width = W * DOT; canvas.height = H * DOT;
   canvas.style.width = `${canvas.width / ratio}px`; canvas.style.height = `${canvas.height / ratio}px`;
   let screen = 'menu', cursor = 0, page = 0, scroll = 0, step = 2, feed = 1, pitch = 3, drawn = '';
-  const STEPS = [0, .1, 1, 10];
+  const STEPS = [0, .1, 1, 10, 100];
   const jog = (row, by) => {
-    if (row === 2) choose('#steps', step = Math.max(1, Math.min(3, step + by)));
+    if (row === 2) choose('#steps', step = Math.max(1, Math.min(STEPS.length - 1, step + by)));
     else press(`[data-jog="${row === 0 ? `${by},0` : `0,${by}`}"]`);
   };
 
   const tools = Object.keys(LATHE_TOOLS);
   const MENU = [['HOW TO (GUIDE)', 'guide'], ['JOG THE TOOL', 'jog'], ['SETTINGS', 'set'], ['FEED + THREAD', 'feed'],
-    ['SUBMIT PART', () => press('#submit')], ['RESET STOCK', () => press('#reset')]];
+    ['SUBMIT PART', () => press('#submit')], ['RESET STOCK', () => press('#reset')], ['FREE STOCK', () => press('#free-btn')]];
   const cycle = (v, n, by) => (v + by + n) % n;
   const SETTINGS = [
     ['TOOL', () => LATHE_TOOLS[lathe.toolKey].name, by => choose('#tools', cycle(tools.indexOf(lathe.toolKey), tools.length, by))],

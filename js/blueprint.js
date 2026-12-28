@@ -1,12 +1,13 @@
 // Builds the SVG drawing for a level. Numbers only come from validated level data.
-import { LEN, SIZE, TOP, MILL_TOOLS, mm } from './config.js';
+import { LEN, BAR_R, SIZE, TOP, MILL_TOOLS, mm } from './config.js';
 import { radiusAt, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 
-const S = 60;
+// lathe drawing scale: 60 px per cm for the 8 cm stock, smaller so a long or thick bar still fits the viewBox
+const scaleFor = () => Math.min(60, 480 / LEN, 90 / BAR_R);
 
 function lathe(level) {
-  const pts = [];
+  const S = scaleFor(), pts = [];
   for (const seg of level.profile) {
     const n = seg.curve ? 16 : 1;
     for (let i = 0; i <= n; i++) {

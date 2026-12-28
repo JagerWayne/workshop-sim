@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { LEN, SLICES, BAR_R, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
+import { LEN, SLICES, BAR_R, K, DZ, setStock, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
 
-const DZ = LEN / SLICES;
+// Engine values are real cm. The machine is drawn at native size, so the stock is drawn at 1/K and every
+// position handed to the view is divided by K (see view() below). Collision outlines are native x K.
 const sliceZ = i => (i + .5) * DZ;
 // slice indices whose centre lies within z ± half
 const span = (z, half) => [Math.max(0, Math.ceil((z - half) / DZ - .5 - 1e-6)), Math.min(SLICES - 1, Math.floor((z + half) / DZ - .5 + 1e-6))];
@@ -35,7 +36,7 @@ function column(poly, dz) {
 }
 function shapeOf(t, degrees) {
   const c = Math.cos(degrees * Math.PI / 180), s = Math.sin(degrees * Math.PI / 180);
-  const turn = poly => poly.map(([z, x]) => [z * c + x * s, x * c - z * s]);
+  const turn = poly => poly.map(([z, x]) => [(z * c + x * s) * K, (x * c - z * s) * K]); // real cm = native x K
   const polys = [turn(edgeOf(t)), turn(rect(t.block / 2, t.reach, 2.6)), turn(rect(.6, POST - .6, POST + .6))];
   const shift = -Math.min(...polys[0].map(v => v[1])); // the lowest point of the edge stays at the X reading
   const [edge, ...holders] = polys.map(poly => poly.map(([z, x]) => [z, x + shift]));
@@ -144,32 +145,63 @@ export class LatheEngine {
       jaw.position.set(CHUCK_Z - .3, Math.cos(a) * 1.7, Math.sin(a) * 1.7);
       jaw.rotation.x = a;
     }
+    // the stock is drawn at 1/K so a big bar fits the native machine; stockPivot spins inside it
+    this.stockScale = new THREE.Group();
     this.stockPivot = new THREE.Group();
+    this.stockScale.add(this.stockPivot);
     this.stockMaterial = metal(0xcbd5e1);
     this.heatMat = heatMaterial();
     this.knurlMat = new THREE.MeshStandardMaterial({ map: knurlTexture(), metalness: .4, roughness: .5 });
-    const stub = mesh(new THREE.CylinderGeometry(BAR_R, BAR_R, .8, 96), this.stockMaterial, this.stockPivot);
-    stub.rotation.z = Math.PI / 2;
-    stub.position.x = -.4; // the gripped end; never cut
+    this.stub = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.stockPivot);
+    this.stub.rotation.z = Math.PI / 2;
+    this.stub.position.x = -.4; // the gripped end; never cut
     this.stockMesh = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.stockPivot);
     this.knurls = new THREE.Group();
     this.stockPivot.add(this.knurls);
     this.targetMesh = overlay(this.stockPivot);
     this.stockMesh.rotation.z = this.targetMesh.rotation.z = -Math.PI / 2;
-    this.carriage = new THREE.Group(); // origin = cutting tip
+    this.carriage = new THREE.Group(); // origin = cutting tip, in view units
     this.toolParts = new THREE.Group(); // swapped on tool change; anything else on the carriage stays
     this.carriage.add(this.toolParts);
-    this.group.add(this.chuckGroup, this.stockPivot, this.carriage);
+    this.group.add(this.chuckGroup, this.stockScale, this.carriage);
     scene.add(this.group);
+    this.allocate();
     this.reset();
     this.buildTool();
   }
+  // arrays and stub follow the stock size; called at start-up and by setStock
+  allocate() {
+    this.radii = new Float32Array(SLICES);
+    this.targetRadii = new Float32Array(SLICES);
+    this.pitch = new Float32Array(SLICES);
+    this.threadDepth = new Float32Array(SLICES);
+    this.knurl = new Uint8Array(SLICES);
+    this.stockScale.scale.setScalar(1 / K);
+    swapGeo(this.stub, new THREE.CylinderGeometry(BAR_R, BAR_R, .8, 96));
+  }
+  // free mode: any length and diameter, then the bar starts round and uncut
+  setStock(len, r) {
+    this.stopCycle();
+    setStock(len, r);
+    this.allocate();
+    this.targetRadii.fill(BAR_R);
+    this.rpm = Math.min(this.rpm, this.rpmCap());
+    this.reset();
+    this.buildTool();
+    this.dirty = true;
+  }
+  // spindle limit: big bars run slower, so the surface speed stays sensible. Never below 100 rpm.
+  rpmCap() {
+    return Math.max(100, Math.round(LATHE_TOOLS[this.toolKey].maxRpm * Math.min(1, 1.5 / BAR_R)));
+  }
+  // engine (real cm) -> view (native machine units)
+  view(z, x) { return [z / K, x / K]; }
   // Mesh and collision use the same numbers from LATHE_TOOLS.
   buildTool() {
     const t = LATHE_TOOLS[this.toolKey];
     this.shape = shapeOf(t, this.angle);
     this.toolParts.rotation.y = this.angle * Math.PI / 180;
-    this.toolParts.position.z = this.shape.shift;
+    this.toolParts.position.z = this.shape.shift / K;
     for (const m of [...this.toolParts.children]) { m.geometry.dispose(); m.material.dispose(); this.toolParts.remove(m); }
     const box = (w, h, from, to, color) => { mesh(new THREE.BoxGeometry(w, h, to - from), metal(color), this.toolParts).position.z = (from + to) / 2; };
     if (t.kind === 'knurl') {
@@ -234,7 +266,7 @@ export class LatheEngine {
   reset() {
     this.radii.fill(BAR_R);
     this.pitch.fill(0); this.threadDepth.fill(0); this.knurl.fill(0);
-    this.toolZ = 7.5; this.toolX = 2;
+    this.toolZ = LEN - .5 * K; this.toolX = BAR_R + .5 * K;
     this.crashes = 0; this.crashed = false;
     this.heat = 0; this.idle = 0;
     this.stopZ = 0; this.feed = null; this.cycle = null;
@@ -252,7 +284,7 @@ export class LatheEngine {
     this.crashed = true;
     this.crashes++;
     this.hooks.sound('crash');
-    emitSparks(this.group.position.x + this.toolZ, 0, this.toolX, 20, 0xef4444);
+    emitSparks(this.group.position.x + this.toolZ / K, 0, this.toolX / K, 20, 0xef4444);
     this.hooks.toast(`Crash ${this.crashes}: ${msg}. Pay is reduced; Reset Stock clears it.`);
   }
   // Why the tool may not be at (z, x), or null. A blocked move never happens, so the tool cannot clip the part.
@@ -276,10 +308,10 @@ export class LatheEngine {
   // Sweeps in small substeps. Returns false if something stopped the tool short.
   move(dz, dx) {
     const t = LATHE_TOOLS[this.toolKey];
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / DZ));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / (DZ * K)));
     for (let s = 0; s < n; s++) {
-      const z = Math.max(-.5, Math.min(LEN + .6, this.toolZ + dz / n));
-      const x = Math.max(MIN_R, Math.min(2.2, this.toolX + dx / n));
+      const z = Math.max(-.5 * K, Math.min(LEN + .6 * K, this.toolZ + dz / n));
+      const x = Math.max(MIN_R, Math.min(BAR_R + .7 * K, this.toolX + dx / n));
       const hit = this.blocker(z, x);
       if (hit.why) { this.crash(hit.why); return false; }
       const dist = Math.hypot(z - this.toolZ, x - this.toolX);
@@ -291,7 +323,7 @@ export class LatheEngine {
     return true;
   }
   press(x) {
-    const [lo, hi] = span(this.toolZ, LATHE_TOOLS.knurl.width / 2);
+    const [lo, hi] = span(this.toolZ, LATHE_TOOLS.knurl.width * K / 2);
     let touched = false;
     for (let i = lo; i <= hi; i++) {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
@@ -316,13 +348,15 @@ export class LatheEngine {
     }
     // per unit of travel: the depth when turning, the width when plunging
     this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm));
-    this.hooks.chips(this.toolZ, this.toolX, depth, dist, !this.coolant);
+    const [vz, vx] = this.view(this.toolZ, this.toolX);
+    this.hooks.chips(vz, vx, depth, dist, !this.coolant);
     if (this.heated) this.showHeat(false);
     this.dirty = true;
     this.idle = 0;
-    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12);
+    // a long bar takes longer to heat up, so each cm of cut heats less (a 1 m pass costs as much as an 8 cm one)
+    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN);
     this.hooks.sound('cut');
-    emitSparks(this.group.position.x + this.toolZ, 0, this.toolX, this.coolant ? 1 : 3, 0xfbbf24);
+    emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
     if (this.heat >= 1) {
       this.heat = .6;
       this.crashed = false;
@@ -350,9 +384,9 @@ export class LatheEngine {
     if (this.rpm <= 50 || this.rpm > THREAD_RPM) return no(`Thread at 100 to ${THREAD_RPM} RPM.`);
     const z0 = this.stopZ, z1 = this.toolZ;
     if (z1 <= z0 + .1) return no('Set the stop nearer the chuck, then move to the start of the thread.');
-    if (z0 - LATHE_TOOLS.thread.block / 2 < CHUCK_Z) return no('The stop is too close to the chuck.');
-    const half = LATHE_TOOLS.thread.width / 2, [lo, hi] = [span(z0, half)[0], span(z1, half)[1]];
-    let min = 9, max = 0;
+    if (z0 - LATHE_TOOLS.thread.block * K / 2 < CHUCK_Z * K) return no('The stop is too close to the chuck.');
+    const half = LATHE_TOOLS.thread.width * K / 2, [lo, hi] = [span(z0, half)[0], span(z1, half)[1]];
+    let min = Infinity, max = 0;
     for (let i = lo; i <= hi; i++) { min = Math.min(min, this.radii[i]); max = Math.max(max, this.radii[i]); }
     if (max - min > .01) return no('Turn one constant diameter between the start and the stop first.');
     if (this.toolX < max) return no('Back the tool out to the part surface or further before threading.');
@@ -364,7 +398,7 @@ export class LatheEngine {
     const depth = c.full * Math.sqrt(c.pass / 5); // five passes of roughly equal chip area
     if (!c.cutting) { // retract and rapid back
       this.toolX = c.x0 + .1;
-      this.toolZ = Math.min(c.z1, this.toolZ + 8 * dt);
+      this.toolZ = Math.min(c.z1, this.toolZ + 8 * K * dt);
       if (this.toolZ >= c.z1) c.cutting = true;
       return;
     }
@@ -382,8 +416,8 @@ export class LatheEngine {
       if (this.heated) this.showHeat(false);
       this.dirty = true;
       this.hooks.sound('cut');
-      emitSparks(this.group.position.x + to, 0, this.toolX, 2, 0xfbbf24);
-      this.hooks.chips(to, this.toolX, depth * .3, from - to, !this.coolant);
+      emitSparks(this.group.position.x + to / K, 0, this.toolX / K, 2, 0xfbbf24);
+      this.hooks.chips(to / K, this.toolX / K, depth * .3, from - to, !this.coolant);
     }
     if (to > c.z0) return;
     if (++c.pass > 5) {
@@ -436,23 +470,25 @@ export class LatheEngine {
     this.dirty = false;
   }
   step(dt) {
+    if (this.rpm > this.rpmCap()) this.rpm = this.rpmCap(); // the bar may have grown or the tool changed
     const spin = this.rpm / 60 * Math.PI * 2 * dt * .25; // slowed so the spin reads on screen
     this.stockPivot.rotation.x += spin;
     this.chuckGroup.rotation.x += spin;
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
       // furthest toward the chuck that the turned tool can go at this X
-      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, CHUCK_R - this.toolX)));
-      const stop = Math.max(this.stopZ, -.5, CHUCK_Z - reach);
-      const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt;
+      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, CHUCK_R * K - this.toolX)));
+      const stop = Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach);
+      const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt * K; // long bars feed K times faster in engine cm
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);
       if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;
     }
     this.idle += dt;
     if (this.idle > .15) this.strain = Math.max(0, this.strain - dt * 2);
     if (this.idle > .4) this.heat = Math.max(0, this.heat - dt * (this.coolant ? .6 : .2));
-    this.carriage.position.set(this.toolZ, 0, this.toolX);
-    if (this.coolant && this.rpm > 50) emitSparks(this.group.position.x + this.toolZ, .3, this.toolX + .15, 1, 0x60a5fa);
+    const [vz, vx] = this.view(this.toolZ, this.toolX);
+    this.carriage.position.set(vz, 0, vx);
+    if (this.coolant && this.rpm > 50) emitSparks(this.group.position.x + vz, .3, vx + .15 / K, 1, 0x60a5fa);
     if (this.dirty) this.rebuild();
   }
 }

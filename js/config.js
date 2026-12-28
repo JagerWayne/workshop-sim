@@ -1,5 +1,14 @@
 // Machine constants. Level content lives in data/levels.json.
-export const LEN = 8, SLICES = 800, BAR_R = 1.5, MIN_R = .25;           // lathe stock
+// Lathe stock. Free mode changes it with setStock(); the level data and ?test always use 8 cm x 1.5 cm.
+// DZ stays 0.1 mm, so SLICES grows with the length. K = view and geometry scale: the machine is drawn at its
+// native size and the stock at 1/K, so a 25 cm bar still sits in the same picture (see lathe.js).
+export let LEN = 8, SLICES = 800, BAR_R = 1.5, K = 1;
+export const DZ = .01, MIN_R = .25;
+export function setStock(len, r) {
+  LEN = len; BAR_R = r;
+  SLICES = Math.round(len / DZ);
+  K = Math.max(1, r / 1.5);
+}
 export const SIZE = 6, RES = 64, TOP = 1.5, SAFE = 2.5, FLOOR = .15;   // mill stock
 export const CELL = SIZE / (RES - 1);
 

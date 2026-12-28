@@ -2,7 +2,7 @@
 // Procedural only. Group-local units, 1 unit = 1 cm. Bar axis = +X, operator at +Z.
 // The chuck, stock and cutting tool are drawn by lathe.js and are not repeated here.
 import * as THREE from 'three';
-import { POST, ANGLE_MAX } from './config.js';
+import { POST, ANGLE_MAX, LEN, K } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MAT = {
@@ -57,17 +57,19 @@ function handwheel(parent, x, y, z, r, sideways = false) {
   return g; // rotates about its own axle, so the spokes show the turning
 }
 
+// d = how much longer than the 8 cm stock the bed, tailstock and tray run (view units); stretched on every stock change
 export function createMachine(group) {
+  const d = LEN / K - 8;
   const root = new THREE.Group();
   group.add(root);
 
   /* ---------- static body (one merged mesh per material) ---------- */
   const S = bucket();
   // bed: x -4.6..13.6, top at -3.2; ways rise to -2.9; ribs on the back; feet at y -4.2
-  put(S, 'paint', box(18.2, .7, 5.2, 4.5, -3.55, 0));
-  for (const zc of [-1.15, 1.15]) put(S, 'steel', box(15.1, .3, .4, 6.05, -3.05, zc));
-  for (const xc of [-2, 2, 6, 10]) put(S, 'paint', box(.25, .7, .2, xc, -3.55, -2.7));
-  for (const xc of [-3.6, 11]) for (const zc of [-2, 2]) put(S, 'black', box(.6, .3, .6, xc, -4.05, zc));
+  put(S, 'paint', box(18.2 + d, .7, 5.2, 4.5 + d / 2, -3.55, 0));
+  for (const zc of [-1.15, 1.15]) put(S, 'steel', box(15.1 + d, .3, .4, 6.05 + d / 2, -3.05, zc));
+  for (const xc of [-2, 2, 6 + d / 2, 10 + d]) put(S, 'paint', box(.25, .7, .2, xc, -3.55, -2.7));
+  for (const xc of [-3.6, 11 + d]) for (const zc of [-2, 2]) put(S, 'black', box(.6, .3, .6, xc, -4.05, zc));
 
   // headstock: front face at x -1.5, spindle axis at y 0, z 0
   put(S, 'paint', box(3.1, 5.4, 4, -3.05, -.5, 0));
@@ -80,25 +82,25 @@ export function createMachine(group) {
   }
 
   // tailstock parked at x >= 10: quill, live centre (tip at x 10.0), body, handwheel
-  put(S, 'paint', box(2.6, 3.9, 2.2, 12.3, -.95, 0));
-  put(S, 'black', cyl(.06, .06, .9, 12.3, 1.06, 0, 'x'));      // clamp lever
-  put(S, 'steel', cyl(.45, .45, .6, 10.7, 0, 0, 'x'));         // quill
-  put(S, 'steel', cyl(0, .4, .4, 10.2, 0, 0, 'x'));            // live centre
-  put(S, 'black', ring(.75, .06, 13.9, 0, 0, 'x'));
-  put(S, 'black', cyl(.18, .18, .25, 13.75, 0, 0, 'x'));
-  put(S, 'brass', cyl(.05, .05, 1.5, 13.9, 0, 0, 'y'));
-  put(S, 'brass', cyl(.05, .05, 1.5, 13.9, 0, 0, 'z'));
+  put(S, 'paint', box(2.6, 3.9, 2.2, 12.3 + d, -.95, 0));
+  put(S, 'black', cyl(.06, .06, .9, 12.3 + d, 1.06, 0, 'x'));      // clamp lever
+  put(S, 'steel', cyl(.45, .45, .6, 10.7 + d, 0, 0, 'x'));         // quill
+  put(S, 'steel', cyl(0, .4, .4, 10.2 + d, 0, 0, 'x'));            // live centre
+  put(S, 'black', ring(.75, .06, 13.9 + d, 0, 0, 'x'));
+  put(S, 'black', cyl(.18, .18, .25, 13.75 + d, 0, 0, 'x'));
+  put(S, 'brass', cyl(.05, .05, 1.5, 13.9 + d, 0, 0, 'y'));
+  put(S, 'brass', cyl(.05, .05, 1.5, 13.9 + d, 0, 0, 'z'));
 
   // feed rod at the front; brackets tie both rods to the bed
-  put(S, 'steel', cyl(.13, .13, 15.1, 6.05, -3.75, 2.85, 'x'));
-  for (const xc of [-1.2, 12.8]) put(S, 'black', box(.3, .9, .3, xc, -3.6, 2.7));
+  put(S, 'steel', cyl(.13, .13, 15.1 + d, 6.05 + d / 2, -3.75, 2.85, 'x'));
+  for (const xc of [-1.2, 12.8 + d]) put(S, 'black', box(.3, .9, .3, xc, -3.6, 2.7));
 
   // chip tray in front of the bed, clear of the bed and the saddle
-  put(S, 'steel', box(14, .15, 1, 5.5, -4.125, 3.7));
-  put(S, 'steel', box(14, .6, .05, 5.5, -3.75, 3.175));
-  put(S, 'steel', box(14, .6, .05, 5.5, -3.75, 4.175));
+  put(S, 'steel', box(14 + d, .15, 1, 5.5 + d / 2, -4.125, 3.7));
+  put(S, 'steel', box(14 + d, .6, .05, 5.5 + d / 2, -3.75, 3.175));
+  put(S, 'steel', box(14 + d, .6, .05, 5.5 + d / 2, -3.75, 4.175));
   put(S, 'steel', box(.05, .6, 1, -1.475, -3.75, 3.7));
-  put(S, 'steel', box(.05, .6, 1, 12.475, -3.75, 3.7));
+  put(S, 'steel', box(.05, .6, 1, 12.475 + d, -3.75, 3.7));
   bake(root, S, false);
 
   /* ---------- lead screw (turns with spin) ---------- */
@@ -106,8 +108,8 @@ export function createMachine(group) {
   lead.position.set(0, -3.45, 2.85);
   root.add(lead);
   const L = bucket();
-  put(L, 'steel', cyl(.13, .13, 15.1, 6.05, 0, 0, 'x'));
-  for (const s of [1, -1]) put(L, 'brass', box(15.1, .04, .05, 6.05, s * .135, 0));
+  put(L, 'steel', cyl(.13, .13, 15.1 + d, 6.05 + d / 2, 0, 0, 'x'));
+  for (const s of [1, -1]) put(L, 'brass', box(15.1 + d, .04, .05, 6.05 + d / 2, s * .135, 0));
   bake(lead, L, false);
 
   /* ---------- saddle and apron (x = z), below y -2.5 ---------- */
@@ -181,6 +183,7 @@ export function createMachine(group) {
   lampMesh(new THREE.SphereGeometry(.2, 16, 12).translate(0, 0, .4), MAT.bulb, head);
 
   return {
+    dispose() { group.remove(root); },
     // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put
     update(z, x, spin, hidePost, angle = 0, shift = 0) {
       const cz = Math.max(-.5, z + POST * Math.sin(angle));

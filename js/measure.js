@@ -2,10 +2,11 @@
 // surface(z) works in cm (1 unit = 1 cm = 10 mm); positions and readings here are mm.
 import * as THREE from 'three';
 import { buildGauges } from './gauges.js';
+import { LEN, K } from './config.js';
 
 const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3];
 const KNIFE = .03, ANVIL = .6, STEP = .005;   // cm: 0.3 mm knife jaw, 6 mm flat anvil, 0.05 mm sample spacing
-const MAX = 80;                               // mm, bar length
+const maxMM = () => LEN * 10;                 // mm, bar length (free mode changes it)
 const KIND = {
   'cal-od': { pts: 1, dec: 2, scale: 'vernier' },
   'cal-depth': { pts: 2, dec: 2, scale: 'vernier' },
@@ -116,7 +117,7 @@ export function createMeasure({ panel, group, surface, ready }) {
   const modeRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Caliper mode' });
   const markMode = chooser(modeRow, MODES, k => { st.mode = k; });
   const posRow = el('div', panel, { className: 'ms-row' });
-  const slider = el('input', posRow, { type: 'range', min: 0, max: MAX, step: .1, oninput: () => setPos(+slider.value) }, { 'aria-label': 'Position in millimetres' });
+  const slider = el('input', posRow, { type: 'range', min: 0, max: maxMM(), step: .1, oninput: () => setPos(+slider.value) }, { 'aria-label': 'Position in millimetres' });
   const out = el('output', posRow, { className: 'ms-pos' });
   const ptRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Point to move' });
   const markPt = chooser(ptRow, [[0, 'A', 'Point A'], [1, 'B', 'Point B']], k => { st.active = k; });
@@ -137,10 +138,11 @@ export function createMeasure({ panel, group, surface, ready }) {
   function place(kind) {
     const [a, b] = st.pos.map(p => p / 10);
     const s = surface(mid(a));
+    // the gauge models are in view units (native machine), so positions and radii are divided by K
     models.pose(kind, {
-      a, b,
-      ra: maxRadius(surface, mid(a), KNIFE), rb: maxRadius(surface, mid(b), KNIFE),
-      rm: maxRadius(surface, mid(a), ANVIL), pitch: s.depth ? s.pitch : null,
+      a: a / K, b: b / K,
+      ra: maxRadius(surface, mid(a), KNIFE) / K, rb: maxRadius(surface, mid(b), KNIFE) / K,
+      rm: maxRadius(surface, mid(a), ANVIL) / K, pitch: s.depth ? s.pitch : null,
     });
   }
 
@@ -180,12 +182,13 @@ export function createMeasure({ panel, group, surface, ready }) {
     markTool(st.tool); markMode(st.mode); markPt(st.active);
     modeRow.hidden = st.tool !== 'cal';
     ptRow.hidden = pts < 2;
+    slider.max = maxMM();
     slider.value = st.pos[st.active];
     out.textContent = `${pts > 1 ? 'AB'[st.active] + ' ' : ''}${st.pos[st.active].toFixed(1)} mm`;
     mark(valBtn, st.valueOn);
   }
   function setPos(v) {
-    st.pos[st.active] = Math.min(MAX, Math.max(0, Math.round(v * 10) / 10));
+    st.pos[st.active] = Math.min(maxMM(), Math.max(0, Math.round(v * 10) / 10));
     refresh();
   }
   refresh();

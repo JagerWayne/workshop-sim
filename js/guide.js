@@ -1,5 +1,5 @@
 // Turns an order into steps the player can follow. `done` reads the live part, `setup` presets the controls.
-import { LEN, SLICES, BAR_R, LATHE_TOOLS } from './config.js';
+import { LEN, SLICES, BAR_R, K, LATHE_TOOLS } from './config.js';
 import { latheTarget } from './levels.js';
 
 const d = r => +(r * 20).toFixed(1); // radius in cm -> diameter in mm
@@ -22,17 +22,17 @@ export function guideSteps(level, lathe) {
     const flat = s.r0 === s.r1, narrow = flat && s.z1 - s.z0 < 1;
     const key = s.curve === 'round' ? 'round' : !flat ? 'finish' : narrow ? 'groove' : 'rough';
     // Z reads the middle of the cutting edge, so stop half a tool width short of each shoulder
-    const half = LATHE_TOOLS[key].width / 2;
+    const half = LATHE_TOOLS[key].width * K / 2;
     const tool = LATHE_TOOLS[key].name, end = z(s.z0 + half), max = Math.floor(LATHE_TOOLS[key].maxDoc * 20);
     const text = !flat
       ? `${s.curve === 'round' ? 'CURVE' : 'TAPER'} Ø${d(s.r0)} TO Ø${d(s.r1)}\nFROM Z${z(s.z0)} TO Z${z(s.z1)}\nCUT SMALL STEPS\nTHEN ONE SLOW PASS\nSEE THE BLUEPRINT`
       : narrow
         ? `GROOVE TO Ø${d(s.r0)}\n1 Z TO ${z(s.z1 - half)}\n2 X- TO Ø${d(s.r0)}\n3 X+ OUT\n4 Z 1.5 TO CHUCK\n5 REPEAT 2-4\nLAST CUT AT Z${end}`
-        : `1 Z+ TO 85\n2 X- TO Ø${d(s.r0)}\n3 Z- TO ${end}\n4 X+ OUT TO Ø34\n5 Z+ BACK\nMAX ${max}MM Ø A PASS`;
+        : `1 Z+ TO ${z(LEN + .5 * K)}\n2 X- TO Ø${d(s.r0)}\n3 Z- TO ${end}\n4 X+ OUT TO Ø${Math.max(34, Math.ceil(d(BAR_R) + 10))}\n5 Z+ BACK\nMAX ${max}MM Ø A PASS`;
     steps.push({ title: `${tool} Ø${d(Math.min(s.r0, s.r1))}`, text, done: cutTo(s.z0, s.z1), setup: { tool: key } });
   }
   for (const f of level.features ?? []) {
-    const dia = d(target[Math.floor((f.z0 + f.z1) / 2 / LEN * SLICES)]), edge = LATHE_TOOLS.knurl.width / 2;
+    const dia = d(target[Math.floor((f.z0 + f.z1) / 2 / LEN * SLICES)]), edge = LATHE_TOOLS.knurl.width * K / 2;
     steps.push(f.type === 'knurl'
       ? { title: 'KNURL', setup: { tool: 'knurl' }, done: () => lathe.has(f),
           text: `1 Z TO ${z(f.z1 - edge)}\n2 X- IN 0.1 STEPS\n  UNTIL Ø${+(dia - .4).toFixed(1)}\n3 Z- TO ${z(f.z0 + edge)}\n4 X+ OUT` }

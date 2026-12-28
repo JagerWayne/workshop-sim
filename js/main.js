@@ -1,5 +1,5 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
 import { snapKeyShadow, setShadowSize } from './render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor, governorSelfCheck, LEVELS } from './render/settings.js';
@@ -21,6 +21,7 @@ import { createAudio } from './audio.js';
 import { createMeasure } from './measure.js';
 import { loadProgress, saveProgress } from './storage.js';
 import { initUI, openSheet, closeSheet, setChipValues, ask } from './ui.js';
+import { createFreeDialog } from './freemode.js';
 
 const $ = s => document.querySelector(s);
 const testing = new URLSearchParams(location.search).has('test');
@@ -45,7 +46,8 @@ initUI();
 const progress = testing ? { score: 0, cash: 0, paid: [] } : loadProgress();
 const paid = new Set(progress.paid);
 let index = 0, assisted = false;
-const level = () => levels[index];
+let free = null; // the free-mode part while it is on: not a level, nothing is paid or saved
+const level = () => free ?? levels[index];
 const isLathe = () => level().machine === 'lathe';
 
 const audio = createAudio();
@@ -61,7 +63,7 @@ const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vib
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
-const machine = createMachine(lathe.group);
+let machine = createMachine(lathe.group);
 createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the top view never sees it
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
@@ -113,7 +115,7 @@ $('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.
 
 // jog: 0 = hold to move continuously, otherwise one exact step per press. X is shown and stepped as diameter.
 let stepSize = 0;
-chips($('#steps'), [[0, 'Hold'], [.01, '0.1'], [.1, '1'], [1, '10 mm']], v => { stepSize = v; held.clear(); });
+chips($('#steps'), [[0, 'Hold'], [.01, '0.1'], [.1, '1'], [1, '10 mm'], [10, '100 mm']], v => { stepSize = v; held.clear(); });
 const stepJog = ([dz, dx], size) => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); };
 
 // power feed, threading, coolant
@@ -135,15 +137,15 @@ const setRpm = v => { lathe.rpm = v; $('#rpm').value = v; $('#rpm-out').value = 
 const nudgeRpm = d => setRpm(Math.min(+$('#rpm').max, Math.max(0, lathe.rpm + d)));
 // each tool picks its own speed and caps the control, so it cannot be run far too fast
 function toolSpeed() {
-  const t = LATHE_TOOLS[lathe.toolKey];
-  $('#rpm').max = t.maxRpm;
-  setRpm(t.rpm);
+  const t = LATHE_TOOLS[lathe.toolKey], cap = lathe.rpmCap();
+  $('#rpm').max = Math.min(t.maxRpm, cap);
+  setRpm(Math.min(t.rpm, cap));
 }
 $('#rpm-down').onclick = () => nudgeRpm(-10);
 $('#rpm-up').onclick = () => nudgeRpm(10);
 const measure = createMeasure({
   panel: $('#measure'), group: lathe.group, surface: z => lathe.surface(z),
-  ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < 1.6 ? 'Retract the tool before measuring.' : null,
+  ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < BAR_R + .1 * K ? 'Retract the tool before measuring.' : null,
 });
 let measuring = false;
 function showTab(m) {
@@ -159,7 +161,7 @@ function showTab(m) {
   measure.show(m && isLathe());
 }
 // seen from the tailstock side and closer, the gauge frames show their shape
-const lookAtLathe = m => aim([.8, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
+const lookAtLathe = m => aim([.8 + (LEN / K - 8) / 2, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
 const panel = createPanel({ canvas: $('#lcd'), keys: $('#lcd-keys'), lathe, level });
 function openPanel() {
   showTab(false);
@@ -176,7 +178,7 @@ $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
 $('#stop-spindle').onclick = () => {
   lathe.stopCycle();
   setRpm(0);
-  lathe.move(0, Math.max(0, 2.1 - lathe.toolX));
+  lathe.move(0, Math.max(0, BAR_R + .6 * K - lathe.toolX));
 };
 
 // G-code builder: no typing, only chips and steppers
@@ -244,6 +246,7 @@ function loadOrder() {
   // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
   $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
   $('#order b').textContent = l.name;
+  if (free) $('#order .more').textContent = ' · free mode · nothing paid or saved';
   lathe.group.visible = isLathe();
   mill.group.visible = !isLathe();
   $('#lathe-panel').hidden = !isLathe();
@@ -261,14 +264,47 @@ function loadOrder() {
   restart();
   engine().load(l);
   clearSparks();
-  aim(isLathe() ? [.6, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]);
+  aim(isLathe() ? [.6 + (LEN / K - 8) / 2, 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
   if (isLathe() && !testing) openPanel(); // the control screen is the normal way in
   panel.reset();
 }
 // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
 const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .001)
   || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0); // neither changes the radius
+/* ---------- free mode ---------- */
+// Free stock: any length and diameter from the dialog, or an SVG part. Nothing is paid, saved or checked.
+// Leaving restores the 8 cm x 30 mm bar; the levels, paid list and save are never touched.
+function rebuildMachine() {
+  machine.dispose();
+  machine = createMachine(lathe.group); // its bed and tailstock are sized for the stock length
+}
+async function startFree({ len, r, part, name }) {
+  if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
+  let profile = [{ z0: 0, z1: len, r0: r, r1: r }];
+  if (part) {
+    // a shorter part is turned from a full-diameter bar at the chuck end
+    const pad = len - part.length;
+    profile = [...(pad > 1e-6 ? [{ z0: 0, z1: pad, r0: r, r1: r }] : []), ...part.profile.map(s => ({ ...s, z0: s.z0 + pad, z1: s.z1 + pad }))];
+    profile.at(-1).z1 = len;
+  }
+  free = { id: 'free', name, machine: 'lathe', tolerance: .05, payout: 0, profile, features: [] };
+  lathe.setStock(len, r);
+  rebuildMachine();
+  loadOrder();
+  toast(`Free stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
+}
+async function exitFree() {
+  if (hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode')) return;
+  free = null;
+  lathe.setStock(8, 1.5);
+  rebuildMachine();
+  loadOrder();
+}
+const freeDialog = createFreeDialog({ onStart: startFree, toast });
+$('#free-btn').onclick = () => freeDialog.open();
+
 $('#next-btn').onclick = async () => {
+  if (free) return exitFree();
   if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order')) return;
   index = (index + 1) % levels.length;
   loadOrder();
@@ -279,6 +315,7 @@ $('#reset').onclick = async () => {
 };
 
 $('#submit').onclick = () => {
+  if (free) return toast('Free mode is not checked or paid. Leave it from the menu to submit an order.');
   const l = level(), e = engine();
   const [actual, target] = isLathe() ? [lathe.radii, lathe.targetRadii] : [mill.heights, mill.targetHeights];
   const missing = isLathe() ? (l.features ?? []).filter(f => !lathe.has(f)) : [];
@@ -420,7 +457,7 @@ addEventListener('blur', () => { held.clear(); fine = false; });
 /* ---------- frame loop ---------- */
 function update(dt) {
   if (isLathe()) {
-    const speed = (fine ? .25 : 1) * dt;
+    const speed = (fine ? .25 : 1) * dt * K; // long bars jog K times faster in engine cm, so the screen speed holds
     for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
   } else sim.tick(dt);
   engine().step(dt);
@@ -431,10 +468,11 @@ function update(dt) {
     $('#leds').classList.toggle('over', lathe.strain >= .97);
   }
   if (isLathe()) {
-    machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift);
+    const [vz, vx] = lathe.view(lathe.toolZ, lathe.toolX);
+    machine.update(vz, vx, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift / K);
     swarf.step(dt);
     lathe.toolParts.visible = !measuring;
-    lamp.target.position.set(lathe.toolZ + lathe.group.position.x, 0, lathe.toolX * .5);
+    lamp.target.position.set(vz + lathe.group.position.x, 0, vx * .5);
   }
   audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);
   if (sim.pc !== drawnPc) markDone();
@@ -476,8 +514,8 @@ renderer.setAnimationLoop(now => {
   pipeline.render({ lathe: isLathe(), heated: engine().heated });
   if (isLathe()) {
     // follow the tool, or the gauge while measuring
-    const z = measuring ? Number($('#measure input[type=range]')?.value ?? 0) / 10 : lathe.toolZ;
-    topView.render(z + lathe.group.position.x, measuring ? 0 : lathe.toolX, lathe.heated); // crosshair = tool tip
+    const z = measuring ? Number($('#measure input[type=range]')?.value ?? 0) / 10 : lathe.toolZ; // real cm
+    topView.render(z / K + lathe.group.position.x, measuring ? 0 : lathe.toolX / K, lathe.heated); // crosshair = tool tip
   }
   // quality: step down when the median frame misses 60 fps; a change of pixel ratio is applied at once
   if (!testing && gfx.auto && governor.frame(rawMs, !document.hidden) && liveLevel !== 'low') {

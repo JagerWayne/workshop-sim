@@ -127,6 +127,7 @@
     <button type="button" id="lamp-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
     <button type="button" id="top-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Top view</button>
     <button type="button" id="zoom-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>Zoom top view</button>
+    <button type="button" id="free-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg>Free stock (any size, SVG)</button>
     <button type="button" id="next-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></svg>Next order</button>
     <button type="button" id="save-glb" data-close aria-label="Export my part as GLB"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part GLB</button>
     <button type="button" id="save-obj" data-close aria-label="Export my part as OBJ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part OBJ</button>
@@ -155,6 +156,21 @@
 
 <div id="toast" role="status"></div>
 <div id="fatal" role="alert" hidden></div>
+<dialog id="free" aria-labelledby="free-title">
+  <form method="dialog">
+    <div class="dlg-head"><b id="free-title">Free stock</b></div>
+    <p class="menu-note">Free mode pays nothing and is not saved. Pick a bar, or import an SVG drawing of a part.</p>
+    <div class="free-row" id="free-len" role="group" aria-label="Stock length"></div>
+    <div class="free-row" id="free-dia" role="group" aria-label="Stock diameter"></div>
+    <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span></div>
+    <input type="file" id="free-file" accept=".svg,image/svg+xml" hidden>
+    <div class="free-row" id="free-axis" role="group" aria-label="Axis of the part"></div>
+    <div class="free-row"><button type="button" id="free-flip" aria-pressed="false">Flip the part</button></div>
+    <p class="menu-note" id="free-warn" aria-live="polite"></p>
+    <p class="menu-note" id="free-fit" aria-live="polite"></p>
+    <div class="dlg-actions"><button type="button" id="free-cancel">Cancel</button><button type="button" id="free-start" class="primary">Start</button></div>
+  </form>
+</dialog>
 <dialog id="modal" aria-labelledby="bp-title">
   <form method="dialog">
     <div class="dlg-head"><b id="bp-title"></b><span class="zoom"><button type="button" id="bp-out" aria-label="Zoom blueprint out">−</button><button type="button" id="bp-fit" aria-label="Reset blueprint zoom">Fit</button><button type="button" id="bp-in" aria-label="Zoom blueprint in">+</button></span></div>
