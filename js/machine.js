@@ -58,8 +58,9 @@ function handwheel(parent, x, y, z, r, sideways = false) {
 }
 
 // d = how much longer than the 8 cm stock the bed, tailstock and tray run (view units); stretched on every stock change
-export function createMachine(group) {
+export function createMachine(group, supported = false) {
   const d = LEN / K - 8;
+  const e = supported ? 2 : 0; // the quill runs out until the centre's point meets the stock end
   const root = new THREE.Group();
   group.add(root);
 
@@ -84,8 +85,8 @@ export function createMachine(group) {
   // tailstock parked at x >= 10: quill, live centre (tip at x 10.0), body, handwheel
   put(S, 'paint', box(2.6, 3.9, 2.2, 12.3 + d, -.95, 0));
   put(S, 'black', cyl(.06, .06, .9, 12.3 + d, 1.06, 0, 'x'));      // clamp lever
-  put(S, 'steel', cyl(.45, .45, .6, 10.7 + d, 0, 0, 'x'));         // quill
-  put(S, 'steel', cyl(0, .4, .4, 10.2 + d, 0, 0, 'x'));            // live centre
+  put(S, 'steel', cyl(.45, .45, .6 + e, 10.7 + d - e / 2, 0, 0, 'x'));         // quill
+  put(S, 'steel', cyl(0, .4, .4, 10.2 + d - e, 0, 0, 'x'));            // live centre
   put(S, 'black', ring(.75, .06, 13.9 + d, 0, 0, 'x'));
   put(S, 'black', cyl(.18, .18, .25, 13.75 + d, 0, 0, 'x'));
   put(S, 'brass', cyl(.05, .05, 1.5, 13.9 + d, 0, 0, 'y'));

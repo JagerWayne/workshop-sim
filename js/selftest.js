@@ -243,6 +243,22 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     lathe.setStock(len, r); const desk = createDeskLathe(lathe.group);
     desk.update(lathe.toolZ, lathe.toolX, 0, false); desk.dispose();
   }
+  // diameter 0, round bar and grid bar
+  for (const len of [8, 100]) {
+    lathe.setStock(len, 1.5, { free: true }); lathe.selectTool('groove'); lathe.rpm = lathe.rpmCap(); lathe.coolant = true;
+    lathe.toolZ = len / 2; lathe.toolX = 1.6 * K;
+    while (lathe.toolX > 0 && lathe.move(0, -.1)) lathe.heat = 0;
+    check(lathe.toolX === 0 && lathe.radii[Math.round(len / 2 / .01)] < 2e-4, `${len} cm bar did not cut to diameter 0`);
+    check(lathe.rpm === 0, 'spindle still running after cutting to diameter 0');
+  }
+  lathe.coolant = false;
+  // tailstock centre: over 50 cm on the bench lathe, over 5 cm on the desk lathe, never on orders
+  for (const [len, r, free, want] of [[50, 1.5, true, false], [60, 12.5, true, true], [5, 1.5, true, false], [8, 1.5, true, true], [8, 1.5, false, false]]) {
+    lathe.setStock(len, r, { free });
+    check(lathe.center === want, `centre for ${len} cm, free ${free}`);
+  }
+  lathe.setStock(100, 1.5, { free: true });
+  check(lathe.overlaps(lathe.shape, 100.3, .1) && !lathe.overlaps(lathe.shape, 98, 1.6), 'tool and tailstock centre collision');
   lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));

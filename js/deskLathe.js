@@ -115,7 +115,8 @@ function handwheel(parent, x, y, z, r, sideways = false) {
   return g;
 }
 
-export function createDeskLathe(group) {
+export function createDeskLathe(group, supported = false) {
+  const e = supported ? 2.2 : 0;      // quill run out to the stock end
   const L = LEN / K;                  // stock length in view units
   const BX0 = -4.45, BX1 = L + 5.3;   // bed: headstock back to just past the tailstock handwheel
   const BL = BX1 - BX0, BCX = (BX0 + BX1) / 2;
@@ -161,8 +162,8 @@ export function createDeskLathe(group) {
   // tailstock: barrel on a narrow base, quill and live centre toward the stock, handwheel at the far end
   put(ST, 'cast', rbox(1.6, 2.5, 1.8, TX + .8, -1.95, 0, .2));           // base, y -3.2..-.7
   put(ST, 'paint', cyl(.8, .8, 1.6, TX + .8, 0, 0, 'x'));               // barrel, axis on the spindle line
-  put(ST, 'steel', cyl(.42, .42, .9, L + 3.05, 0, 0, 'x'));             // quill, L+2.6..L+3.5
-  put(ST, 'brass', cyl(0, .38, .4, L + 2.4, 0, 0, 'x'));                // live centre, tip at L+2.2
+  put(ST, 'steel', cyl(.42, .42, .9 + e, L + 3.05 - e / 2, 0, 0, 'x'));             // quill, L+2.6..L+3.5
+  put(ST, 'brass', cyl(0, .38, .4, L + 2.4 - e, 0, 0, 'x'));                // live centre, tip at L+2.2
   wheelParts(ST, .5, TX + 1.9, 0, 0, true);
   bake(root, ST, true);
 

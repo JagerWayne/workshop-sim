@@ -61,7 +61,8 @@ function toast(msg) {
   toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, 3200);
 }
 let swarf;
-const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear() };
+const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear(),
+  severed: () => { setRpm(0); if (!testing) exportDialog.open(); } };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
@@ -69,7 +70,7 @@ const sim = new GCodeSimulator(mill);
 let machineKind = 'bench';
 const makeMachine = () => {
   machineKind = machineFor({ free, len: LEN, r: BAR_R });
-  return (machineKind === 'desk' ? createDeskLathe : createMachine)(lathe.group);
+  return (machineKind === 'desk' ? createDeskLathe : createMachine)(lathe.group, lathe.center);
 };
 let machine = makeMachine();
 // the tube's light sits in the fixture, over the bed (group units + the group's x offset)

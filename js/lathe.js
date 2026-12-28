@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEN, SLICES, BAR_R, K, DZ, setStock, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
+import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
@@ -235,6 +235,7 @@ export class LatheEngine {
     this.stopCycle();
     setStock(len, r);
     this.free = free;
+    this.center = tailSupport({ free, len, r });
     this.wood = wood;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
     this.long = free && SLICES > 1000;
@@ -307,8 +308,15 @@ export class LatheEngine {
     // outlines are engine cm, so the chuck's native dimensions are scaled by K as well
     return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z * K - z) < CHUCK_R * K - x);
   }
+  hitsCentre(shape, z, x) {
+    if (!this.center) return false;
+    return [shape.edge, ...shape.holders].some(poly => {
+      const mirrored = poly.map(([a, r]) => [-a, r]); // so lowest() reads "at least this far past the tip"
+      return [.05, .25, .5, .75, 1].some(f => x + lowest(mirrored, 0, z - LEN - f * CENTRE_R * K) < f * CENTRE_R * K - 1e-6);
+    });
+  }
   overlaps(shape, z, x) {
-    if (this.hitsChuck(shape, z, x)) return true;
+    if (this.hitsChuck(shape, z, x) || this.hitsCentre(shape, z, x)) return true;
     for (const poly of [shape.edge, ...shape.holders]) {
       for (const [i, h] of under(poly, z)) if (this.radii[i] > x + h + 1e-6) return true;
     }
@@ -369,7 +377,7 @@ export class LatheEngine {
       if (this.radii[i] <= r + 1e-6) continue;
       removed += (this.radii[i] - r) * DZ;
       if (this.indexed) this.bar.flat(i, i + 1, r, phi, {});
-      else if (r > this.off.e + 1e-6) this.bar.turn(i, i + 1, r, this.off);
+      else if (r > this.off.e + 1e-6 || !this.off.e) this.bar.turn(i, i + 1, Math.max(r, 1e-4), this.off);
       else continue;
       this.radii[i] = this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
@@ -418,6 +426,7 @@ export class LatheEngine {
   blocker(z, x) {
     const t = LATHE_TOOLS[this.toolKey];
     if (this.hitsChuck(this.shape, z, x)) return { why: 'tool hit the chuck' };
+    if (this.hitsCentre(this.shape, z, x)) return { why: 'tool hit the tailstock centre' };
     let depth = 0;
     for (const [i, h] of under(this.shape.edge, z)) depth = Math.max(depth, this.radii[i] - x - h);
     if (!this.indexed) for (const poly of this.shape.holders) { // a driven flat is cut at the tool's own side, so the holder is clear of it
@@ -439,14 +448,20 @@ export class LatheEngine {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / (DZ * K)));
     for (let s = 0; s < n; s++) {
       const z = Math.max(-.5 * K, Math.min(LEN + .6 * K, this.toolZ + dz / n));
-      const x = Math.max(MIN_R, Math.min(BAR_R + .7 * K, this.toolX + dx / n));
+      const x = Math.max(0, Math.min(BAR_R + .7 * K, this.toolX + dx / n));
       const hit = this.blocker(z, x);
       if (hit.why) { this.crash(hit.why); return false; }
       const dist = Math.hypot(z - this.toolZ, x - this.toolX);
+      const through = x === 0 && this.toolX > 0 && hit.depth > 0;
       this.toolZ = z; this.toolX = x;
       const marked = t.kind === 'knurl' && this.rpm > 50 && this.press(x);
       if (hit.depth && t.kind !== 'knurl') this.cut(x, t, hit.depth, dist);
       if (dx > 0 || (!hit.depth && !marked)) this.crashed = false;
+      if (through) { // cut to diameter 0: the spindle stops and the game offers to save the part
+        this.rpm = 0; this.feed = null;
+        this.hooks.severed?.();
+        return false;
+      }
     }
     return true;
   }

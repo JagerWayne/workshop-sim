@@ -12,6 +12,9 @@ export function setStock(len, r) {
 // Free stock up to 100 mm long and 100 mm across (cm here) runs on the desk lathe; everything else, and every order, on the bench lathe.
 export const deskFits = (len, r) => len <= 10 + 1e-9 && r <= 5 + 1e-9;
 export const machineFor = ({ free, len, r }) => (free && deskFits(len, r) ? 'desk' : 'bench');
+// Long stock gets a tailstock centre in its free end: over 50 cm on the bench lathe, over 5 cm on the desk lathe.
+export const tailSupport = s => s.len > (machineFor(s) === 'desk' ? 5 : 50) + 1e-9;
+export const CENTRE_R = .45;   // quill radius in view units; the 45 degree point starts at the stock end
 export const SIZE = 6, RES = 64, TOP = 1.5, SAFE = 2.5, FLOOR = .15;   // mill stock
 export const CELL = SIZE / (RES - 1);
 
@@ -19,7 +22,7 @@ export const CELL = SIZE / (RES - 1);
 export const LATHE_TOOLS = {
   rough:  { name: 'ROUGH',  width: .68, maxDoc: .45, reach: .3,  block: .5, rpm: 800, maxRpm: 1200, color: 0xf59e0b, desc: 'CNMG-432 carbide' },
   finish: { name: 'FINISH', width: .28, maxDoc: .22, reach: .3,  block: .26, rpm: 1200, maxRpm: 1600, color: 0x38bdf8, desc: 'VNMG-331 carbide' },
-  groove: { name: 'GROOVE', width: .20, maxDoc: .35, reach: 1.3, block: .5, rpm: 400, maxRpm: 600, color: 0x10b981, desc: 'MGMN-200 parting blade' },
+  groove: { name: 'GROOVE', width: .20, maxDoc: .35, reach: 1.6, block: .5, rpm: 400, maxRpm: 600, color: 0x10b981, desc: 'MGMN-200 parting blade' },
   flat:   { name: 'FLAT',   width: .90, maxDoc: .15, reach: .3,  block: .5, rpm: 900, maxRpm: 1400, color: 0xf87171, desc: 'Square-nose finishing flat' },
   angled: { name: 'ANGLED', width: .60, maxDoc: .3,  reach: .4,  block: .5, rpm: 700, maxRpm: 1000, color: 0xa3e635, desc: '45 degree pointed tool',
             edge: [[-.03, 0], [.03, 0], [.3, .27], [.3, .4], [-.3, .4], [-.3, .27]] },
