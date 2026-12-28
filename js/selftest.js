@@ -197,7 +197,25 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   // the holder cannot pass into the jaws of a big bar either
   lathe.setStock(100, 12.5); lathe.reset(); lathe.rpm = 800; lathe.toolX = 15; lathe.toolZ = .5 * K;
   check(!lathe.move(-2 * K, 0) && lathe.crashes >= 1, 'big bar: tool went into the jaws');
+  // wood stock: the speed is capped at a wood speed, the tool load and heat are far lower, and a free-mode crash does not mention pay
+  const stockLoad = wood => {
+    lathe.setStock(8, 1.5, { free: true, wood }); lathe.reset(); lathe.rpm = 800; lathe.strain = 0; lathe.heat = 0;
+    lathe.toolZ = 5; lathe.toolX = 1.7; lathe.move(0, -.3);
+    return [lathe.strain, lathe.heat];
+  };
+  const steel = stockLoad(false), oak = stockLoad(true);
+  check(oak[0] < steel[0] * .5 && oak[1] < steel[1] * .3, `wood load ${oak[0].toFixed(3)} heat ${oak[1].toFixed(3)} vs steel ${steel[0].toFixed(3)} ${steel[1].toFixed(3)}`);
+  lathe.setStock(8, 1.5, { free: true, wood: true }); lathe.selectTool('rough');
+  check(lathe.rpmCap() === 1000, `wood rpm cap ${lathe.rpmCap()}`);
+  let toast = '';
+  const hooked = lathe.hooks.toast; lathe.hooks.toast = m => { toast = m; };
+  lathe.reset(); lathe.crashed = false; lathe.crash('test');
+  lathe.hooks.toast = hooked;
+  check(!toast.includes('Pay is reduced'), `free crash says pay: ${toast}`);
   lathe.setStock(8, 1.5);
+  lathe.reset(); lathe.crashed = false; toast = '';
+  lathe.hooks.toast = m => { toast = m; }; lathe.crash('test'); lathe.hooks.toast = hooked;
+  check(toast.includes('Pay is reduced'), `paid crash text: ${toast}`);
   check(LEN === 8 && K === 1 && SLICES === 800, 'stock restored');
   load(0);
   console.log(report.join('\n'));

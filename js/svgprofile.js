@@ -136,6 +136,9 @@ function drawingScale(root, warnings) {
   const vbW = vb.length === 4 ? vb[2] : 0;
   const wMM = toMM(root.getAttribute('width'));
   if (vbW > 0 && wMM) return wMM / vbW;
+  // no viewBox: the coordinates are in the width's own units, so 5in over 5 units is 25.4 mm per unit
+  const wNum = parseFloat(root.getAttribute('width'));
+  if (!(vbW > 0) && wMM && wNum > 0) return wMM / wNum;
   if (!wMM && !(vbW > 0)) warnings.push('No size on the drawing: assumed 1 unit = 1 mm.');
   return 1;
 }

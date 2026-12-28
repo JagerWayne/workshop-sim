@@ -6,6 +6,7 @@ const $ = s => document.querySelector(s);
 const LENGTHS = [[40, '40 mm'], [80, '80 mm'], [200, '200 mm'], [500, '500 mm'], [1000, '1000 mm']]; // mm
 const DIAMETERS = [[15, 'Ø15'], [30, 'Ø30'], [60, 'Ø60'], [120, 'Ø120'], [250, 'Ø250']];           // mm, 25 cm at most
 const AXES = [['auto', 'Auto'], ['centre', 'Centre'], ['bottom', 'Bottom']];
+const MATERIALS = [['steel', 'Steel'], ['wood', 'Wood']];
 
 // one row of chips; onPick gets the value, and the row marks the chosen one
 function chipRow(sel, entries, current, onPick) {
@@ -23,13 +24,14 @@ function chipRow(sel, entries, current, onPick) {
 }
 
 export function createFreeDialog({ onStart, toast }) {
-  const st = { len: 80, dia: 30, axis: 'auto', flip: false, text: null, part: null };
+  const st = { len: 80, dia: 30, axis: 'auto', flip: false, text: null, part: null, mat: 'steel' };
   const dlg = $('#free');
 
   const refresh = () => {
     chipRow('#free-len', LENGTHS, st.len, v => { st.len = v; refresh(); });
     chipRow('#free-dia', DIAMETERS, st.dia, v => { st.dia = v; refresh(); });
     chipRow('#free-axis', AXES, st.axis, v => { st.axis = v; parse(); });
+    chipRow('#free-mat', MATERIALS, st.mat, v => { st.mat = v; refresh(); });
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
     checkFit();
@@ -39,7 +41,8 @@ export function createFreeDialog({ onStart, toast }) {
   function checkFit() {
     const part = st.part, start = $('#free-start');
     let why = '';
-    if (part) {
+    if (st.text != null && !part) why = 'This SVG could not be read. Import another file.'; // never start plain stock by mistake
+    else if (part) {
       if (part.length * 10 > st.len + 1e-6) why = `The part is ${Math.round(part.length * 100) / 10} mm long. Choose a longer stock.`;
       else if (part.maxRadius * 20 > st.dia + 1e-6) why = `The part is Ø${Math.round(part.maxRadius * 200) / 10} mm. Choose a thicker stock.`;
       else if (part.maxRadius * 20 > 250 + 1e-6) why = 'The part is wider than the 25 cm limit.';
@@ -78,13 +81,13 @@ export function createFreeDialog({ onStart, toast }) {
     checkFit();
     if ($('#free-start').disabled) return;
     dlg.close();
-    onStart({ len: st.len / 10, r: st.dia / 20, part: st.part, name: st.part ? st.name : 'Free stock' });
+    onStart({ len: st.len / 10, r: st.dia / 20, part: st.part, name: st.part ? st.name : 'Free stock', wood: st.mat === 'wood' });
   };
   $('#free-cancel').onclick = () => dlg.close();
 
   return {
     open() {
-      st.text = null; st.part = null; st.axis = 'auto'; st.flip = false;
+      st.text = null; st.part = null; st.axis = 'auto'; st.flip = false; st.mat = 'steel';
       $('#free-warn').textContent = '';
       $('#free-name').textContent = '';
       refresh();

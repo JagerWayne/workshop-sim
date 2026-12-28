@@ -30,8 +30,9 @@ export function createChips(parent) {
     const a = i * Math.PI / 4; // four turns
     return new THREE.Vector3(.09 * Math.cos(a), .09 * Math.sin(a), i * .022 - .35);
   }));
-  const shape = geo => {
-    const mesh = new THREE.InstancedMesh(geo, material, COUNT);
+  const woodMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: 0 });
+  const shape = (geo, mat = material) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
     mesh.frustumCulled = false;
     mesh.count = 0;
     parent.add(mesh);
@@ -40,6 +41,9 @@ export function createChips(parent) {
   // short broken chips from heavy cuts, long stringy curls from light ones
   const short = shape(new THREE.TorusGeometry(.13, .028, 3, 10, Math.PI * 1.7).scale(1, 1, 3));
   const long = shape(new THREE.TubeGeometry(helix, 48, .016, 3));
+  // wood: flat flakes from short cuts, thin curled shavings from light ones (no sparks, no metal)
+  const flake = shape(new THREE.BoxGeometry(.2, .03, .09), woodMaterial);
+  const shaving = shape(new THREE.TubeGeometry(helix, 48, .02, 3).scale(1, .6, 1), woodMaterial);
   let waste = 0;
   const place = (k, i) => {
     const c = k.chips[i];
@@ -52,18 +56,18 @@ export function createChips(parent) {
   };
   return {
     // depth x distance is the metal removed; hot chips (no coolant) come off straw and blue
-    emit(z, x, depth, dist, hot) {
+    emit(z, x, depth, dist, hot, wood = false) {
       waste += depth * dist;
       for (let n = 0; waste > .006 && n < 2; n++) {
         waste -= .006;
-        const k = depth < .12 ? long : short, i = k.next++ % COUNT;
+        const k = wood ? (depth < .12 ? shaving : flake) : depth < .12 ? long : short, i = k.next++ % COUNT;
         k.chips[i] = {
           size: .6 + Math.min(1, depth * 3) + Math.random() * .3, pos: new THREE.Vector3(z, .1, x + .1),
           vel: new THREE.Vector3((Math.random() - .5) * 3, 1 + Math.random() * 3, 1 + Math.random() * 3),
           rot: [Math.random() * 6, Math.random() * 6, Math.random() * 6],
         };
         const tint = Math.random();
-        k.mesh.setColorAt(i, color.set(!hot || tint < .75 ? 0xcfd6de : tint < .93 ? 0xc9a86a : 0x7488b8));
+        k.mesh.setColorAt(i, wood ? color.set(tint < .6 ? 0xe2c99a : 0xc69c63) : color.set(!hot || tint < .75 ? 0xcfd6de : tint < .93 ? 0xc9a86a : 0x7488b8));
         k.mesh.instanceColor.needsUpdate = true;
         k.mesh.count = Math.max(k.mesh.count, i + 1);
         k.flying.add(i);
@@ -72,7 +76,7 @@ export function createChips(parent) {
       waste = Math.min(waste, .006);
     },
     step(dt) {
-      for (const k of [short, long]) {
+      for (const k of [short, long, flake, shaving]) {
         for (const i of k.flying) {
           const c = k.chips[i];
           c.vel.y -= 25 * dt;
@@ -89,7 +93,7 @@ export function createChips(parent) {
       }
     },
     clear() {
-      for (const k of [short, long]) { k.mesh.count = k.next = 0; k.flying.clear(); }
+      for (const k of [short, long, flake, shaving]) { k.mesh.count = k.next = 0; k.flying.clear(); }
       waste = 0;
     },
   };
