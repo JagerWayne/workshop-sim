@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LEN, SLICES, BAR_R, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, mm } from './config.js';
+import { LEN, SLICES, BAR_R, MIN_R, LATHE_TOOLS, CHUCK_Z, CHUCK_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
@@ -8,6 +8,45 @@ const DZ = LEN / SLICES;
 const sliceZ = i => (i + .5) * DZ;
 // slice indices whose centre lies within z ± half
 const span = (z, half) => [Math.max(0, Math.ceil((z - half) / DZ - .5 - 1e-6)), Math.min(SLICES - 1, Math.floor((z + half) / DZ - .5 + 1e-6))];
+
+// Tool outlines are convex polygons of [axial, radial] offsets from the tip, turned by the holder angle.
+const rect = (half, from, to) => [[-half, from], [half, from], [half, to], [-half, to]];
+const edgeOf = t => t.edge || rect(t.width / 2, 0, t.reach);
+// smallest other coordinate of the polygon over the part where coordinate `a` is at most `lim`
+function lowest(poly, a, lim) {
+  let m = Infinity;
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    if (p[a] < lim) m = Math.min(m, p[1 - a]);
+    if ((p[a] < lim) !== (q[a] < lim)) m = Math.min(m, p[1 - a] + (q[1 - a] - p[1 - a]) * (lim - p[a]) / (q[a] - p[a]));
+  });
+  return m;
+}
+// lowest radial point of the polygon in the axial column dz
+function column(poly, dz) {
+  let m = Infinity;
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length], run = q[0] - p[0];
+    if (Math.abs(p[0] - dz) <= DZ / 2) m = Math.min(m, p[1]); // a sharp corner inside this slice still cuts it
+    if (dz < Math.min(p[0], q[0]) - 1e-6 || dz > Math.max(p[0], q[0]) + 1e-6) return;
+    m = Math.min(m, Math.abs(run) < 1e-9 ? Math.min(p[1], q[1]) : p[1] + (q[1] - p[1]) * Math.max(0, Math.min(1, (dz - p[0]) / run)));
+  });
+  return m;
+}
+function shapeOf(t, degrees) {
+  const c = Math.cos(degrees * Math.PI / 180), s = Math.sin(degrees * Math.PI / 180);
+  const turn = poly => poly.map(([z, x]) => [z * c + x * s, x * c - z * s]);
+  const polys = [turn(edgeOf(t)), turn(rect(t.block / 2, t.reach, 2.6)), turn(rect(.6, POST - .6, POST + .6))];
+  const shift = -Math.min(...polys[0].map(v => v[1])); // the lowest point of the edge stays at the X reading
+  const [edge, ...holders] = polys.map(poly => poly.map(([z, x]) => [z, x + shift]));
+  return { edge, holders, shift };
+}
+// slices under a polygon standing at z, with the radial offset of its underside at each
+function* under(poly, z) {
+  const zs = poly.map(v => v[0]), lo = z + Math.min(...zs), hi = z + Math.max(...zs);
+  const [from, to] = span((lo + hi) / 2, (hi - lo) / 2);
+  for (let i = from; i <= to; i++) yield [i, column(poly, Math.max(Math.min(...zs), Math.min(Math.max(...zs), sliceZ(i) - z)))];
+}
 
 // Surface of revolution from the slice data. Shoulders get doubled rings (hard edge); tapers share rings (smooth).
 // Threaded slices are displaced by angle as well as z, which makes a true helix.
@@ -72,6 +111,7 @@ export class LatheEngine {
   threadDepth = new Float32Array(SLICES); // cm
   knurl = new Uint8Array(SLICES);
   toolKey = 'rough';
+  angle = 0; // holder angle, degrees
   rpm = 800;
   coolant = false;
   // hooks: { toast(msg), sound(name) }
@@ -112,6 +152,9 @@ export class LatheEngine {
   // Mesh and collision use the same numbers from LATHE_TOOLS.
   buildTool() {
     const t = LATHE_TOOLS[this.toolKey];
+    this.shape = shapeOf(t, this.angle);
+    this.toolParts.rotation.y = this.angle * Math.PI / 180;
+    this.toolParts.position.z = this.shape.shift;
     for (const m of [...this.toolParts.children]) { m.geometry.dispose(); m.material.dispose(); this.toolParts.remove(m); }
     const box = (w, h, from, to, color) => { mesh(new THREE.BoxGeometry(w, h, to - from), metal(color), this.toolParts).position.z = (from + to) / 2; };
     if (t.kind === 'knurl') {
@@ -124,10 +167,9 @@ export class LatheEngine {
       tip.rotation.x = -Math.PI / 2;
       tip.position.z = .125;
       box(t.width, .14, .25, t.reach, 0x94a3b8);
-    } else {
-      const head = Math.min(.3, t.reach);
-      box(t.width, .12, 0, head, t.color);
-      if (t.reach > head) box(t.width * .9, .12, head, t.reach, 0x94a3b8); // parting blade, thinner than its insert
+    } else { // the insert is the collision outline, extruded
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(edgeOf(t).map(([z, x]) => new THREE.Vector2(z, x))), { depth: .12, bevelEnabled: false });
+      mesh(geo.rotateX(Math.PI / 2).translate(0, .06, 0), metal(t.color), this.toolParts);
     }
     box(t.block, .35, t.reach, 2.6, 0x334155); // shank runs back into the tool post, which starts 1.75 behind the tip
     mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts).position.set(0, .55, .45); // coolant nozzle
@@ -137,24 +179,36 @@ export class LatheEngine {
     const old = this.toolKey;
     this.toolKey = k;
     const t = LATHE_TOOLS[k];
-    if (this.overlaps(t, this.toolZ, this.toolX)) {
+    const angle = t.kind ? 0 : this.angle; // thread and knurl tools are held square
+    if (this.overlaps(shapeOf(t, angle), this.toolZ, this.toolX)) {
       this.toolKey = old;
       this.hooks.toast('Back the tool away from the part before changing tools.');
       return false;
     }
+    this.angle = angle;
     this.buildTool();
     return true;
   }
-  hitsChuck(t, z, x) {
-    return (z - t.width / 2 < CHUCK_Z && x < CHUCK_R) || (z - t.block / 2 < CHUCK_Z && x + t.reach < CHUCK_R);
+  setAngle(degrees) {
+    const t = LATHE_TOOLS[this.toolKey], a = Math.max(-ANGLE_MAX, Math.min(ANGLE_MAX, degrees));
+    if (a === this.angle) return true;
+    this.stopCycle();
+    const no = msg => (this.hooks.toast(msg), false);
+    if (t.kind) return no('The thread and knurl tools are held square.');
+    if (this.overlaps(shapeOf(t, a), this.toolZ, this.toolX)) return no('Back the tool away from the part before turning the holder.');
+    this.angle = a;
+    this.buildTool();
+    return true;
   }
-  overlaps(t, z, x) {
-    const under = (half, reach) => {
-      const [lo, hi] = span(z, half);
-      for (let i = lo; i <= hi; i++) if (this.radii[i] > x + reach + 1e-6) return true;
-      return false;
-    };
-    return this.hitsChuck(t, z, x) || under(t.width / 2, 0) || under(t.block / 2, t.reach);
+  hitsChuck(shape, z, x) {
+    return [shape.edge, ...shape.holders].some(poly => lowest(poly, 0, CHUCK_Z - z) < CHUCK_R - x);
+  }
+  overlaps(shape, z, x) {
+    if (this.hitsChuck(shape, z, x)) return true;
+    for (const poly of [shape.edge, ...shape.holders]) {
+      for (const [i, h] of under(poly, z)) if (this.radii[i] > x + h + 1e-6) return true;
+    }
+    return false;
   }
   load(level) {
     this.tolerance = level.tolerance;
@@ -169,6 +223,7 @@ export class LatheEngine {
     this.crashes = 0; this.crashed = false;
     this.heat = 0; this.idle = 0;
     this.stopZ = 0; this.feed = null; this.cycle = null;
+    this.hooks.clearChips?.();
     this.showHeat(false);
   }
   showHeat(on) {
@@ -187,12 +242,12 @@ export class LatheEngine {
   // Why the tool may not be at (z, x), or null. A blocked move never happens, so the tool cannot clip the part.
   blocker(z, x) {
     const t = LATHE_TOOLS[this.toolKey];
-    if (this.hitsChuck(t, z, x)) return { why: 'tool hit the chuck' };
+    if (this.hitsChuck(this.shape, z, x)) return { why: 'tool hit the chuck' };
     let depth = 0;
-    const [lo, hi] = span(z, t.width / 2);
-    for (let i = lo; i <= hi; i++) depth = Math.max(depth, this.radii[i] - x);
-    const [blo, bhi] = span(z, t.block / 2);
-    for (let i = blo; i <= bhi; i++) if (this.radii[i] > x + t.reach + 1e-6) return { why: 'tool holder hit the part' };
+    for (const [i, h] of under(this.shape.edge, z)) depth = Math.max(depth, this.radii[i] - x - h);
+    for (const poly of this.shape.holders) {
+      for (const [i, h] of under(poly, z)) if (this.radii[i] > x + h + 1e-6) return { why: 'tool holder hit the part' };
+    }
     if (depth <= 1e-6 || (z === this.toolZ && x > this.toolX)) return { depth: 0 };
     const why = t.kind === 'thread' ? 'the threading tool only cuts with the Thread cycle'
       : this.rpm <= 50 ? 'tool hit stationary stock'
@@ -205,7 +260,7 @@ export class LatheEngine {
   // Sweeps in small substeps. Returns false if something stopped the tool short.
   move(dz, dx) {
     const t = LATHE_TOOLS[this.toolKey];
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / .02));
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / DZ));
     for (let s = 0; s < n; s++) {
       const z = Math.max(-.5, Math.min(LEN + .6, this.toolZ + dz / n));
       const x = Math.max(MIN_R, Math.min(2.2, this.toolX + dx / n));
@@ -230,12 +285,12 @@ export class LatheEngine {
     return touched;
   }
   cut(x, t, depth, dist) {
-    const [lo, hi] = span(this.toolZ, t.width / 2);
-    for (let i = lo; i <= hi; i++) {
-      if (this.radii[i] <= x) continue;
-      this.radii[i] = x;
+    for (const [i, h] of under(this.shape.edge, this.toolZ)) {
+      if (this.radii[i] <= x + h) continue;
+      this.radii[i] = x + h;
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
     }
+    this.hooks.chips(this.toolZ, this.toolX, depth, dist, !this.coolant);
     if (this.heated) this.showHeat(false);
     this.dirty = true;
     this.idle = 0;
@@ -301,6 +356,7 @@ export class LatheEngine {
       this.dirty = true;
       this.hooks.sound('cut');
       emitSparks(this.group.position.x + to, 0, this.toolX, 2, 0xfbbf24);
+      this.hooks.chips(to, this.toolX, depth * .3, from - to, !this.coolant);
     }
     if (to > c.z0) return;
     if (++c.pass > 5) {
@@ -353,8 +409,9 @@ export class LatheEngine {
     this.chuckGroup.rotation.x += spin;
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
-      const t = LATHE_TOOLS[this.toolKey], jaws = this.toolX + t.reach < CHUCK_R ? Math.max(t.width, t.block) : t.width;
-      const stop = Math.max(this.stopZ, this.toolX < CHUCK_R ? CHUCK_Z + jaws / 2 : -.5);
+      // furthest toward the chuck that the turned tool can go at this X
+      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, CHUCK_R - this.toolX)));
+      const stop = Math.max(this.stopZ, -.5, CHUCK_Z - reach);
       const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt;
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);
       if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;

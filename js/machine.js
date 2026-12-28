@@ -2,6 +2,7 @@
 // Procedural only. Group-local units, 1 unit = 1 cm. Bar axis = +X, operator at +Z.
 // The chuck, stock and cutting tool are drawn by lathe.js and are not repeated here.
 import * as THREE from 'three';
+import { POST, ANGLE_MAX } from './config.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MAT = {
@@ -39,17 +40,21 @@ function bake(parent, bk, shadow) {
     parent.add(m);
   }
 }
-function handwheel(parent, x, y, z, r) {
+// handwheel with spokes; returns the part that turns. sideways: axle along X instead of Z.
+function handwheel(parent, x, y, z, r, sideways = false) {
+  const frame = new THREE.Group();
+  frame.position.set(x, y, z);
+  if (sideways) frame.rotation.y = Math.PI / 2; // frame Z now points along X
+  parent.add(frame);
   const g = new THREE.Group();
-  g.position.set(x, y, z);
-  parent.add(g);
+  frame.add(g);
   const bk = bucket();
   put(bk, 'black', ring(r, .045, 0, 0, 0, 'z'));
   put(bk, 'steel', cyl(.12, .12, .25, 0, 0, 0, 'z'));
-  put(bk, 'brass', box(r * 1.8, .07, .07, 0, 0, .2));
-  put(bk, 'brass', box(.07, r * 1.8, .07, 0, 0, .2));
+  put(bk, 'brass', box(r * 1.8, .07, .07, 0, 0, .13)); // spokes sit on the hub face
+  put(bk, 'brass', box(.07, r * 1.8, .07, 0, 0, .13));
   bake(g, bk, true);
-  return g; // rotates about its own axis, so the spokes show the turning
+  return g; // rotates about its own axle, so the spokes show the turning
 }
 
 export function createMachine(group) {
@@ -112,15 +117,15 @@ export function createMachine(group) {
   put(P, 'paint', box(1.7, .4, 3.2, 0, -2.7, 0));              // saddle, half-width .85
   put(P, 'paint', box(1.7, .4, .6, 0, -2.8, 1.9));             // apron
   bake(sad, P, true);
-  const hwS = handwheel(sad, 0, -2.75, 2.35, .5);               // saddle wheel, turns with z
+  const hwS = handwheel(sad, 0, -2.85, 2.4, .3);               // saddle wheel, top y -2.55 clears the slide, in front of the bed, turns with z
 
   /* ---------- cross slide and four-way tool post (x = z, y = x) ---------- */
   const crs = new THREE.Group();
   root.add(crs);
   const C = bucket();
-  put(C, 'paint', box(1.4, .35, 3.9, 0, -2.325, 1.05));       // top at y -2.15
+  put(C, 'paint', box(1.4, .35, 4.9, 0, -2.325, 1.55));       // top at y -2.15, z -0.9..4.0
   bake(crs, C, true);
-  const hwX = handwheel(crs, 0, -2.5, -1.05, .4);              // cross-slide wheel, turns with x
+  const hwX = handwheel(crs, .95, -2.35, .4, .22, true);       // cross wheel on the side, clear of the saddle, turns with x
 
   // tool post starts at local z 1.8 (>= x + 1.75) and its top is y 0.2 (screws 0.3)
   const post = new THREE.Group();
@@ -129,10 +134,33 @@ export function createMachine(group) {
   put(T, 'paint', box(1, .75, 2.1, 0, -1.775, 2.9));          // compound slide
   put(T, 'black', cyl(.22, .22, .25, 0, -1.775, 4.05, 'z'));    // its feed knob
   put(T, 'steel', cyl(.32, .32, .85, 0, -.975, 2.45));          // post pillar
-  put(T, 'steel', box(1.2, .75, 1.2, 0, -.175, 2.45));          // square four-way block, z 1.85..3.05, top y 0.2
-  for (const sx of [-.38, .38]) for (const sz of [2.1, 2.8]) put(T, 'black', cyl(.09, .09, .14, sx, .26, sz));
-  put(T, 'black', cyl(.07, .07, .8, .35, .5, 2.45, 'x'));       // clamp handle
   bake(post, T, true);
+
+  // swivel holder: block, screws and handle turn over a fixed protractor dial
+  const swivel = new THREE.Group();
+  swivel.position.z = POST;
+  post.add(swivel);
+  const W = bucket();
+  put(W, 'steel', box(1.2, .75, 1.2, 0, -.175, 0));            // four-way block, top y 0.2
+  for (const sx of [-.38, .38]) for (const sz of [-.35, .35]) put(W, 'black', cyl(.09, .09, .14, sx, .26, sz));
+  put(W, 'black', cyl(.07, .07, .8, .35, .5, 0, 'x'));         // clamp handle
+  put(W, 'brass', box(.06, .04, .55, 0, -.5, .85));             // pointer over the dial
+  bake(swivel, W, true);
+  const face = Object.assign(document.createElement('canvas'), { width: 512, height: 512 });
+  const g = face.getContext('2d');
+  g.fillStyle = '#b6c0cc'; g.beginPath(); g.arc(256, 256, 254, 0, 7); g.fill();
+  g.strokeStyle = g.fillStyle = '#0f172a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 34px sans-serif';
+  for (let d = -ANGLE_MAX; d <= ANGLE_MAX; d += 5) {
+    const sin = Math.sin(d * Math.PI / 180), cos = Math.cos(d * Math.PI / 180), inner = d % 15 ? 228 : 212;
+    g.lineWidth = d ? 4 : 9;
+    g.beginPath(); g.moveTo(256 + sin * inner, 256 + cos * inner); g.lineTo(256 + sin * 252, 256 + cos * 252); g.stroke();
+    if (d % 15 === 0) g.fillText(String(Math.abs(d)), 256 + sin * 188, 256 + cos * 188);
+  }
+  const map = new THREE.CanvasTexture(face);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(1.15, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: .5 }));
+  dial.position.set(0, -.545, POST);
+  post.add(dial);
 
   /* ---------- gooseneck work lamp, layer 1 so a top-down camera skips it ---------- */
   const lampMesh = (geo, mat, parent = root) => {
@@ -153,9 +181,12 @@ export function createMachine(group) {
   lampMesh(new THREE.SphereGeometry(.2, 16, 12).translate(0, 0, .4), MAT.bulb, head);
 
   return {
-    update(z, x, spin, hidePost) {
-      sad.position.x = z;
-      crs.position.set(z, 0, x);
+    // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put
+    update(z, x, spin, hidePost, angle = 0, shift = 0) {
+      const cz = Math.max(-.5, z + POST * Math.sin(angle));
+      sad.position.x = cz;
+      crs.position.set(cz, 0, x + shift + POST * (Math.cos(angle) - 1));
+      swivel.rotation.y = angle;
       post.visible = !hidePost;
       hwS.rotation.z = -z * TURN;
       hwX.rotation.z = -x * TURN;

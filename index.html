@@ -30,6 +30,7 @@
     <div class="row" role="group" aria-label="Lathe view"><button id="tab-cut" class="on" aria-pressed="true">Cut</button><button id="tab-measure" aria-pressed="false">Measure</button></div>
     <div id="cut-tab">
       <div class="row" id="tools"></div>
+      <div class="row" id="holder"><label for="angle">Angle</label><button id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0"><button id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
       <div class="row"><label for="rpm">RPM</label><input id="rpm" type="range" min="0" max="2000" step="50" value="800"><output id="rpm-out">800</output></div>
       <div class="row" id="steps" role="group" aria-label="Jog step"></div>
       <div id="pad">

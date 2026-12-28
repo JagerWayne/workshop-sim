@@ -8,9 +8,15 @@ export const LATHE_TOOLS = {
   rough:  { name: 'ROUGH',  width: .68, maxDoc: .45, reach: .3,  block: .5, color: 0xf59e0b, desc: 'CNMG-432 carbide' },
   finish: { name: 'FINISH', width: .28, maxDoc: .22, reach: .3,  block: .26, color: 0x38bdf8, desc: 'VNMG-331 carbide' },
   groove: { name: 'GROOVE', width: .20, maxDoc: .35, reach: 1.3, block: .5, color: 0x10b981, desc: 'MGMN-200 parting blade' },
+  flat:   { name: 'FLAT',   width: .90, maxDoc: .15, reach: .3,  block: .5, color: 0xf87171, desc: 'Square-nose finishing flat' },
+  angled: { name: 'ANGLED', width: .60, maxDoc: .3,  reach: .4,  block: .5, color: 0xa3e635, desc: '45 degree pointed tool',
+            edge: [[-.03, 0], [.03, 0], [.3, .27], [.3, .4], [-.3, .4], [-.3, .27]] },
+  round:  { name: 'ROUND',  width: .60, maxDoc: .25, reach: .4,  block: .5, color: 0xfde047, desc: 'R3 button insert',
+            edge: [...Array.from({ length: 13 }, (_, i) => { const a = (i - 6) * Math.PI / 12; return [.3 * Math.sin(a), .3 - .3 * Math.cos(a)]; }), [.3, .4], [-.3, .4]] },
   thread: { name: 'THREAD', width: .12, maxDoc: .1,  reach: .9,  block: .5, color: 0xe879f9, desc: '60 degree threading insert', kind: 'thread' },
   knurl:  { name: 'KNURL',  width: .80, maxDoc: .03, reach: .6,  block: .5, color: 0xcbd5e1, desc: 'Diamond knurling wheel', kind: 'knurl' },
 };
+export const POST = 2.45, ANGLE_MAX = 45;               // tip to holder swivel axis; holder angle limit, degrees
 export const CHUCK_Z = -.2, CHUCK_R = 1.95;            // jaw faces and jaw outer radius
 export const KNURL_PRESS = .03, KNURL_RPM = 600, THREAD_RPM = 500, THREAD_DEPTH = .6134; // x pitch
 export const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3], FEEDS = [.05, .1, .2, .4];             // mm, mm/rev

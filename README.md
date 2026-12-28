@@ -28,6 +28,8 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Screen:** the top-down view follows the tool (🔍 zoom, ▣ show/hide, tap to enlarge); 💡 switches the work lamp.
 
+**Tool holder:** turn it up to ±45° on the protractor (thread and knurl tools stay square). Tools: rough, finish, groove, flat, angled, round, thread, knurl. Chips pile up until Reset Stock.
+
 **Measure tab** (spindle stopped, tool retracted): vernier caliper (outside Ø, groove depth, length), micrometer, steel rule and thread pitch gauge.
 
 ## Orders: `data/levels.json`
@@ -80,6 +82,7 @@ Open http://localhost:8000/?test. `js/selftest.js` checks arc direction and reje
 - `js/levels.js`: loads and validates levels, builds presets and targets. `js/config.js`: machine constants and tools.
 - `js/lathe.js`: lathe simulation. `js/mill.js`: mill simulation and G-code runner. `js/paths.js`: arcs and heightmap cutting.
 - `js/scoring.js`: pass, accuracy, payout, heat colours. `js/storage.js`: saved progress.
+- `js/chips.js`: swarf. `models/`: GLB exports of the lathe, with and without the workshop (metres).
 - `js/measure.js`: measuring tools; `js/gauges.js`: their 3D models.
 - `js/machine.js`: lathe body and work lamp. `js/workshop.js`: background. `js/topview.js`: top-down screen.
 - `js/blueprint.js`: blueprint drawing. `js/audio.js`: sound. `js/selftest.js`: `?test` checks.

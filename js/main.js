@@ -2,6 +2,7 @@
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
 import { createMachine } from './machine.js';
+import { createChips } from './chips.js';
 import { createWorkshop } from './workshop.js';
 import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
@@ -43,11 +44,13 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, 3200);
 }
-const hooks = { toast, sound: name => audio[name]() };
+let swarf;
+const hooks = { toast, sound: name => audio[name](), chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear() };
 const lathe = new LatheEngine(hooks);
 const mill = new CncMillEngine(hooks);
 const sim = new GCodeSimulator(mill);
 const machine = createMachine(lathe.group);
+swarf = createChips(lathe.group);
 createWorkshop(scene);
 const topView = createTopView($('#topscreen'));
 const engine = () => isLathe() ? lathe : mill;
@@ -71,8 +74,16 @@ const chips = (parent, entries, onPick, initial = 0) => {
   select(parent, parent.children[initial]);
 };
 
+const showAngle = () => {
+  $('#angle').value = lathe.angle;
+  $('#angle-out').textContent = `${lathe.angle}°`;
+};
+const turnHolder = a => { lathe.setAngle(a); showAngle(); };
+$('#angle').oninput = e => turnHolder(Number(e.target.value));
+$('#angle-down').onclick = () => turnHolder(lathe.angle - 5);
+$('#angle-up').onclick = () => turnHolder(lathe.angle + 5);
 for (const [k, t] of Object.entries(LATHE_TOOLS)) {
-  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; } });
+  const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); } });
 }
 select($('#tools'), $('#tools').firstChild);
 [...$('#tools').children].forEach((b, i) => {
@@ -297,7 +308,8 @@ function update(dt) {
   } else sim.tick(dt);
   engine().step(dt);
   if (isLathe()) {
-    machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring);
+    machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift);
+    swarf.step(dt);
     lamp.target.position.set(lathe.toolZ + lathe.group.position.x, 0, lathe.toolX * .5);
   }
   audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);

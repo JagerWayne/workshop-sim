@@ -78,3 +78,8 @@ meter{flex:1;height:14px}
   #topscreen.big{height:170px}
   #toast{top:auto;bottom:calc(44vh + 38px)}
 }
+#tools{display:grid;grid-template-columns:repeat(4,1fr)}
+#holder{flex-wrap:nowrap}
+#holder input{flex:1;min-width:0}
+#holder>button{flex:none}
+#holder output{width:4ch;text-align:right}
