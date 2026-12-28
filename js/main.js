@@ -25,6 +25,7 @@ import { createMeasure } from './measure.js';
 import { loadProgress, saveProgress } from './storage.js';
 import { initUI, openSheet, closeSheet, setChipValues, ask } from './ui.js';
 import { createFreeDialog } from './freemode.js';
+import { createChucking } from './chucking.js';
 
 const $ = s => document.querySelector(s);
 const testing = new URLSearchParams(location.search).has('test');
@@ -328,7 +329,26 @@ function applyBench() {
 }
 // the bed centre of the bench lathe (its old offsets) or of the desk lathe
 const benchAim = off => (machineKind === 'desk' ? (LEN / K + .85) / 2 : off + (LEN / K - 8) / 2);
+// the chucking scene: the stock is fitted to the chuck before it can be cut (free mode only)
+const chuck = createChucking({ lathe, camera, controls, view, toast, rebuild: () => rebuildMachine(), done: chuckDone });
+const busyChucking = () => chuck.active && (toast('Finish chucking the stock first: Done or Skip.'), true);
+function startChucking() {
+  held.clear();
+  closeSheet();
+  chuck.start();
+}
+// Done or Skip: the offset and jaws stay with the stock; the tailstock centre comes back; the spindle runs at the tool's speed
+function chuckDone({ clamp, axis, offset }) {
+  lathe.clamp = clamp;
+  lathe.chuckAxis = axis;
+  lathe.reset();
+  rebuildMachine();
+  toolSpeed();
+  showTab(false);
+  toast(`Chucked on the ${lathe.jawN}-jaw chuck: ${offset > 0 ? `offset ${offset.toFixed(2)} mm` : 'centred'}.`);
+}
 async function startFree({ len, r, part, model, name, wood = false }) {
+  if (busyChucking()) return;
   if (hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
   let profile = [{ z0: 0, z1: len, r0: r, r1: r }];
   if (part) {
@@ -342,8 +362,10 @@ async function startFree({ len, r, part, model, name, wood = false }) {
   rebuildMachine();
   loadOrder();
   toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, Ø${Math.round(r * 200) / 10} mm. Nothing is paid or saved.`);
+  startChucking();
 }
 async function exitFree() {
+  if (busyChucking()) return;
   if (hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode')) return;
   free = null;
   lathe.setStock(8, 1.5);
@@ -351,9 +373,17 @@ async function exitFree() {
   loadOrder();
 }
 const freeDialog = createFreeDialog({ onStart: startFree, toast });
-$('#free-btn').onclick = () => freeDialog.open();
+$('#free-btn').onclick = () => (busyChucking() || freeDialog.open());
+// from the menu, on free stock that has not been cut: chuck it again (a new random runout)
+$('#chuck-btn').onclick = () => {
+  if (busyChucking()) return;
+  if (!free) return toast('Chucking is for free-mode stock. Pick Free stock first.');
+  if (lathe.touched) return toast('Chuck the stock before cutting it.');
+  startChucking();
+};
 
 $('#next-btn').onclick = async () => {
+  if (busyChucking()) return;
   if (free) return exitFree();
   if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order')) return;
   index = (index + 1) % levels.length;
@@ -373,6 +403,7 @@ async function keepOrDiscard() {
   } else if (save === false) { lathe.offcut.dispose(); lathe.offcut = null; toolSpeed(); } // RUN again
 }
 $('#reset').onclick = async () => {
+  if (busyChucking()) return;
   if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
   if (!isLathe()) return restart();
   const held = lathe.center;
@@ -518,7 +549,7 @@ for (const b of document.querySelectorAll('[data-jog]')) {
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 // keys belong to sliders, selects, text and open dialogs while those have focus or are open
 // the control screen takes the arrows itself (panel.js), so the tool does not also jog
-const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden;
+const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden || chuck.active;
 addEventListener('keydown', e => {
   fine = e.shiftKey;
   if (!KEYS[e.code] || keysBelongElsewhere(e) || !isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -536,6 +567,7 @@ function update(dt) {
     const speed = (fine ? .25 : 1) * dt * K; // long bars jog K times faster in engine cm, so the screen speed holds
     for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
   } else sim.tick(dt);
+  chuck.update(dt);
   engine().step(dt);
   if (!$('#panel-tab').hidden) {
     panel.update();
@@ -554,7 +586,7 @@ function update(dt) {
   if (sim.pc !== drawnPc) markDone();
   updateSparks(dt);
   $('#legend').hidden = !engine().heated;
-  engine().targetMesh.visible = meshOn && !engine().heated && !measuring && !(isLathe() && (lathe.bar || lathe.parted)); // the wireframe would muddy the heatmap; a grid part has no round target
+  engine().targetMesh.visible = meshOn && !engine().heated && !measuring && !(isLathe() && (lathe.bar || lathe.parted)) && !chuck.active; // the wireframe would muddy the heatmap; a grid part has no round target
   const p = mill.pos;
   const dro = isLathe()
     ? `Z ${mm(lathe.toolZ)}<small>${lathe.toolZ.toFixed(3)} cm</small>  Ø ${mm(lathe.toolX * 2)}<small>mm</small>`

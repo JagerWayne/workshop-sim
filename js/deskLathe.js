@@ -1,6 +1,6 @@
 // Hobby desk lathe for small stock: same public interface as createMachine (machine.js), so main.js can swap it in.
 // Engine frame: 1 unit = 1 cm of machine, bar axis +X, spindle at y 0 z 0, operator at +Z, bench top y -4.2.
-// lathe.js draws the chuck drum and the three jaws; the chuck here is a shell over the drum that turns with spin.
+// The chuck is drawn by chuck.js through lathe.js, the same on both lathes.
 // L = LEN / K is the stock length in view units; the bed, tailstock and lamp arm follow it.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -213,19 +213,7 @@ export function createDeskLathe(group, supported = false) {
   post.add(new THREE.Mesh(new THREE.CircleGeometry(1, 48, Math.PI, Math.PI).rotateX(-Math.PI / 2).translate(0, -.545, POST),
     labelMat('protractor', 512, 512, protractorPaint, .5)));
 
-  /* ---------- chuck shell: covers lathe.js's drum (r 1.75), jaws stay the engine's (r 1.95 limit) ---------- */
-  const chuck = new THREE.Group();      // turns with spin, like the engine's chuck
-  root.add(chuck);
-  const H = bk();
-  put(H, 'steel', cyl(1.85, 1.85, .635, -1.1025, 0, 0, 'x', 48));       // x -1.42..-.785
-  for (const deg of [60, 180, 300]) {                                   // key sockets, between the jaws
-    const t = deg * Math.PI / 180;
-    put(H, 'black', cyl(.13, .13, .06, -.79, 1.3 * Math.cos(t), 1.3 * Math.sin(t), 'x', 12));
-  }
-  for (const t of [0, 2 * Math.PI / 3, 4 * Math.PI / 3]) {             // master-jaw slots, under the engine jaws
-    put(H, 'black', new THREE.BoxGeometry(.04, 1.35, .2).translate(-.78, 1.12, 0).rotateX(t));
-  }
-  bake(chuck, H, true);
+  // the chuck is chuck.js, drawn through lathe.js, the same on both lathes
 
   /* ---------- safety guard: transparent arc from the top, over the back, to the lower rear (layer 1) ---------- */
   const GD = bk();
@@ -262,7 +250,6 @@ export function createDeskLathe(group, supported = false) {
       hwX.rotation.z = -x * TURN;
       fdW.rotation.z = -x * TURN;
       lead.rotation.x = spin;
-      chuck.rotation.x = spin;
     },
   };
 }

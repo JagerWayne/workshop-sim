@@ -7,6 +7,7 @@ import { modelStock, triangles, bakePaint } from './modelimport.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
+import { axis4, axis3, centredClamp, tightAll, randomRunout, SNAP } from './chucking.js';
 
 export function selfTest({ levels, lathe, mill, sim, load }) {
   const failures = [], report = [];
@@ -186,15 +187,11 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
       lathe.reset(); lathe.setOffset(off);
       const stubStart = (lathe.stub.position.x - lathe.stub.geometry.parameters.height / 2) / sK;
       check(Math.abs(stubStart + .8) < 1e-6 && Math.abs(lathe.stub.position.x / sK + .4) < 1e-6, `stub ${len}x${r} off ${off}: starts at ${stubStart}`);
-      const c = lathe.barGroup.position;
-      for (const jaw of lathe.jaws) {
-        // the jaw's inner face corners: the nearest must touch the bar and the farther must not sit inside it
-        const th = jaw.rotation.x, ny = Math.cos(th), nz = Math.sin(th), p = jaw.position;
-        const fy = p.y - .225 * ny, fz = p.z - .225 * nz;
-        const cy = c.y / sK, cz = c.z / sK, rd = r / sK;
-        const d = [-.175, .175].map(s => Math.hypot(fy - s * nz - cy, fz + s * ny - cz));
-        check(Math.min(...d) > rd - .03 && Math.max(...d) < rd + .04, `jaw ${len}x${r} off ${off}: corners ${d.map(v => v.toFixed(3))} vs bar ${rd.toFixed(3)}`);
-      }
+      const c = lathe.barGroup.position, cy = c.y / sK, cz = c.z / sK, rd = r / sK;
+      lathe.faces.forEach((f, k) => { // every jaw face touches the bar at its extreme point along the jaw
+        const a = 2 * Math.PI * k / lathe.jawN;
+        check(Math.abs(f - (cy * Math.cos(a) + cz * Math.sin(a) + rd)) < 1e-9, `jaw ${k} ${len}x${r} off ${off}: face ${f}`);
+      });
     }
   }
   // the holder cannot pass into the jaws of a big bar either
@@ -282,6 +279,46 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(red.coloured && !model.coloured && px().join() === '255,0,0', `model colour ${lathe.paint && px()}`);
   const baked = bakePaint(lathe.partGeometry(), lathe.paint);
   check(baked.canvas.getContext('2d').getImageData(300, 100, 1, 1).data[0] === 255 && baked.geometry.attributes.uv.count === baked.geometry.attributes.position.count, 'painted export');
+  // chucking: the centring maths, Done gating, the 3- and 4-jaw chucks, a chucked offset kept by reset, and parting with an offset
+  for (let i = 0; i < 200; i++) {
+    const e0 = randomRunout();
+    const a = centredClamp(4, e0), ax = axis4(e0, a);
+    check(Math.hypot(...ax) < 1e-9 && tightAll(a) && a.every(v => v <= 1), `4-jaw centring off by ${ax}`);
+    check(Math.hypot(...axis3(e0, 1)) < SNAP, `3-jaw residual ${axis3(e0, 1)}`);
+  }
+  check(!tightAll([.4, 1, 1, 1]) && tightAll([.5, .5, .5, .5]), 'Done gating: tight');
+  check(Math.abs(axis4([.01, 0], [0, 0, 0, 0])[0] - .01) < 1e-12, 'loose jaws keep the runout');
+  lathe.setStock(8, 1.5, { free: true }); lathe.setChuck(4);
+  check(lathe.jawN === 4 && lathe.faces.length === 4, 'four jaws');
+  lathe.showClamp(.02, -.01, [1, 1, 1, 1]);
+  check(Math.abs(lathe.faces[0] - (BAR_R + .02)) < 1e-9 && Math.abs(lathe.faces[2] - (BAR_R - .02)) < 1e-9, `4-jaw faces ${lathe.faces}`);
+  lathe.setChuck(3); check(lathe.jawN === 3 && lathe.faces.length === 3, 'three jaws');
+  // a chucked offset in any direction: reset keeps it and the panel OFFSET row slides along it
+  lathe.setStock(8, 1.5, { free: true }); lathe.chuckAxis = [.03, -.02]; lathe.reset();
+  const e2 = Math.hypot(.03, -.02);
+  check(Math.abs(lathe.barGroup.position.y - .03) < 1e-12 && Math.abs(lathe.barGroup.position.z + .02) < 1e-12 && lathe.bar, `chucked axis ${lathe.barGroup.position.y},${lathe.barGroup.position.z}`);
+  lathe.reset(); check(Math.abs(lathe.off.e - e2) < 1e-12, 'reset dropped the chucked offset');
+  lathe.setOffset(.01);
+  check(Math.abs(lathe.barGroup.position.y / lathe.barGroup.position.z - .03 / -.02) < 1e-9 && Math.abs(Math.hypot(lathe.barGroup.position.y, lathe.barGroup.position.z) - .01) < 1e-12, 'panel offset left the chucked direction');
+  // a centred chucked stock is round again: no grid, no offset
+  lathe.setStock(8, 1.5, { free: true }); lathe.chuckAxis = [0, 0]; lathe.reset();
+  check(!lathe.bar && lathe.offsetCm === 0, 'centred stock is not a grid');
+  lathe.setStock(8, 1.5, { free: true }); lathe.chuckAxis = [.01, 0]; lathe.reset();
+  check(lathe.chuckAxis && lathe.bar, 'offset kept');
+  lathe.setStock(8, 1.5, { free: true });
+  check(lathe.chuckAxis === null && lathe.jawN === 3, 'a new stock is unchucked on the 3-jaw chuck');
+  // parting with a residual offset still severs the bar and drops the far piece
+  for (const [len, r, e] of [[8, 1.5, .02], [100, 1.5, .02], [8, .75, .4]]) {
+    lathe.setStock(len, r, { free: true }); lathe.reset(); lathe.setOffset(e);
+    lathe.selectTool('groove'); lathe.rpm = lathe.rpmCap(); lathe.coolant = true;
+    lathe.toolZ = len / 2; lathe.toolX = (r + .1) * (K > 1 ? K : 1);
+    for (let n = 0; n < 2000 && lathe.toolX > 0 && lathe.move(0, -.1 * K); n++) lathe.heat = 0;
+    check(lathe.toolX === 0 && lathe.rpm === 0, `${len} cm offset ${e}: did not part (x ${lathe.toolX})`);
+    lathe.offcut?.computeBoundingBox();
+    const cut = lathe.offcut?.boundingBox;
+    check(cut && cut.min.y > len / 2 - .5 && Math.abs(cut.max.y - len) < .02, `${len} cm offset ${e}: cut-off piece ${cut && [cut.min.y, cut.max.y]}`);
+    lathe.coolant = false;
+  }
   lathe.setStock(8, 1.5); lathe.reset();
   load(0);
   console.log(report.join('\n'));

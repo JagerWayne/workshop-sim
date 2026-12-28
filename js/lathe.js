@@ -6,6 +6,9 @@ import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
 import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
+import { createChuck } from './chuck.js';
+
+const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0)
 
 // Wood stock: a turning wood runs at lower speed, loads the tool far less, heats little and throws no sparks.
 export const WOOD = { rpm: 1000, load: .35, heat: .15, tone: 'oak', seed: 7 };
@@ -173,21 +176,21 @@ export class LatheEngine {
   long = false;   // long free bar: cut as the chunked grid, so threads and knurls are not offered on it
   wood = false;   // free-mode wood stock: see WOOD
   free = false;   // free mode: nothing is paid, so the crash text leaves the pay out
+  chuck = null;   // chuck.js model: 3-jaw self-centring or 4-jaw independent
+  jawN = 0;
+  faces = [];     // radial distance of each jaw's gripping face from the spindle axis, view units
+  clamp = null;   // jaw screw positions 0 (loose) to 1 (tight); null = all tight
+  chuckAxis = null; // the chucked offset [y, z] cm, kept by reset() until the stock changes
+  offDir = [-1, 0]; // direction the panel OFFSET row slides the bar axis in (the chucked direction once set)
+  touched = false;  // the stock has been cut, pressed or threaded: free-mode chucking needs uncut stock
   // hooks: { toast(msg), sound(name) }
   constructor(hooks) {
     this.hooks = hooks;
     this.group = new THREE.Group();
     this.group.position.x = -3.2;
     this.chuckGroup = new THREE.Group();
-    const drum = mesh(new THREE.CylinderGeometry(1.75, 1.75, .6, 40), metal(0x475569), this.chuckGroup);
-    drum.rotation.z = Math.PI / 2;
-    drum.position.x = -1.1;
-    // three jaws, placed on the bar surface by updateJaws() (their radial position follows the stock size and offset)
-    this.jaws = [0, 1, 2].map(() => {
-      const jaw = mesh(new THREE.BoxGeometry(.6, .45, .35), metal(0x94a3b8), this.chuckGroup);
-      jaw.position.x = CHUCK_Z - .3;
-      return jaw;
-    });
+    // the spindle nose between the headstock face and the chuck body (chuck.js starts at CHUCK_Z)
+    mesh(new THREE.CylinderGeometry(1.05, 1.05, .36, 40).rotateZ(Math.PI / 2).translate(-1.22, 0, 0), metal(0x475569), this.chuckGroup); // x -1.4..-1.04
     // the stock is drawn at 1/K so a big bar fits the native machine; stockPivot spins inside it
     this.stockScale = new THREE.Group();
     this.stockPivot = new THREE.Group();
@@ -211,6 +214,7 @@ export class LatheEngine {
     this.carriage.add(this.toolParts);
     this.group.add(this.chuckGroup, this.stockScale, this.carriage);
     scene.add(this.group);
+    this.setChuck(3);
     this.allocate();
     this.reset();
     this.buildTool();
@@ -238,25 +242,71 @@ export class LatheEngine {
   woodAxis(axis) {
     if (this.wood) setWood(this.woodStock, { axis, radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
   }
-  // Each jaw meets the bar where its ray from the spindle axis leaves the bar. The jaw face is tangent to the bar
-  // there, so it touches along its middle and the bar's surface is never buried in it (view units, .01 embed).
+  // Flat jaw faces, each perpendicular to its own direction: a jaw touches the bar where the bar's extreme point lies
+  // along it, so the face sits at (bar axis . direction + bar radius) plus the opening of a loose screw.
   updateJaws() {
-    const r = BAR_R / K, c = this.barGroup.position, cy = c.y / K, cz = c.z / K;
-    this.jaws.forEach((jaw, k) => {
-      const a = k * Math.PI * 2 / 3, uy = Math.cos(a), uz = Math.sin(a);
-      const t = cy * uy + cz * uz + Math.sqrt(Math.max(0, r * r - (cz * uy - cy * uz) ** 2)); // ray to the bar edge
-      const py = t * uy, pz = t * uz;
-      const ny = (py - cy) / r, nz = (pz - cz) / r; // bar normal at the contact point
-      const off = .225 - .01; // jaw is .45 thick
-      jaw.position.set(CHUCK_Z - .3, py + ny * off, pz + nz * off);
-      jaw.rotation.x = Math.atan2(nz, ny); // the jaw's thick side (local y) faces along the normal
+    if (!this.chuck) return;
+    const n = this.jawN, r = BAR_R / K, c = this.barGroup.position, cy = c.y / K, cz = c.z / K;
+    this.faces = Array.from({ length: n }, (_, k) => {
+      const a = 2 * Math.PI * k / n, gap = (1 - (this.clamp?.[k] ?? 1)) * JAW_OPEN;
+      return cy * Math.cos(a) + cz * Math.sin(a) + r + gap;
     });
+    this.chuck.setJaws(this.faces);
+  }
+  // 3 or 4 jaws: swaps the chuck model (chuck.js); the stock's jaws are set again
+  setChuck(n) {
+    if (this.chuck && this.jawN === n) return;
+    this.chuck?.group.removeFromParent();
+    this.chuck?.dispose();
+    this.chuck = createChuck(n);
+    this.jawN = n;
+    this.chuck.group.position.x = CHUCK_Z; // jaw tips sit at the chuck end of the bar
+    this.chuckGroup.add(this.chuck.group);
+    this.updateJaws();
+  }
+  // the chuck turns with the stock (both about the bar axis)
+  spinTo(rad) { this.chuckGroup.rotation.x = this.stockPivot.rotation.x = rad; }
+  // chucking: the bar axis and the jaws show a clamp state without building the stock grid
+  showClamp(y, z, clamp) {
+    this.clamp = clamp;
+    this.barGroup.position.set(0, y, z);
+    this.updateJaws();
+  }
+  // the most the bar axis may sit from the spindle: the chuck holds the bar and the spindle stays inside it
+  offLimit() { return Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R)); }
+  // the bar axis at (y, z) cm from the spindle axis, any direction. Off-centre stock builds the grid; centred round stock does not.
+  setAxis(y, z, keepDir = false) {
+    const lim = this.offLimit(), m = Math.hypot(y, z);
+    if (m > lim) { y *= lim / m; z *= lim / m; }
+    const e = Math.hypot(y, z);
+    if (!keepDir && e) this.offDir = [y / e, z / e];
+    this.stopCycle();
+    if (!e && !this.bar) {
+      this.barGroup.position.set(0, 0, 0); this.off = { e: 0, dir: 0 }; this.offsetCm = 0;
+      this.updateJaws();
+      return true;
+    }
+    this.ensureBar();
+    this.barGroup.position.set(0, y, z);
+    this.off = { e, dir: Math.atan2(-z, -y) }; // the spindle axis seen from the bar axis
+    this.offsetCm = y * this.offDir[0] + z * this.offDir[1];
+    this.updateJaws();
+    this.refreshEnvelope();
+    // the tool is never left inside the new outline: back it out to the surface
+    let top = 0;
+    for (const r of this.radii) top = Math.max(top, r);
+    if (this.toolX < top + .02 * K) this.toolX = top + .02 * K;
+    this.shaped = this.shaped || e > 0;
+    this.dirty = true;
+    return true;
   }
   // free mode: any length and diameter, then the bar starts round and uncut
   setStock(len, r, { free = false, wood = false, model = null } = {}) {
     this.stopCycle();
     setStock(len, r);
     this.free = free;
+    this.clamp = null; this.chuckAxis = null; this.offDir = [-1, 0]; // a new stock starts unchucked, on the 3-jaw chuck
+    this.setChuck(3);
     this.supported = tailSupport({ free, len, r });
     this.wood = wood;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
@@ -365,23 +415,11 @@ export class LatheEngine {
     for (let i = 0; i < SLICES; i++) this.radii[i] = this.bar.reach(this.off, i, i + 1);
   }
   // cm, signed: + is one side of the spindle, - the other. The jaws must still hold the bar.
+  // the panel's OFFSET row: slides along the chucked direction (the y axis when nothing is chucked)
   setOffset(cm) {
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
-    // the spindle axis must stay inside the bar, or the jaws cannot reach it; the chuck limits the rest
-    const limit = Math.max(0, Math.min(CHUCK_R * K - BAR_R - .15 * K, .6 * BAR_R));
-    const v = Math.max(-limit, Math.min(limit, cm));
-    if (v === 0 && !this.bar) return true;
-    this.stopCycle();
-    this.ensureBar();
-    this.offsetCm = v;
-    this.off = { e: Math.abs(v), dir: v < 0 ? Math.PI : 0 };
-    // the bar axis sits opposite the spindle offset, in the spindle frame (y, z)
-    this.barGroup.position.set(0, -this.off.e * Math.cos(this.off.dir), -this.off.e * Math.sin(this.off.dir));
-    this.updateJaws();
-    this.refreshEnvelope();
-    this.shaped = this.shaped || v !== 0;
-    this.dirty = true;
-    return true;
+    const d = this.offDir;
+    return this.setAxis(cm * d[0], cm * d[1], true);
   }
   // spindle held: the part turns to a whole angle. Degrees; the part must be centred and the spindle stopped.
   indexTo(deg) {
@@ -404,9 +442,10 @@ export class LatheEngine {
       if (this.radii[i] <= r + 1e-6) continue;
       removed += (this.radii[i] - r) * DZ;
       if (this.indexed) this.bar.flat(i, i + 1, r, phi, {});
-      else if (r > this.off.e + 1e-6 || !this.off.e) this.bar.turn(i, i + 1, Math.max(r, 1e-4), this.off);
-      else continue;
-      this.radii[i] = this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
+      else if (r < 1e-6) this.bar.turn(i, i + 1, 1e-4); // diameter 0: parted; a sliver on the bar axis, as after a parting
+      else this.bar.turn(i, i + 1, Math.max(r, this.off.e + 1e-4), this.off); // inside the offset it stops just outside the spindle axis
+      // inside the offset the grid cannot follow the tool, so the tool sees its own radius: no false depth of cut
+      this.radii[i] = r < 1e-6 && !this.indexed ? 0 : !this.indexed && r <= this.off.e + 1e-4 ? r : this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
     }
     this.shaped = true;
@@ -437,6 +476,8 @@ export class LatheEngine {
     this.hooks.clearChips?.();
     if (this.long || this.model) this.ensureBar(); // long free bars always cut as the chunked grid (see setStock)
     if (this.model) { this.bar.load(this.model); this.refreshEnvelope(); this.shaped = true; }
+    if (this.chuckAxis) this.setAxis(this.chuckAxis[0], this.chuckAxis[1]); // a chucked part keeps its offset and direction
+    this.touched = false;
     this.showHeat(false);
   }
   showHeat(on) {
@@ -521,6 +562,7 @@ export class LatheEngine {
     for (let i = lo; i <= hi; i++) {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
+      this.touched = true;
       if (!this.knurl[i]) { if (this.heated) this.showHeat(false); this.knurl[i] = 1; this.dirty = true; }
       this.strain = .5 + .4 * this.rpm / KNURL_RPM; this.idle = 0;
     }
@@ -532,6 +574,7 @@ export class LatheEngine {
     this.idle = 0;
   }
   cut(x, t, depth, dist) {
+    this.touched = true;
     if (this.bar) return this.cutShape(x, t, depth, dist);
     let removed = 0; // side view area taken off in this substep
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
@@ -590,6 +633,7 @@ export class LatheEngine {
   }
   runThread(dt) {
     const c = this.cycle;
+    this.touched = true;
     const depth = c.full * Math.sqrt(c.pass / 5); // five passes of roughly equal chip area
     if (!c.cutting) { // retract and rapid back
       this.toolX = c.x0 + .1;
