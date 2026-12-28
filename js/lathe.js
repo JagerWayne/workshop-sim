@@ -5,10 +5,19 @@ import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
 
 const SEGMENTS = 48;
-function barGeo(radii, offset = 0) {
+// One ring per run of equal slices, not per slice. `slices` receives the slice each profile point came from.
+// A run also ends where `key` changes (heatmap colour); radii closer than `step` are merged.
+function barGeo(radii, { offset = 0, step = 0, key = () => 0, slices = [] } = {}) {
   const dz = LEN / SLICES, pts = [new THREE.Vector2(0, 0)];
-  radii.forEach((r, i) => pts.push(new THREE.Vector2(r + offset, i * dz), new THREE.Vector2(r + offset, (i + 1) * dz)));
+  slices.push(0);
+  for (let i = 0, from = 0; i < SLICES; i++) {
+    if (i + 1 < SLICES && Math.abs(radii[i + 1] - radii[from]) <= step && key(i + 1) === key(from)) continue;
+    pts.push(new THREE.Vector2(radii[from] + offset, from * dz), new THREE.Vector2(radii[from] + offset, (i + 1) * dz));
+    slices.push(from, from);
+    from = i + 1;
+  }
   pts.push(new THREE.Vector2(0, LEN));
+  slices.push(SLICES - 1);
   return new THREE.LatheGeometry(pts, SEGMENTS);
 }
 
@@ -54,7 +63,7 @@ export class LatheEngine {
   load(level) {
     this.tolerance = level.tolerance;
     this.targetRadii = latheTarget(level);
-    swapGeo(this.targetMesh, barGeo(this.targetRadii, .015));
+    swapGeo(this.targetMesh, barGeo(this.targetRadii, { offset: .015, step: .02 }));
     this.reset();
   }
   reset() {
@@ -107,11 +116,9 @@ export class LatheEngine {
     emitSparks(this.group.position.x + this.toolZ, 0, this.toolX, 3, 0xfbbf24);
   }
   rebuild() {
-    const geo = barGeo(this.radii);
-    if (this.heated) {
-      const ring = 2 * SLICES + 2; // profile points per lathe segment
-      paint(geo, v => { const i = Math.max(0, Math.min(SLICES - 1, Math.floor((v % ring - 1) / 2))); return heatColor(this.radii[i], this.targetRadii[i], this.tolerance); });
-    }
+    const slices = [], color = i => heatColor(this.radii[i], this.targetRadii[i], this.tolerance);
+    const geo = barGeo(this.radii, { slices, key: this.heated ? color : undefined });
+    if (this.heated) paint(geo, v => color(slices[v % slices.length]));
     swapGeo(this.stockMesh, geo);
     this.dirty = false;
   }

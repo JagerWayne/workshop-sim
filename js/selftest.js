@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R } from './config.js';
+import { LEN, SLICES, BAR_R, LATHE_TOOLS } from './config.js';
 import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
@@ -27,8 +27,11 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
       // turn it for real with the groove tool, in passes no deeper than allowed
       lathe.selectTool('groove');
       for (let pass = BAR_R; pass > .25; pass -= .3) {
-        target.forEach((r, i) => {
+        target.forEach((_, i) => {
           lathe.toolZ = (i + .5) * LEN / SLICES;
+          // the tool is wider than a slice, so plunge only as deep as the biggest radius under it allows
+          let r = 0;
+          target.forEach((t, k) => { if (Math.abs((k - i) * LEN / SLICES) <= LATHE_TOOLS.groove.width / 2 + 1e-9) r = Math.max(r, t); });
           lathe.toolX = 2; lathe.cut();
           lathe.toolX = Math.max(r, pass - .3); lathe.cut();
         });

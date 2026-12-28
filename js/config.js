@@ -1,5 +1,5 @@
 // Machine constants. Level content lives in data/levels.json.
-export const LEN = 8, SLICES = 64, BAR_R = 1.5, MIN_R = .25;           // lathe stock
+export const LEN = 8, SLICES = 800, BAR_R = 1.5, MIN_R = .25;           // lathe stock
 export const SIZE = 6, RES = 64, TOP = 1.5, SAFE = 2.5, FLOOR = .15;   // mill stock
 export const CELL = SIZE / (RES - 1);
 

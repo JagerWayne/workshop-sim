@@ -58,7 +58,7 @@ Mill example:
 
 ## Scoring
 
-- Part and target are compared point by point: 64 radius slices along the bar (lathe) or a 64 × 64 height grid (mill). `avgErr` is the mean absolute error in mm.
+- Part and target are compared point by point: 800 radius slices (0.01 mm) along the bar (lathe) or a 64 × 64 height grid (mill). `avgErr` is the mean absolute error in mm.
 - **Pass:** `avgErr` ≤ tolerance. A fail pays nothing.
 - **Accuracy:** `(1 − avgErr / scale) × 100`, rounded and clamped to 0–100. Scale is 1 for lathe, 0.8 for mill.
 - **Crash penalty:** 15% of pay per crash, up to 60%. Crashes never fail a part. Lathe: contact at ≤ 50 RPM, or a cut deeper than the tool's max. Mill: cutting with the spindle off, a G00 rapid through stock, or a cut deeper than the tool's max.
