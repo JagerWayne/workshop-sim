@@ -27,6 +27,8 @@ controls.maxAzimuthAngle = 1.2;
 const key = new THREE.DirectionalLight(0xffffff, 1.2);
 key.position.set(4, 9, 6);
 key.castShadow = true;
+export const keyLight = key;
+scene.add(key.target); // the shadow box follows the target (see render/shadows.js)
 key.shadow.mapSize.set(2048, 2048);
 key.shadow.normalBias = .03; // stops the jagged self-shadow on curved faces
 Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });

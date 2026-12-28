@@ -1,6 +1,7 @@
 // App wiring: HUD, side panels, input and the frame loop.
 import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
-import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
+import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight } from './scene.js';
+import { snapKeyShadow } from './render/shadows.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
 import { createPanel } from './panel.js';
@@ -412,6 +413,7 @@ renderer.setAnimationLoop(now => {
   last = now;
   update(dt);
   controls.update();
+  snapKeyShadow(keyLight, controls.target);
   renderer.render(scene, camera);
   if (isLathe()) {
     // follow the tool, or the gauge while measuring
