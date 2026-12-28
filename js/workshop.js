@@ -4,6 +4,9 @@
 // Lathe volume (x -8..9.5, y -4.2..5, z -4..4) and the space in front (z>5 above the bench) stay empty.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createPbrMaterial, proceduralConcrete } from './render/pbr.js';
+
+const concrete = proceduralConcrete();
 
 const Q = Math.PI / 2;
 
@@ -250,7 +253,8 @@ export function createWorkshop(scene) {
 
   /* merge each bucket into one mesh */
   const mats = {
-    concrete: new THREE.MeshStandardMaterial({ map: concreteTex, vertexColors: true, roughness: .95 }),
+    // grit normal and roughness from a tileable heightmap; the albedo stays the painted canvas
+    concrete: createPbrMaterial({ map: concreteTex, vertexColors: true, roughness: 1, maps: { normalMap: concrete.normalMap, packed: concrete.packed } }),
     wall: new THREE.MeshStandardMaterial({ map: plasterTex, vertexColors: true, roughness: .9 }),
     wood: new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: .75 }),
     peg: new THREE.MeshStandardMaterial({ map: pegTex, vertexColors: true, roughness: .85 }),

@@ -1,11 +1,30 @@
 // Swarf: curled chips thrown off the cut that fall and pile up on the bed, tray and bench.
 import * as THREE from 'three';
+import { createInstanced, scatter } from './render/instancing.js';
 
 const COUNT = 400; // per shape; oldest chips are reused beyond this
 const spot = new THREE.Object3D(), color = new THREE.Color();
-const floorAt = p => (p.x > -4.6 && p.x < 13.6 && Math.abs(p.z) < 2.6 ? -3.16 : p.z > 3.18 && p.z < 4.18 ? -4.02 : -4.18);
+const onBench = (x, z) => x > -4.6 && x < 13.6 && Math.abs(z) < 2.6;
+const floorAt = p => (onBench(p.x, p.z) ? -3.16 : p.z > 3.18 && p.z < 4.18 ? -4.02 : -4.18);
+
+// Static dust: scattered once on the bench top and the floor around it. Never re-uploaded.
+function createDust(parent) {
+  const dust = createInstanced({
+    geometry: new THREE.IcosahedronGeometry(.035, 0).scale(1, .35, 1),
+    material: new THREE.MeshStandardMaterial({ metalness: .8, roughness: .4 }),
+    capacity: 360,
+    parent,
+  });
+  const bench = scatter({ rect: { x0: -4.6, x1: 13.6, z0: -2.6, z1: 2.6 }, density: 2.5, radius: .05, minSpacing: .12, seed: 11, max: 200 })
+    .map(p => ({ ...p, y: -3.14 }));
+  const floor = scatter({ rect: { x0: -10, x1: 16, z0: -6, z1: 6 }, density: .8, radius: .05, minSpacing: .25, seed: 23, max: 160,
+    ok: (x, z) => !onBench(x, z) }).map(p => ({ ...p, y: -4.16 }));
+  dust.set([...bench, ...floor], 0x9aa3ad);
+  return dust;
+}
 
 export function createChips(parent) {
+  const dust = createDust(parent);
   const material = new THREE.MeshStandardMaterial({ metalness: .85, roughness: .3, side: THREE.DoubleSide });
   const helix = new THREE.CatmullRomCurve3(Array.from({ length: 33 }, (_, i) => {
     const a = i * Math.PI / 4; // four turns
