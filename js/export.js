@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export async function partFile(geometry, format) {
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xcfd6de, metalness: .9, roughness: .3 }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xcfd6de, metalness: .35, roughness: .5 }));
   mesh.name = 'part';
   if (format === 'glb') {
     const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');

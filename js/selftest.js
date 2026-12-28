@@ -52,6 +52,15 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     lathe.reset(); lathe.setAngle(0);
   }
   lathe.rpm = 800; lathe.reset(); lathe.selectTool('rough');
+  // signed volume is positive only when every face points outwards; an inside-out bar looks see-through
+  const geo = lathe.partGeometry(), p = geo.attributes.position, ix = geo.index.array;
+  let volume = 0;
+  for (let i = 0; i < ix.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => [p.getX(ix[i + k]), p.getY(ix[i + k]), p.getZ(ix[i + k])]);
+    volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  geo.dispose();
+  check(Math.abs(volume / (Math.PI * BAR_R ** 2 * LEN) - 1) < .01, `bar faces inwards, volume ${volume.toFixed(2)}`);
 
   levels.forEach((level, index) => {
     load(index);

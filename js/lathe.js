@@ -80,7 +80,7 @@ function barGeo(radii, { depth, pitch, offset = 0, segments = 96, key = () => 0,
       pos.set([rr * Math.sin(a), z, rr * Math.cos(a)], (k * cols + s) * 3);
       if (k && s) {
         const c = k * cols + s, a0 = c - cols - 1;
-        index.push(a0, c - 1, c - cols, c - 1, c, c - cols);
+        index.push(a0, c - cols, c - 1, c - 1, c - cols, c); // anticlockwise seen from outside
       }
     }
   });
