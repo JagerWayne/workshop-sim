@@ -75,6 +75,17 @@ function weld(pos, V) {
   return { remap, reps };
 }
 
+// Welded corner ids, without the zero-area triangles that welding collapses (slicers call those non-manifold).
+function solid({ pos, V, tri }) {
+  const { remap, reps } = weld(pos, V), W = [], O = [];
+  for (let t = 0; t < tri.length; t += 3) {
+    const a = remap[tri[t]], b = remap[tri[t + 1]], c = remap[tri[t + 2]];
+    if (a === b || b === c || c === a) continue;
+    W.push(a, b, c); O.push(tri[t], tri[t + 1], tri[t + 2]);
+  }
+  return { reps, W, O };
+}
+
 // Builds text in blocks so no single giant string is ever concatenated.
 function blocks(count, line, per = 4096) {
   const out = [];
@@ -102,7 +113,8 @@ async function glb(geometry, canvas) {
   return new Blob([buf], { type: TYPES.glb });
 }
 
-function stl({ pos, tri }) {
+function stl(mesh) {
+  const { pos } = mesh, { O: tri } = solid(mesh);
   const T = tri.length / 3, buf = new ArrayBuffer(84 + 50 * T), dv = new DataView(buf);
   new Uint8Array(buf, 0, 80).set(enc.encode('binary STL, millimetres, Z up')); // must not start with "solid": some slicers then parse it as ASCII
   dv.setUint32(80, T, true);
@@ -121,31 +133,24 @@ function stl({ pos, tri }) {
   return new Blob([buf], { type: TYPES.stl });
 }
 
-// Unwelded on purpose: OBJ keeps the source vertex layout, so per-vertex uv and normals stay aligned.
+// Positions are welded so the solid is closed; uv and normals stay per source vertex.
 async function objParts(mesh, canvas, base) {
   await tick();
-  const { pos, nrm, uv, V, tri } = mesh, T = tri.length / 3;
+  const { pos, nrm, uv, V } = mesh, { reps, W, O } = solid(mesh);
   const hasN = !!nrm, hasUv = !!uv;
-  const ref = i => { const k = i + 1; return hasUv || hasN ? (hasUv ? `${k}/${k}` : `${k}/`) + (hasN ? `/${k}` : '') : `${k}`; };
+  const ref = c => { const k = O[c] + 1, v = W[c] + 1; return hasUv || hasN ? (hasUv ? `${v}/${k}` : `${v}/`) + (hasN ? `/${k}` : '') : `${v}`; };
   const parts = [enc.encode(canvas ? `mtllib ${base}.mtl\nusemtl material0\n` : '')];
-  parts.push(...blocks(V, i => `v ${pos[3 * i].toFixed(4)} ${pos[3 * i + 1].toFixed(4)} ${pos[3 * i + 2].toFixed(4)}`));
+  parts.push(...blocks(reps.length, i => { const o = 3 * reps[i]; return `v ${pos[o].toFixed(4)} ${pos[o + 1].toFixed(4)} ${pos[o + 2].toFixed(4)}`; }));
   if (hasUv) parts.push(...blocks(V, i => `vt ${uv[2 * i].toFixed(6)} ${uv[2 * i + 1].toFixed(6)}`));
   if (hasN) parts.push(...blocks(V, i => `vn ${nrm[3 * i].toFixed(4)} ${nrm[3 * i + 1].toFixed(4)} ${nrm[3 * i + 2].toFixed(4)}`));
-  parts.push(...blocks(T, t => `f ${ref(tri[3 * t])} ${ref(tri[3 * t + 1])} ${ref(tri[3 * t + 2])}`));
+  parts.push(...blocks(W.length / 3, t => `f ${ref(3 * t)} ${ref(3 * t + 1)} ${ref(3 * t + 2)}`));
   return parts;
 }
 
 async function threeMf(mesh, canvas) {
   await tick();
   const { pos, tri, V, uv } = mesh;
-  const { remap, reps } = weld(pos, V);
-  // Drop triangles that collapse under welding: zero-area faces make slicers report non-manifold edges.
-  const W = [], O = [];
-  for (let t = 0; t < tri.length; t += 3) {
-    const a = remap[tri[t]], b = remap[tri[t + 1]], c = remap[tri[t + 2]];
-    if (a === b || b === c || c === a) continue;
-    W.push(a, b, c); O.push(tri[t], tri[t + 1], tri[t + 2]);
-  }
+  const { reps, W, O } = solid(mesh);
   const T = W.length / 3;
   // Texture coords are per triangle corner in 3MF, so welding stays position-only (keeps the mesh watertight).
   const texOf = new Int32Array(V).fill(-1), texList = [];
