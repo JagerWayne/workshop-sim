@@ -32,12 +32,13 @@ export function createVolumetrics(renderer, options = {}) {
   const vol = new THREE.WebGLRenderTarget(1, 1, {
     type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
   });
-  // used when the lamp does not cast shadows: a white texel reads as fully lit
-  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-  white.needsUpdate = true;
+  // used when the lamp does not cast shadows (uUseShadow = 0 skips the read); sampler2DShadow needs a depth texture with compare mode
+  const noShadow = new THREE.DepthTexture(1, 1);
+  noShadow.compareFunction = THREE.LessEqualCompare;
+  noShadow.needsUpdate = true; // without this the depth texture is never allocated and the bind can fail
 
   const uniforms = {
-    tDepth: { value: null }, tShadow: { value: white }, tVol: { value: null },
+    tDepth: { value: null }, tShadow: { value: noShadow }, tVol: { value: null },
     uInvViewProj: { value: new THREE.Matrix4() },
     uLampShadow: { value: new THREE.Matrix4() },
     uCamPos: { value: new THREE.Vector3() },
@@ -101,10 +102,10 @@ export function createVolumetrics(renderer, options = {}) {
     uniforms.uLampColor.value.set(lamp.color.r, lamp.color.g, lamp.color.b).multiplyScalar(lamp.intensity * strength);
     uniforms.uSteps.value = Math.min(steps, MAX_STEPS);
 
-    // three stores spot shadows as packed RGBA depth; shadow.matrix maps world to that map's uv+depth
-    const sm = lamp.castShadow && lamp.shadow.map;
+    // three (r182+) keeps spot shadow depth in the map's depthTexture; shadow.matrix maps world to that map's uv+depth
+    const sm = lamp.castShadow && lamp.shadow.map?.depthTexture;
     uniforms.uUseShadow.value = sm ? 1 : 0;
-    uniforms.tShadow.value = sm ? sm.texture : white;
+    uniforms.tShadow.value = sm || noShadow;
     uniforms.uLampShadow.value.copy(lamp.shadow.matrix);
     uniforms.uShadowBias.value = lamp.shadow.bias;
 
@@ -128,7 +129,7 @@ export function createVolumetrics(renderer, options = {}) {
 
   function dispose() {
     vol.dispose();
-    white.dispose();
+    noShadow.dispose();
     raymarch.dispose();
     composite.dispose();
     geo.dispose();

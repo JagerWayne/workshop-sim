@@ -8,7 +8,7 @@ export const view = document.querySelector('#view');
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // r182+: PCF is the soft filter; PCFSoftShadowMap is removed
 view.append(renderer.domElement);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);

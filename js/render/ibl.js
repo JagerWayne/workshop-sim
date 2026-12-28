@@ -14,10 +14,10 @@
 // dispose()                   frees the environment and clears scene.environment if it still points here
 //
 // Reused from three: PMREM prefiltering across roughness mips, the irradiance lookup at the coarsest mip,
-// the BRDF approximation in MeshStandardMaterial's shader, and RGBELoader for .hdr files.
+// the BRDF approximation in MeshStandardMaterial's shader, and HDRLoader for .hdr files.
 // Reimplemented here: only the source radiance, the procedural sky and the room.
 import * as THREE from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { SKY_VERT, SKY_FRAG } from './shaders/ibl.glsl.js';
 
 const R = 10; // room half-size in cm; the capture point is the origin in the middle of it
@@ -94,7 +94,7 @@ export function createIBL(renderer, options = {}) {
   swap(build());
 
   if (options.hdri) {
-    new RGBELoader().loadAsync(options.hdri).then(tex => {
+    new HDRLoader().loadAsync(options.hdri).then(tex => {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       const rt = pmrem.fromEquirectangular(tex);
       tex.dispose();

@@ -16,7 +16,7 @@ precision highp float;
 precision highp int;
 #define PI 3.14159265
 uniform sampler2D tDepth;
-uniform sampler2D tShadow;
+uniform sampler2DShadow tShadow; // spot shadow depth with compare mode (r182+ stores no packed RGBA)
 uniform mat4 uInvViewProj;
 uniform mat4 uLampShadow;
 uniform vec3 uCamPos;
@@ -34,11 +34,6 @@ uniform float uUseShadow;
 uniform float uShadowBias;
 uniform int uSteps;
 varying vec2 vUv;
-
-// three.js packs shadow depth into RGBA8 (packDepthToRGBA); this is the inverse.
-float unpackDepth(vec4 v) {
-  return dot(v, vec4(255.0 / 256.0, 255.0 / 65536.0, 255.0 / 16777216.0, 1.0 / 16777216.0));
-}
 
 // interleaved gradient noise: per-pixel jitter of the march start, no banding
 float ign(vec2 p) {
@@ -91,7 +86,7 @@ void main() {
         vec4 sc = uLampShadow * vec4(q, 1.0);
         vec3 s = sc.xyz / sc.w;
         if (s.x >= 0.0 && s.x <= 1.0 && s.y >= 0.0 && s.y <= 1.0 && s.z <= 1.0) {
-          vis = step(s.z + uShadowBias, unpackDepth(texture2D(tShadow, s.xy)));
+          vis = texture(tShadow, vec3(s.xy, s.z + uShadowBias)); // compare: 1 when lit
         }
       }
       acc += fall * vis * T;

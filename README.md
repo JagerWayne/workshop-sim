@@ -10,7 +10,7 @@ A browser CNC simulator with one lathe and one mill. Turn or mill the stock to m
 python -m http.server
 ```
 
-Open http://localhost:8000/. Modules and `fetch` do not work from `file://`, so serve the folder. Internet is needed: Three.js 0.170.0 loads from the jsDelivr CDN and fonts from Google Fonts.
+Open http://localhost:8000/. Modules and `fetch` do not work from `file://`, so serve the folder. Internet is needed: Three.js 0.188.0 loads from the jsDelivr CDN and fonts from Google Fonts.
 
 ## Controls
 
