@@ -32,7 +32,7 @@ export function createPipeline({ renderer, scene, camera, view, reflection, lamp
 
   // shortcut: volumetrics depth is the half-res prepass, so the shafts are raymarched at quarter res.
   // upgrade: a full-res depth prepass when volumetrics is on.
-  const tone = createTonemap(renderer, { exposure: 0, contrast: 1.05, saturation: 1.05, vignette: .18, dither: true });
+  const tone = createTonemap(renderer, { exposure: .5, contrast: 1.03, saturation: 1.05, vignette: .12, dither: true });
 
   const blit = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.RawShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader: BLIT_VERT, fragmentShader: BLIT_FRAG,
@@ -76,7 +76,10 @@ export function createPipeline({ renderer, scene, camera, view, reflection, lamp
     blit.material.uniforms.uSize.value.set(sw * pr, sh * pr);
     renderer.setRenderTarget(null);
     renderer.setViewport(origin[0], origin[1], sw, sh);
+    const clear = renderer.autoClear;
+    renderer.autoClear = false; // a clear here would wipe the main view when the top view is drawn over it
     renderer.render(blitScene, blitCam);
+    renderer.autoClear = clear;
     renderer.setViewport(0, 0, view.clientWidth, view.clientHeight);
   }
 

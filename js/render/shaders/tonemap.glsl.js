@@ -64,6 +64,8 @@ void main() {
   vec3 c = texture(tSrc, vUv).rgb * uExposure / 0.6;
   c = acesFilmic(c);
 
+  c = linearToSRGB(c);
+  // contrast after encoding: around 0.5 in linear light it would push every shadow to black
   c = (c - 0.5) * uContrast + 0.5;
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(luma), c, uSaturation);
@@ -72,7 +74,7 @@ void main() {
   float r = length(d) / length(vec2(uAspect * 0.5, 0.5));
   c *= 1.0 - uVignette * smoothstep(0.5, 1.0, r);
 
-  c = linearToSRGB(clamp(c, 0.0, 1.0));
+  c = clamp(c, 0.0, 1.0);
 
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.yx + 17.0) - 1.0;
   c += n * uDither / 255.0;
