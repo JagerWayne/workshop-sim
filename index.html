@@ -36,7 +36,7 @@
 
 <aside id="side-panel" aria-label="Machine controls">
   <div class="body" id="lathe-panel">
-    <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true">Cut</button><button type="button" id="tab-measure" aria-pressed="false">Measure</button></div>
+    <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true">Cut</button><button type="button" id="tab-measure" aria-pressed="false">Measure</button><button type="button" id="tab-panel" aria-pressed="false">Panel</button></div>
     <div id="cut-tab">
       <div id="jog">
         <div class="row" id="steps" role="group" aria-label="Jog step"></div>
@@ -76,6 +76,13 @@
         <button type="button" class="chip" data-sheet="angle" aria-expanded="false" aria-controls="sheet"><span class="k">Angle</span><span class="v" id="v-angle">0°</span></button>
         <button type="button" class="chip" data-sheet="rpm" aria-expanded="false" aria-controls="sheet"><span class="k">RPM</span><span class="v" id="v-rpm">800</span></button>
         <button type="button" class="chip" data-sheet="feed" aria-expanded="false" aria-controls="sheet"><span class="k">Feed</span><span class="v" id="v-feed">0.10</span></button>
+      </div>
+    </div>
+    <div id="panel-tab" hidden>
+      <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
+      <div id="lcd-keys" role="group" aria-label="Control screen buttons">
+        <button type="button" data-key="back">BACK</button><button type="button" data-key="up" aria-label="Up">▲</button><button type="button" data-key="ok">OK</button>
+        <button type="button" data-key="left" aria-label="Left">◀</button><button type="button" data-key="down" aria-label="Down">▼</button><button type="button" data-key="right" aria-label="Right">▶</button>
       </div>
     </div>
     <div id="measure-tab" hidden>

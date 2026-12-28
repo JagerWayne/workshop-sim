@@ -3,6 +3,7 @@ import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, mm } from './config.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp } from './scene.js';
 import { createMachine } from './machine.js';
 import { createChips } from './chips.js';
+import { createPanel } from './panel.js';
 import { partFile, download } from './export.js';
 import { createWorkshop } from './workshop.js';
 import { createTopView } from './topview.js';
@@ -136,11 +137,22 @@ function showTab(m) {
   $('#side-panel').classList.toggle('measuring', m); // the reading needs the room the footer would take
   $('#cut-tab').hidden = m;
   $('#measure-tab').hidden = !m;
+  $('#panel-tab').hidden = true;
   select($('#tab-cut').parentElement, $(m ? '#tab-measure' : '#tab-cut'));
   measure.show(m && isLathe());
 }
 // seen from the tailstock side and closer, the gauge frames show their shape
 const lookAtLathe = m => aim([.8, 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
+const panel = createPanel({ canvas: $('#lcd'), keys: $('#lcd-keys'), lathe, level });
+$('#tab-panel').onclick = () => {
+  showTab(false);
+  lookAtLathe(false);
+  $('#cut-tab').hidden = true;
+  $('#panel-tab').hidden = false;
+  $('#side-panel').classList.add('measuring'); // same room as the measure tab: no footer
+  select($('#tab-cut').parentElement, $('#tab-panel'));
+  panel.update();
+};
 $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
 $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
 $('#stop-spindle').onclick = () => {
@@ -210,6 +222,7 @@ $('#run').onclick = () => {
 
 /* ---------- orders ---------- */
 function loadOrder() {
+  if (!$('#panel-tab').hidden) showTab(false);
   const l = level();
   // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
   $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
@@ -345,6 +358,7 @@ function update(dt) {
     for (const [dz, dx] of held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
   } else sim.tick(dt);
   engine().step(dt);
+  if (!$('#panel-tab').hidden) panel.update();
   if (isLathe()) {
     machine.update(lathe.toolZ, lathe.toolX, lathe.stockPivot.rotation.x, measuring, lathe.angle * Math.PI / 180, lathe.shape.shift);
     swarf.step(dt);

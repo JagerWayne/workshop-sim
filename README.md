@@ -32,6 +32,8 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Export:** ↓ GLB / ↓ OBJ save the part you machined (GLB in metres, OBJ in millimetres; threads and knurl teeth are real geometry).
 
+**Panel tab:** a five-line dot-matrix control screen with arrows, OK and Back. HOW TO walks through the current order step by step, ticks finished steps and presets the tool with OK.
+
 **Measure tab** (spindle stopped, tool retracted): vernier caliper (outside Ø, groove depth, length), micrometer, steel rule and thread pitch gauge.
 
 ## Orders: `data/levels.json`

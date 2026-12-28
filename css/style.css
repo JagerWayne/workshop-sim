@@ -173,3 +173,10 @@ dialog::backdrop{background:#020617b3}
 }
 #order{line-height:1.25}
 #order b{display:block;overflow:hidden;text-overflow:ellipsis}
+/* dot-matrix control screen */
+#lcd{display:block;width:230px;height:96px;margin:0 auto 8px;border:6px solid #1f2937;border-radius:10px;box-sizing:content-box}
+#lcd-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:320px;margin:0 auto}
+#lcd-keys button{min-height:50px;font-weight:700;touch-action:manipulation;user-select:none}
+/* the heat meter's default white track read as a stray bar */
+#heat::-webkit-meter-bar{background:#1e293b;border:0}
+.seg:has(#tab-panel){grid-template-columns:repeat(3,1fr)}
