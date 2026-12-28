@@ -3,14 +3,14 @@
 // The chuck model is chuck.js; the engine's clamp state and offset are lathe.js (showClamp, setChuck, finishChuck).
 import * as THREE from 'three';
 import { mesh, metal } from './scene.js';
-import { BAR_R, K } from './config.js';
+import { BAR_R, K, CHUCK_Z } from './config.js';
 
 export const G = .1;          // cm of stock travel per full turn of a jaw screw (4-jaw: opposite jaws add up)
 export const TAP = 1 / 48;    // one key tap: 7.5 degrees of screw, so centring can be reached to about 0.01 mm
 export const TIGHT = .5;      // a jaw at or past this screw position holds the stock
 export const RESID3 = .04;    // a self-centring 3-jaw chuck, fully tight, leaves this share of the runout
 export const SNAP = .005;     // cm: an offset below 0.05 mm is centred on Done
-const DIAL_X = 1.0, DIAL_TOP = 2.9, DIAL_FOOT = -3.2, DIAL_Z = -2.2; // dial stand in lathe group units (view)
+const DIAL_X = -2.9, DIAL_TOP = 2.9, DIAL_FOOT = -3.2, DIAL_Z = -2.2; // dial stand in lathe group units (view)
 
 // the bar axis [y, z] (cm from the spindle axis) for the clamp state; e0 is the random starting runout
 export const axis4 = (e0, a) => [e0[0] - G * (a[0] - a[2]), e0[1] - G * (a[1] - a[3])];
@@ -45,7 +45,12 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
   const dial = new THREE.Group();
   lathe.group.add(dial);
   const add = (geo, mat, x, y, z) => { const m = mesh(geo, mat, dial); m.position.set(x, y, z); return m; };
+  // the bench slab the dial foot stands on, now the machine body is out of the way
+  add(new THREE.BoxGeometry(3.2, .3, 3.0), metal(0x3b2f24, { roughness: .8 }), DIAL_X, DIAL_FOOT - .15, DIAL_Z + .3);
   const steel = metal(0xd4d9e0), black = metal(0x1f2933);
+  const ghost = metal(0xcbd5e1, { transparent: true, opacity: .22, depthWrite: false });
+  let ghosted = null;
+  const KEEP = c => c === lathe.chuckGroup || c === lathe.stockScale || c === lathe.carriage || c === dial;
   add(new THREE.BoxGeometry(1.1, .16, .9), black, DIAL_X, DIAL_FOOT + .08, DIAL_Z);
   add(new THREE.CylinderGeometry(.07, .07, DIAL_TOP - DIAL_FOOT, 12), steel, DIAL_X, (DIAL_TOP + DIAL_FOOT) / 2, DIAL_Z);
   add(new THREE.BoxGeometry(.12, .12, -DIAL_Z), steel, DIAL_X, DIAL_TOP, DIAL_Z / 2);
@@ -80,9 +85,10 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
 
   /* ---------- camera: a close view of the chuck and the stock end, restored on exit ---------- */
   function closeView() {
-    const aspect = view.clientWidth / Math.max(1, view.clientHeight), d = Math.min(20, Math.max(7, 3.4 / (.414 * aspect)));
-    const t = new THREE.Vector3(lathe.group.position.x - .4, .3, 0);
-    const dir = new THREE.Vector3(.4, .35, 1).normalize();
+    // end-on from the tailstock side, a little above and in front: the whole chuck face shows, jaws and sockets included
+    const aspect = view.clientWidth / Math.max(1, view.clientHeight), d = Math.min(20, Math.max(5.5, 2.9 / (.414 * Math.min(aspect, 1.2))));
+    const t = new THREE.Vector3(lathe.group.position.x + CHUCK_Z, 0, 0);
+    const dir = new THREE.Vector3(.8, .35, .45).normalize();
     return { target: t, pos: t.clone().addScaledVector(dir, d) };
   }
   function moveCamera(to) {
@@ -186,6 +192,9 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     lathe.clamp = null;
     rebuild();
     lathe.rpm = 0;
+    for (const c of lathe.group.children) c.visible = KEEP(c); // bed, headstock and tailstock out of the way
+    ghosted = { stock: lathe.stockMesh.material, stub: lathe.stub.material };
+    lathe.stockMesh.material = lathe.stub.material = ghost;
     lathe.showClamp(...derive(st.a).slice(0, 2), st.a.slice(0, st.n));
     attachKey(0);
     st.saved = { pos: camera.position.clone(), target: controls.target.clone() };
@@ -227,6 +236,8 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     const snapped = skip || Math.hypot(...axis) < SNAP;
     st.active = false;
     dial.visible = false;
+    for (const c of lathe.group.children) c.visible = true;
+    lathe.stockMesh.material = ghosted.stock; lathe.stub.material = ghosted.stub;
     key.removeFromParent();
     $('#chuck-panel').hidden = true; $('#lathe-panel').hidden = false; $('#actions').hidden = false;
     if (st.saved) moveCamera(st.saved);
