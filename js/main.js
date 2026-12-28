@@ -66,7 +66,7 @@ createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
-const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2] });
+const reflection = createPlanarReflection(renderer, { scene, camera, y: -3.16, center: [4.5, 0], size: [18, 5.2], strength: .3 }); // the lathe bed
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
 const graphics = { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing, tonemap: !testing };
 const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: graphics });

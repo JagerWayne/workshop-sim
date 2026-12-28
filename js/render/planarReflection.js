@@ -9,7 +9,6 @@
 //   options.size        [width,depth] footprint (default [24,9] = bench top x -11..13, z ±4.5)
 //   options.scale       reflection target size relative to the drawing buffer (default .5)
 //   options.strength    overlay opacity multiplier (default .35)
-//   options.distortion  screen-UV offset from the ripple normal (default .012)
 // setSize(cssW, cssH)   call on every canvas resize; rebuilds the target at scale × drawing buffer
 // render()              call once per frame BEFORE the main render. Hides the overlay for its own pass.
 //                       Skips (and hides the overlay) when the camera is below the plane or the footprint is off-screen.
@@ -32,10 +31,9 @@ export function createPlanarReflection(renderer, options) {
   const target = new THREE.WebGLRenderTarget(1, 1);
   const uniforms = {
     tReflect: { value: target.texture },
-    uResolution: { value: new THREE.Vector2(1, 1) },
+    uTextureMatrix: { value: new THREE.Matrix4() },
     uCamPos: { value: new THREE.Vector3() },
     uStrength: { value: options.strength ?? .35 },
-    uDistortion: { value: options.distortion ?? .012 },
   };
   const material = new THREE.ShaderMaterial({
     vertexShader: REFLECT_VERT,
@@ -90,6 +88,10 @@ export function createPlanarReflection(renderer, options) {
       virtual.layers.mask = camera.layers.mask;
       virtual.updateMatrixWorld();
 
+      // where each point of the mirror falls in the mirrored picture (taken before the clip plane bends the projection)
+      uniforms.uTextureMatrix.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)
+        .multiply(virtual.projectionMatrix).multiply(virtual.matrixWorldInverse);
+
       // oblique near plane: drop geometry on the far side of the mirror (Reflector's formula)
       viewPlane.setFromNormalAndCoplanarPoint(n, anchor.set(0, y, 0)).applyMatrix4(virtual.matrixWorldInverse);
       clip.set(viewPlane.normal.x, viewPlane.normal.y, viewPlane.normal.z, viewPlane.constant);
@@ -105,14 +107,17 @@ export function createPlanarReflection(renderer, options) {
       const prevTarget = renderer.getRenderTarget();
       const prevAuto = renderer.shadowMap.autoUpdate;
       mesh.visible = false;
+      // the target wireframe and other see-through guides are not real objects, so they have no reflection
+      const guides = [];
+      scene.traverse(o => { if (o.visible && (o.isLine || o.material?.wireframe || o.material?.transparent)) { guides.push(o); o.visible = false; } });
       renderer.shadowMap.autoUpdate = false;
       renderer.setRenderTarget(target);
       renderer.render(scene, virtual);
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = prevAuto;
+      guides.forEach(o => { o.visible = true; });
       mesh.visible = true;
 
-      renderer.getDrawingBufferSize(uniforms.uResolution.value);
       uniforms.uCamPos.value.copy(camPos);
     },
     dispose() {
