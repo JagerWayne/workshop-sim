@@ -202,6 +202,14 @@ export function restOnSurface(stock, key, tip) {
   return { z: tip.z, r, surface: radii[ic] };
 }
 
+// Through air the tool moves freely; the feed limit starts where it touches the material.
+export function skipAir(stock, key, from, to) {
+  const inside = HAND_TOOLS[key].side === 'in';
+  const touch = restOnSurface(stock, key, { z: to.z, r: inside ? Infinity : 0 }).r;
+  const r = inside ? Math.max(from.r, Math.min(to.r, touch)) : Math.min(from.r, Math.max(to.r, touch));
+  return { z: from.z, r: Number.isFinite(r) ? r : from.r };
+}
+
 // Hand tools: drag on the 3D view (host) and the tool moves by as much as the finger does, so the finger never
 // covers the cut. The panel (root) has the tool, grit and view buttons. The pad never carves: it reports strokes to
 // onStroke({mode, tool, grit, from, to, seconds}); the caller carves and may return {catch, thin}.
@@ -278,8 +286,9 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   // One stroke piece. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
   function send(from, to, seconds) {
     const sand = mode === 'sand';
+    if (!sand && !drilling()) from = skipAir(getState(), tool, from, to);
     const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds });
-    tip = to;
+    tip = res?.at ?? to; // the engine holds the feed back: carry on from where the tool is, not from the finger
     if (res && res.thin) thinNote = true;
     if (res && res.catch) { caught = true; tip = from; }
   }

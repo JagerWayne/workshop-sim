@@ -696,7 +696,7 @@ export class LatheEngine {
       this.dropFarPiece();
       this.hooks.severed?.();
     }
-    return { removed: out.removed, catch: out.catch, thin: out.thin, blocked: out.blocked };
+    return { removed: out.removed, catch: out.catch, thin: out.thin, blocked: out.blocked, at: { z, r } }; // at: how far the tool really got
   }
 
   /* ---------- power feed and threading ---------- */

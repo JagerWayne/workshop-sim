@@ -1,5 +1,5 @@
 // Open the page with ?test. Checks every level in data/levels.json.
-import { LEN, SLICES, BAR_R, K, CHUCK_OFF_R } from './config.js';
+import { LEN, SLICES, BAR_R, K, CHUCK_OFF_R, DZ } from './config.js';
 import { LATHE_TOOLS, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import { evaluate } from './scoring.js';
 import { axis4, axis3, centredClamp, tightAll, randomRunout, SNAP } from './chucking.js';
 import { selfCheck as finishSelf, GRITS } from './finish.js';
 import { selfCheck as hollowSelf } from './hollow.js';
-import { selfCheck as handSelf, drillTip } from './handtools.js';
+import { selfCheck as handSelf, drillTip, skipAir } from './handtools.js';
 import { DATA } from './data.js';
 import { SPECS, checkFile, checkAll, parseJSON } from './schema.js';
 
@@ -278,6 +278,16 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   };
   const steel = stockLoad(false), oak = stockLoad(true);
   check(oak[0] < steel[0] * .5 && oak[1] < steel[1] * .3, `wood load ${oak[0].toFixed(3)} heat ${oak[1].toFixed(3)} vs steel ${steel[0].toFixed(3)} ${steel[1].toFixed(3)}`);
+  // hand tools on steel: a hard push feeds slowly instead of catching
+  lathe.setStock(8, 1.5, { free: true, wood: false }); lathe.reset(); lathe.rpm = 800;
+  for (const key of ['gouge', 'scraper']) {
+    let tip = { z: key === 'gouge' ? 3 : 5, r: 1.65 }, caught = false;
+    for (let n = 0; n < 40; n++) {
+      const to = { z: tip.z, r: 1 }, res = lathe.handStroke({ mode: 'tool', tool: key, from: skipAir({ radii: lathe.radii, bore: lathe.bore, dz: DZ }, key, tip, to), to, seconds: .02 });
+      caught ||= res.catch; tip = res.at;
+    }
+    check(!caught && tip.r < 1.5 && tip.r > 1.4, `${key} on steel: caught ${caught}, at ${tip.r.toFixed(3)}`);
+  }
   lathe.setStock(8, 1.5, { free: true, wood: true }); lathe.selectTool('rough');
   check(lathe.rpmCap() === 1000, `wood rpm cap ${lathe.rpmCap()}`);
   let toast = '';
