@@ -37,9 +37,11 @@ export function createFreeDialog({ onStart, toast }) {
   // a read that is still going is dropped when the dialog is opened, a file is removed, or another read starts
   const stopReading = () => { st.reads++; st.busy = false; };
 
+  const setSizeBoxes = () => { $('#free-len').valueAsNumber = st.len; $('#free-dia').valueAsNumber = st.dia; $('#free-h').valueAsNumber = st.h; };
   const refresh = () => {
-    chipRow('#free-shape', SHAPES, st.shape, v => { st.shape = v; refresh(); });
-    $('#free-dia-label').textContent = { round: 'Diameter mm', square: 'Side mm', rect: 'Width mm' }[st.shape];
+    // a bowl blank starts from its preset (stock.json bowl): wood, its length and diameter
+    chipRow('#free-shape', SHAPES, st.shape, v => { st.shape = v; if (v === 'bowl') { Object.assign(st, { len: DATA.stock.bowl.len * 10, dia: DATA.stock.bowl.radius * 20, mat: 'wood' }); setSizeBoxes(); } refresh(); });
+    $('#free-dia-label').textContent = { round: 'Diameter mm', square: 'Side mm', rect: 'Width mm', bowl: 'Diameter mm' }[st.shape];
     $('#free-h-field').hidden = st.shape !== 'rect';
     chipRow('#free-axis', st.tri ? MODEL_AXES : AXES, st.axis, v => { st.axis = v; st.tri ? shape() : parse(); });
     $('#free-size').hidden = !!st.tri; // a model brings its own size
@@ -58,6 +60,8 @@ export function createFreeDialog({ onStart, toast }) {
   // the part must fit the stock: longer or fatter parts are refused before any cut
   // why the typed size cannot be stock, or ''
   function sizeProblem() {
+    if (st.shape === 'bowl' && st.mat !== 'wood') return 'A bowl blank is wood: choose Wood.';
+    if (st.shape === 'bowl' && st.len > DATA.stock.bowl.maxLen * 10 + 1e-9) return `A bowl blank is at most ${DATA.stock.bowl.maxLen * 10} mm long.`;
     if (!(st.len >= 10 && st.len <= 1000)) return 'Length must be 10 to 1000 mm.';
     const sides = st.shape === 'round' || st.text != null ? [st.dia] : [st.dia, st.shape === 'square' ? st.dia : st.h];
     if (!sides.every(v => v >= 5 && v <= 250)) return 'Each size across must be 5 to 250 mm.';
@@ -147,11 +151,14 @@ export function createFreeDialog({ onStart, toast }) {
   $('#free-start').onclick = () => {
     checkFit();
     if ($('#free-start').disabled) return;
-    dlg.close();
     let m = st.model;
     if (m) m.own = st.mat === 'own';
-    else if (!st.part && st.shape !== 'round') m = rectStock(Math.round(st.len * 10) / 100, st.dia / 10, (st.shape === 'square' ? st.dia : st.h) / 10);
-    onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : 'Free stock', material: st.mat === 'own' ? 'steel' : st.mat });
+    else if (!st.part && st.shape !== 'round' && st.shape !== 'bowl') m = rectStock(Math.round(st.len * 10) / 100, st.dia / 10, (st.shape === 'square' ? st.dia : st.h) / 10);
+    const plain = !m && !st.part; // only a typed bowl takes the faceplate
+    // the start is built first and the dialog closes only once it has been accepted, so a refused start keeps the choices
+    try { onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : st.shape === 'bowl' && plain ? 'Bowl blank' : 'Free stock', material: st.mat === 'own' ? 'steel' : st.mat, faceplate: plain && st.shape === 'bowl' }); }
+    catch (e) { toast(e.message); return; }
+    dlg.close();
   };
   $('#free-cancel').onclick = () => dlg.close();
   // Remove: drops the imported file; the focus moves to the import buttons, since Remove hides itself
@@ -169,6 +176,7 @@ export function createFreeDialog({ onStart, toast }) {
     open() {
       stopReading();
       st.text = null; st.part = null; st.tri = null; st.model = null; st.axis = 'auto'; st.flip = false; st.mat = 'steel';
+      Object.assign(st, { shape: 'round', len: 80, dia: 30, h: 30 }); setSizeBoxes(); // a bowl preset does not carry over
       $('#free-warn').textContent = '';
       $('#free-name').textContent = '';
       refresh();

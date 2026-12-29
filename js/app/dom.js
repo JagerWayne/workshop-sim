@@ -2,7 +2,7 @@
 export const $ = s => document.querySelector(s);
 // role="switch" buttons carry aria-checked; every other toggle carries aria-pressed.
 export const setPressed = (b, on) => { b.setAttribute(b.getAttribute('role') === 'switch' ? 'aria-checked' : 'aria-pressed', on); b.classList.toggle('on', on); };
-export const vibrate = ms => navigator.vibrate?.(ms); // feature-detected: not on iOS or desktop
+export const vibrate = ms => navigator.userActivation?.hasBeenActive && navigator.vibrate?.(ms); // feature-detected: not on iOS or desktop; blocked before a tap
 
 export const button = (parent, text, onclick, label) => {
   const b = document.createElement('button');

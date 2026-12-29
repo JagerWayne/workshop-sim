@@ -38,6 +38,7 @@ const OFFSETS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [
 // Uses only integer hashes and wrapping uint maths, so every GPU gives the same grain.
 const GLSL_WOOD = /* glsl */`
 uniform vec3 uWoodAxis, uWoodE1, uWoodE2;
+uniform float uWoodPlank;          // 1: planks across the bar (a bowl blank's grain), 0: rings round the pith
 uniform vec2 uWoodPith;
 uniform vec4 uWoodA;                 // ring width, warp, pith drift (cm), seed
 uniform vec3 uWoodEarly, uWoodLate, uWoodRay;
@@ -67,7 +68,7 @@ vec3 woodColor(vec3 p, vec2 fw) {
   // the pith wanders slowly, so rings are not perfect cylinders
   vec2 pc = uWoodPith + uWoodA.z * vec2(sin(a * 0.09 + ph), cos(a * 0.067 + 2.0 * ph));
   vec2 d = c - pc;
-  float r = length(d);
+  float r = uWoodPlank > .5 ? abs(a) : length(d); // planks: distance along the bar, so each ring is a plank
   float warp = woodNoise(vec3(c * 0.9, a * 0.05), 11u) - 0.5;
   float q = (r + 2.0 * uWoodA.y * warp) / uWoodA.x;
   float ring = floor(q), t = q - ring;
@@ -93,7 +94,7 @@ vec3 woodColor(vec3 p, vec2 fw) {
   vec3 col = mix(uWoodEarly, uWoodLate, late);
   col *= 1.0 - 0.3 * pore;
   col *= 1.0 + (fib - 0.5) * 0.2 * fine;
-  return mix(col, uWoodRay, 0.75 * ray);
+  return mix(col, uWoodRay, 0.75 * ray * (1.0 - uWoodPlank));
 }
 `;
 
@@ -104,7 +105,8 @@ const LIVE_FRAGMENT = /* glsl */`
   diffuseColor.rgb = pow(wc, vec3(2.2));
 }`;
 
-function uniforms({ axis = 'y', radius = 1.5, tone = 'ash', seed = 7 } = {}) {
+// plank: the grain runs across the bar (planks, as on a faceplate bowl blank) instead of rings round the pith
+function uniforms({ axis = 'y', radius = 1.5, tone = 'ash', seed = 7, plank = false } = {}) {
   const f = FRAMES[axis];
   if (!f) throw new RangeError('axis must be x, y or z');
   const t = TONES[tone] ?? TONES.ash;
@@ -118,6 +120,7 @@ function uniforms({ axis = 'y', radius = 1.5, tone = 'ash', seed = 7 } = {}) {
     uWoodEarly: { value: new THREE.Vector3(...t.early) },
     uWoodLate: { value: new THREE.Vector3(...t.late) },
     uWoodRay: { value: new THREE.Vector3(...t.ray) },
+    uWoodPlank: { value: plank ? 1 : 0 },
   };
 }
 
@@ -141,13 +144,17 @@ export function woodMaterial(opts = {}) {
 
 export function setWood(material, opts = {}) {
   const u = uniforms(opts);
-  for (const k in u) material.userData.wood[k].value.copy(u[k].value);
+  for (const k in u) {
+    const to = material.userData.wood[k];
+    if (typeof u[k].value === 'number') to.value = u[k].value; // uWoodPlank: a number has no copy()
+    else to.value.copy(u[k].value);
+  }
 }
 
 const dist3 = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 
 // Unrolls side triangles isometrically, then packs charts at one texel density and bakes on the GPU.
-export function bakeWood(geometry, { axis = 'y', radius, tone = 'ash', seed = 7, size = 2048 } = {}) {
+export function bakeWood(geometry, { axis = 'y', radius, tone = 'ash', seed = 7, size = 2048, plank = false } = {}) {
   const f = FRAMES[axis];
   if (!f) throw new RangeError('axis must be x, y or z');
   const [A, E1, E2] = f;
@@ -331,7 +338,7 @@ export function bakeWood(geometry, { axis = 'y', radius, tone = 'ash', seed = 7,
   r.setClearColor(0x000000, 1);
   r.clear();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms({ axis, radius: R, tone, seed }), uOff: { value: new THREE.Vector2() }, uWoodFw: { value: new THREE.Vector2(1 / D, 1 / D) } },
+    uniforms: { ...uniforms({ axis, radius: R, tone, seed, plank }), uOff: { value: new THREE.Vector2() }, uWoodFw: { value: new THREE.Vector2(1 / D, 1 / D) } },
     vertexShader: 'varying vec3 vWoodP; uniform vec2 uOff; void main() { vWoodP = position; gl_Position = vec4(uv * 2.0 - 1.0 + uOff, 0.0, 1.0); }',
     fragmentShader: `precision highp float; varying vec3 vWoodP; uniform vec2 uWoodFw;\n${GLSL_WOOD}\nvoid main() { gl_FragColor = vec4(woodColor(vWoodP, uWoodFw), 1.0); }`,
     side: THREE.DoubleSide, depthTest: false, depthWrite: false,

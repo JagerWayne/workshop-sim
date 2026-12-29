@@ -10,6 +10,8 @@
 .hp-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hp-grits{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .hp-grits[hidden]{display:none}
+.hp-coats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hp-coats[hidden]{display:none}
 .hp-sizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hp-sizes[hidden]{display:none}
 .hp-turn{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}

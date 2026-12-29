@@ -26,6 +26,7 @@ export function createWorld(app) {
     clearChips: () => app.swarf?.clear(),
     severed: () => { app.setRpm(0); rebuildMachine(); if (!testing) app.keepOrDiscard(); },
     undoable: fn => app.undoable(fn), // a panel offset or index change is one undo step (lathe.setOffset, indexTo)
+    steadyChanged: () => app.syncSteady?.(), // the rest was fitted, taken off, reset, or fell away with the part
   };
   app.sound = hooks.sound; // the sound and haptic cue for a crash, shared with the hand tools
   app.lathe = new LatheEngine(hooks);

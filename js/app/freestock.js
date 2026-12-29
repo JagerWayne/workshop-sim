@@ -29,9 +29,9 @@ export function installFreeStock(app) {
     app.rebuildMachine();
     app.toolSpeed();
     app.openPanel(); // back to the control screen and its view of the lathe
-    app.toast(`Chucked on the ${lathe.jawN}-jaw chuck: ${offset > 0 ? `offset ${offset.toFixed(2)} mm` : 'centred'}.`);
+    app.toast(lathe.faceplate ? 'Screwed to the faceplate: no tailstock, and a floor under the bore.' : `Chucked on the ${lathe.jawN}-jaw chuck: ${offset > 0 ? `offset ${offset.toFixed(2)} mm` : 'centred'}.`);
   }
-  async function startFree({ len, r, part, model, name, material = 'steel' }) {
+  async function startFree({ len, r, part, model, name, material = 'steel', faceplate = false }) {
     if (busyChucking()) return;
     if (app.hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode', 'Cancel', { destructive: true })) return;
     if (!app.hasCut() && !await app.mayReplaceSaved()) return; // a kept part is thrown away only when the player agrees
@@ -44,12 +44,14 @@ export function installFreeStock(app) {
     }
     app.forgetPart(); // a new stock: the old part and its steps go
     s.free = { id: 'free', name, machine: 'lathe', tolerance: DATA.game.freeTolerance, payout: 0, profile, features: [] };
-    lathe.setStock(len, r, { free: true, material, model });
+    lathe.setStock(len, r, { free: true, material, model, faceplate });
     app.rebuildMachine();
     app.setEmpty(false);
     app.loadOrder();
     app.toast(`${DATA.materials.stock[material].label} stock: ${Math.round(len * 100) / 10} mm long, ${model?.section ? model.section.map(v => Math.round(v * 200) / 10).join(' × ') : `Ø${Math.round(r * 200) / 10}`} mm. Nothing is paid.${model ? ' Imported models and square bars are not kept between visits.' : ' The part is kept on this device.'}`);
-    startChucking();
+    // a bowl blank is screwed to its faceplate: no chucking to do
+    if (faceplate) chuckDone({ clamp: Array(lathe.jawN).fill(1), axis: [0, 0], offset: 0 });
+    else startChucking();
   }
   async function exitFree() {
     if (busyChucking()) return;
@@ -69,6 +71,7 @@ export function installFreeStock(app) {
   $('#chuck-btn').onclick = () => {
     if (busyChucking()) return;
     if (!s.free) return app.toast('Chucking is for free-mode stock. Pick Free stock first.');
+    if (lathe.faceplate) return app.toast('A bowl blank is screwed to its faceplate: it needs no chucking.');
     if (lathe.touched) return app.toast('Chuck the stock before cutting it.');
     startChucking();
   };

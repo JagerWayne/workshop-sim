@@ -1,6 +1,7 @@
 // Touch handwheels for the Cut tab: carriage Z, cross slide (diameter dial) and a compound slide.
 // Shown in place of the jog pad. The maths is exported and checked by selfCheck(); the DOM is touched only in createHandwheels.
 // Check with node (needs ES module syntax detection, Node 22.12+ or 23+):
+import { vibrate } from './app/dom.js';
 //   node -e "import('./js/handwheels.js').then(m => console.log(m.selfCheck()))"   -> [] means pass
 
 export const DETENTS = 40;                 // detent ticks per turn of a wheel
@@ -122,7 +123,7 @@ export function createHandwheels(root, { move, position, onStart = () => {}, onE
     w.el.classList.remove('on');
     if (w.el.hasPointerCapture(d.id)) w.el.releasePointerCapture(d.id);
     if (d.open) onEnd();
-    if (refused) { flash(w.el); navigator.vibrate?.([30, 40, 30]); }
+    if (refused) { flash(w.el); vibrate([30, 40, 30]); }
   }
 
   // a held arrow key is one step: the first press opens it, the repeats move the wheel, the keyup (or blur) closes it
@@ -159,7 +160,7 @@ export function createHandwheels(root, { move, position, onStart = () => {}, onE
     if (!n) return;
     if (!d.open) { onStart(); d.open = true; }
     sound('detent', axis);
-    navigator.vibrate?.(4);
+    vibrate(4);
     if (!stepAxis(axis, n)) endDrag(axis, true);
   }
 

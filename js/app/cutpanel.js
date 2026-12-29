@@ -70,6 +70,15 @@ export function installCutPanel(app) {
     setPressed($('#coolant-btn'), lathe.coolant);
   };
   $('#coolant-btn').onclick = () => { lathe.coolant = !lathe.coolant; showCoolant(); };
+  // the steady rest: fitted where the tool is, on free stock (lathe.setSteady is one undo step)
+  const showSteady = () => {
+    const b = $('#steady-btn');
+    b.textContent = lathe.steady === null ? 'Steady rest: off' : 'Steady rest: on';
+    setPressed(b, lathe.steady !== null);
+    b.disabled = !app.s.free || lathe.faceplate;
+  };
+  $('#steady-btn').onclick = () => { app.wheelsCancel?.(); lathe.setSteady(lathe.steady === null); showSteady(); };
+  app.syncSteady = showSteady;
   $('#feed-stop').onclick = () => { lathe.stopCycle(); app.lever.release(); }; // always reachable while feeding, threading or with the lever out
 
   // measuring
@@ -196,6 +205,7 @@ export function installCutPanel(app) {
     showAngle(); showSizes();
     $('#rpm').max = Math.min(LATHE_TOOLS[lathe.toolKey].maxRpm, lathe.rpmCap());
     setRpm(lathe.rpm);
+    showSteady();
   };
 
   Object.assign(app, { setRpm, nudgeRpm, toolSpeed, showTab, openPanel, lookAtLathe, panel, measure, showAngle });

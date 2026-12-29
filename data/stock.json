@@ -21,5 +21,12 @@
     "$about": "Stock longer than this gets a tailstock centre in its free end: bench = bench lathe, desk = desk lathe.",
     "bench": 50,
     "desk": 5
+  },
+  "bowl": {
+    "$about": "Faceplate bowl blank: wood turned on a faceplate with no tailstock, hollowed from the free end. len and radius are the blank (cm; radius 12 = a 24 cm bowl). maxLen = longest blank (cm, 10 or less). floor = solid bottom left at the faceplate end (cm): the bore may not go into it.",
+    "len": 8,
+    "radius": 12,
+    "maxLen": 10,
+    "floor": 2
   }
 }

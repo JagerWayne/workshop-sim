@@ -36,7 +36,7 @@ export function installExport(app) {
     // aluminium and brass keep their colour in the GLB (steel and wood use the default grey and the grain, as before)
     const color = lathe.material === 'steel' || lathe.wood ? undefined : parseInt(lathe.mat.color.slice(1), 16);
     if (!lathe.wood || format === 'stl') return { geometry, name, color };
-    const baked = bakeWood(geometry, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
+    const baked = bakeWood(geometry, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed, plank: lathe.faceplate });
     geometry.dispose();
     return { geometry: baked.geometry, textureCanvas: bakeFinish(baked.canvas, lathe.finish), name };
   }

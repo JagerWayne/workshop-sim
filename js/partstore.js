@@ -24,6 +24,10 @@ export function validatePart(rec, { dz, orderIds, materials }) {
   for (const k of ARRAYS) if (!isArr(e[k], n)) return `${k} is not ${n} slices`;
   if (e.finMark !== undefined && !isArr(e.finMark, n)) return `marker ink is not ${n} slices`; // optional: a part saved before the marker has none
   if (e.bar !== null && !(Array.isArray(e.bar) && e.bar.length === n)) return `bar grid is not ${n} slices`;
+  // optional, like marker ink: oil and wax (0 bare, 1 oil, 2 wax), a steady rest on the stock, and a bowl faceplate
+  if (e.finCoat !== undefined && !(e.finCoat instanceof Uint8Array && e.finCoat.length === n && e.finCoat.every(v => v <= 2))) return `oil and wax are not ${n} slices`;
+  if (e.steady !== undefined && e.steady !== null && !(finite(e.steady) && e.steady >= 0 && e.steady <= e.len)) return 'steady rest is not on the stock';
+  if (e.faceplate !== undefined && (typeof e.faceplate !== 'boolean' || (e.faceplate && (rec.kind !== 'free' || (e.material ?? (e.wood ? 'wood' : 'steel')) !== 'wood')))) return 'bowl faceplate needs free wood stock';
   if (!finite(e.toolZ) || !finite(e.toolX) || !finite(e.angle) || !finite(e.heat) || !finite(e.offsetCm)) return 'tool position missing';
   const material = e.material !== undefined ? e.material : e.wood ? 'wood' : 'steel'; // an older record has only the wood flag
   if (typeof e.tool !== 'string' || !materials.includes(material) || e.free !== (rec.kind === 'free')) return 'stock type missing';
@@ -69,6 +73,11 @@ export function partSelf({ dz, orderIds, materials }) {
     [r => { r.engine.wear = { rough: NaN }; }, 'a NaN tool wear'],
     [r => { r.engine.wear = null; }, 'tool wear that is not an object'],
     [r => { r.engine.finMark = new Uint8Array(n - 1); }, 'a short marker ink list'],
+    [r => { r.engine.finCoat = new Uint8Array(n - 1); }, 'a short oil and wax list'],
+    [r => { r.engine.finCoat = new Uint8Array(n).fill(3); }, 'an unknown oil or wax value'],
+    [r => { r.engine.steady = NaN; }, 'a steady rest at no place'],
+    [r => { r.engine.steady = n * dz * 2; }, 'a steady rest past the end of the stock'],
+    [r => { r.engine.faceplate = true; }, 'a faceplate on steel stock'],
   ];
   for (const [edit, what] of bad) {
     const r = structuredClone(good);
@@ -84,6 +93,11 @@ export function partSelf({ dz, orderIds, materials }) {
   const free = structuredClone(good);
   free.kind = 'free'; free.orderId = 'free'; free.index = -1; free.free = { name: 'Bar', profile: [] }; free.engine.free = true;
   ok(validatePart(free, opts) === '', `free part refused: ${validatePart(free, opts)}`);
+  // oil and wax, a steady rest and a bowl faceplate on free wood: all optional, all checked when present
+  const coated = structuredClone(free);
+  coated.engine.material = 'wood'; coated.engine.finCoat = new Uint8Array(n); coated.engine.finCoat.fill(2, 0, 50);
+  coated.engine.steady = 4; coated.engine.faceplate = true;
+  ok(validatePart(coated, opts) === '', `coated bowl part refused: ${validatePart(coated, opts)}`);
   return fails;
 }
 

@@ -313,26 +313,30 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       <button type="button" data-tool="inscrape">Inside scraper</button>
       <button type="button" data-tool="marker">Blue marker</button>
       <button type="button" data-sand aria-pressed="false">Sandpaper</button>
+      <button type="button" data-coat aria-pressed="false">Finish</button>
     </div>
     <div class="hp-sizes" role="group" aria-label="Size"></div>
     <div class="hp-turn" role="group" aria-label="Tool angle in the holder" hidden><button type="button" data-turn="-5" aria-label="Turn tool counterclockwise 5 degrees">↺</button><span class="hp-angle" aria-live="polite">0°</span><button type="button" data-turn="5" aria-label="Turn tool clockwise 5 degrees">↻</button></div>
-    <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>`;
+    <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>
+    <div class="hp-coats" role="group" aria-label="Oil, wax or clear on the wood" hidden><button type="button" data-coatkind="oil" aria-pressed="false">Oil</button><button type="button" data-coatkind="wax" aria-pressed="false">Wax</button><button type="button" data-coatkind="none" aria-pressed="false">Clear</button></div>`;
   const $ = s => root.querySelector(s);
   const readEl = $('.hp-read'), hintEl = $('.hp-hint');
   const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]');
   const gritBtns = [...root.querySelectorAll('[data-grit]')], gritRow = $('.hp-grits'), cutBtn = $('[data-act="cut"]'), spinBtn = $('.hp-spin');
+  const coatBtn = $('[data-coat]'), coatRow = $('.hp-coats'), coatBtns = [...root.querySelectorAll('[data-coatkind]')];
   const turnRow = $('.hp-turn'), angleEl = $('.hp-angle');
 
   let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false, angle = 0;   // angle: degrees in the holder, not saved
+  let coatKind = 'oil';   // Finish row: 'oil', 'wax' or 'none' (clear). The Finish mode works like sandpaper on the spinning wood
   let tip = { z: 0, r: 0 }, target = null, pid = null, at = null, caught = false, thinNote = false, shown = false, lastText = '', lastHint = '';
   const fingers = new Set();   // a second finger turns or zooms the view and ends the cut
 
-  const key = () => (mode === 'sand' ? 'sand' : tool);
-  const drilling = () => mode !== 'sand' && tool === 'drill';
+  const key = () => (mode === 'tool' ? tool : 'sand'); // sandpaper and the finish lie on the surface like sandpaper
+  const drilling = () => mode === 'tool' && tool === 'drill';
   const rmaxOf = st => Math.max(st.rmax || 0, .5) * 1.15;
   const clear = (st, p) => ({ z: p.z, r: restOnSurface(st, key(), p, angle).r });
-  const marking = () => mode !== 'sand' && HAND_TOOLS[tool].side === 'mark'; // the blue marker: draws, never cuts
-  const turnable = () => mode !== 'sand' && HAND_TOOLS[tool].side === 'out';
+  const marking = () => mode === 'tool' && HAND_TOOLS[tool].side === 'mark'; // the blue marker: draws, never cuts
+  const turnable = () => mode === 'tool' && HAND_TOOLS[tool].side === 'out';
   // the tool starts just clear of the material, keeping its place along the bar
   function park() {
     const st = getState(), T = HAND_TOOLS[key()];
@@ -344,7 +348,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   const sizeRow = $('.hp-sizes');
   let sized = '';
   function syncSizes() {
-    sizeRow.hidden = mode === 'sand';
+    sizeRow.hidden = mode !== 'tool';
     if (sized !== tool) {
       sized = tool;
       sizeRow.innerHTML = sizeIds('hand', tool).map(id => `<button type="button" data-size="${id}">${tool === 'drill' ? 'Ø' : ''}${id} mm</button>`).join('');
@@ -359,6 +363,10 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand)); sandBtn.disabled = onOrder;
     for (const b of gritBtns) { const on = +b.dataset.grit === grit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     gritRow.hidden = !sand;
+    const coating = mode === 'coat', st = getState();
+    coatBtn.classList.toggle('on', coating); coatBtn.setAttribute('aria-pressed', String(coating)); coatBtn.disabled = onOrder || !st.wood; // oil and wax: free wood only
+    for (const b of coatBtns) { const on = b.dataset.coatkind === coatKind; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    coatRow.hidden = !coating;
     turnRow.hidden = !turnable();
     angleEl.textContent = `${angle}°`;
     cutBtn.classList.toggle('on', cutaway); cutBtn.setAttribute('aria-pressed', String(cutaway));
@@ -371,7 +379,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     const text = st.bore[ic] > 0 ? `Wall ${mm(wall, 1)} mm` : `Ø ${mm(st.radii[ic] * 2, 1)} mm`;
     if (text !== lastText) { lastText = text; readEl.textContent = text; }
     readEl.classList.toggle('warn', st.bore[ic] > 0 && wall < WALL_MIN - 1e-9);
-    let h = mode === 'sand' ? `Sandpaper ${grit}: drag along the bar.` : `${HAND_TOOLS[tool].hint} Drag on the lathe; two fingers turn the view.`;
+    let h = mode === 'sand' ? `Sandpaper ${grit}: drag along the bar.` : mode === 'coat' ? (coatKind === 'none' ? 'Clear: rubs the oil or wax off the spinning bar.' : `${coatKind === 'oil' ? 'Oil' : 'Wax'}: rub it on the spinning bar, drag along it.`) : `${HAND_TOOLS[tool].hint} Drag on the lathe; two fingers turn the view.`;
     if (!st.spinning && !marking()) h = 'Lathe stopped: place the tool, then press Run to cut.';
     else if (caught) h = 'Catch: lift, then go in shallower.';
     else if (thinNote) h = 'Thin wall: under 1 mm.';
@@ -379,10 +387,10 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   }
   // One stroke piece. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
   function send(from, to, seconds) {
-    const sand = mode === 'sand';
+    const sand = mode !== 'tool';
     if (marking()) to = clear(getState(), to); // the pen sits on the bar, or lifted off it (no ink then)
     if (!sand && !drilling()) from = skipAir(getState(), tool, from, to, angle);
-    const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds, angle });
+    const res = onStroke({ mode: mode === 'coat' ? 'coat' : sand ? 'sand' : 'tool', coat: coatKind, tool: sand ? undefined : tool, grit, from, to, seconds, angle });
     tip = res?.at ?? to; // the engine holds the feed back: carry on from where the tool is, not from the finger
     if (res && res.thin) thinNote = true;
     if (res && res.catch) { caught = true; tip = from; }
@@ -394,7 +402,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       if (!st.spinning && !marking()) tip = drilling() ? { z: drillTip(st), r: 0 } : clear(st, target); // a still bar cannot be entered (the marker can draw on it)
       else if (caught) {
         // a caught tool can still come straight out, but cannot travel along the bar until it is lifted
-        if (!drilling() && mode !== 'sand' && pullsBack(tool, tip.r, target.r)) { target.z = tip.z; send(tip, { ...target }, dt); }
+        if (!drilling() && mode === 'tool' && pullsBack(tool, tip.r, target.r)) { target.z = tip.z; send(tip, { ...target }, dt); }
       } else {
         if (drilling()) {
           const from = { z: drillTip(st), r: 0 }, rate = HAND_TOOLS.drill.rate[st.wood ? 'wood' : 'steel'];
@@ -434,7 +442,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     if (!d) return;
     target.z = clamp(target.z + d.z, 0, st.len);
     if (drilling()) target.r = 0;
-    else if (mode !== 'sand' && pullsBack(tool, 0, d.r) && Math.abs(d.r) * RGAIN > Math.abs(d.z) * .5) { // mostly outward, not wobble along the bar
+    else if (mode === 'tool' && pullsBack(tool, 0, d.r) && Math.abs(d.r) * RGAIN > Math.abs(d.z) * .5) { // mostly outward, not wobble along the bar
       // away from the work: the finger's full movement, starting from where the tool is
       const base = pullsBack(tool, target.r, tip.r) ? tip.r : target.r;
       target.r = clamp(base + d.r, 0, rmaxOf(st));
@@ -465,12 +473,12 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   host.addEventListener('keydown', onKey);
 
   function setCutaway(on) { cutaway = on; onView(on); }
-  const inside = () => mode !== 'sand' && (HAND_TOOLS[tool].side === 'in' || HAND_TOOLS[tool].side === 'drill');
+  const inside = () => mode === 'tool' && (HAND_TOOLS[tool].side === 'in' || HAND_TOOLS[tool].side === 'drill');
   root.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || !root.contains(b)) return;
     // on an order only the blue marker can be chosen
-    if (!getState().free && (b.hasAttribute('data-sand') || b.dataset.grit || (b.dataset.tool && b.dataset.tool !== 'marker'))) return;
+    if (!getState().free && (b.hasAttribute('data-sand') || b.hasAttribute('data-coat') || b.dataset.grit || b.dataset.coatkind || (b.dataset.tool && b.dataset.tool !== 'marker'))) return;
     const wasInside = inside();
     if (b.dataset.tool) {
       if (b.dataset.tool !== tool || mode !== 'tool') angle = 0;   // a new tool starts square in the holder
@@ -482,6 +490,8 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     else if (b.dataset.act === 'box') { onBox(); return; }
     else if (b.hasAttribute('data-sand')) { angle = 0; mode = 'sand'; park(); }
     else if (b.dataset.grit) { grit = +b.dataset.grit; mode = 'sand'; }
+    else if (b.hasAttribute('data-coat')) { if (!getState().wood) return; angle = 0; mode = 'coat'; park(); }
+    else if (b.dataset.coatkind) { if (!getState().wood) return; coatKind = b.dataset.coatkind; mode = 'coat'; }
     else if (b.classList.contains('hp-spin')) { onSpin(); return; }
     else if (b.dataset.act === 'frame') onReframe(inside());
     else if (b.dataset.act === 'cut') setCutaway(!cutaway);

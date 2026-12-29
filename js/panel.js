@@ -5,6 +5,7 @@ import { glyph } from './font5x7.js';
 import { guideSteps } from './guide.js';
 import { LATHE_TOOLS, PITCHES, FEEDS } from './config.js';
 import { DATA } from './data.js';
+import { vibrate } from './app/dom.js';
 
 const COLS = 24, BODY = 4, W = COLS * 6 + 1, H = 56; // 6 rows (title, 4 of body, hint), in LCD dots
 // the LCD's colours and dot size are data/ui.json lcd (dotPx = CSS pixels per dot, rounded down to whole device pixels)
@@ -211,7 +212,7 @@ export function createPanel({ canvas, keys, lathe, level, onAxis = () => {} }) {
     wheel.style.setProperty('--turn', `${turned += dy}px`);
     for (travel += dy; Math.abs(travel) >= NOTCH; travel -= Math.sign(travel) * NOTCH) {
       turn(travel < 0 ? 1 : -1);
-      navigator.vibrate?.(4);
+      vibrate(4);
     }
   };
   wheel.onpointerdown = e => { from = e.clientY; travel = 0; wheel.setPointerCapture(e.pointerId); };

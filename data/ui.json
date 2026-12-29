@@ -64,7 +64,7 @@
   },
   "freeMode": {
     "$about": "Choices in the Free stock dialog as [value, label] pairs, in the order shown. Values are used by the code: do not rename them, only the labels.",
-    "shapes": [["round", "Round"], ["square", "Square"], ["rect", "Rectangle"]],
+    "shapes": [["round", "Round"], ["square", "Square"], ["rect", "Rectangle"], ["bowl", "Bowl blank"]],
     "axes": [["auto", "Auto"], ["centre", "Centre"], ["bottom", "Bottom"]],
     "modelAxes": [["auto", "Auto"], ["x", "X"], ["y", "Y"], ["z", "Z"]],
     "materials": [["steel", "Steel"], ["wood", "Wood"], ["aluminium", "Aluminium"], ["brass", "Brass"]]

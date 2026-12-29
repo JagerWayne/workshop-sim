@@ -36,6 +36,14 @@
     "pitches": {
       "$about": "Thread pitches in mm for the Thread pitch chips. defaults.pitch in game.json must be one of these.",
       "list": [1, 1.25, 1.5, 2, 2.5, 3]
+    },
+    "steady": {
+      "$about": "Steady rest for long free stock (bench and desk lathe). width = its band along the bar, reach = how far its fingers come in from the bar surface (native cm, like the rest of this file; K scales them on drawing). minLen = shortest stock it fits (stock cm). fromChuck and fromEnd = its centre stays this far (native cm) from the chuck face and from the free end.",
+      "width": 0.5,
+      "reach": 0.35,
+      "minLen": 6,
+      "fromChuck": 2,
+      "fromEnd": 2
     }
   },
   "mill": {

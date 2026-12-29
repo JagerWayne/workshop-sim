@@ -136,7 +136,7 @@ export function installUndo(app) {
     offered = null; $('#start-continue').hidden = true;
     if (rec.kind === 'free') {
       s.free = rec.free;
-      lathe.setStock(rec.engine.len, rec.engine.r, { free: true, material: materialOf(rec.engine) }); // stock first: the live bindings
+      lathe.setStock(rec.engine.len, rec.engine.r, { free: true, material: materialOf(rec.engine), faceplate: !!rec.engine.faceplate }); // stock first: the live bindings
       app.rebuildMachine();
     } else { s.index = rec.index; s.assisted = rec.assisted; }
     app.setEmpty(false);

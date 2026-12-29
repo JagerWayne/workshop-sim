@@ -15,6 +15,7 @@ import { DATA } from './data.js';
 import { SPECS, checkFile, checkAll, parseJSON } from './schema.js';
 import { leverSpeed } from './lever.js';
 import { ENGINE_SAVED, ENGINE_UNSAVED } from './lathe.js';
+const STEADY_REACH_ENGINE = DATA.machines.lathe.steady.reach * K; // the steady rest's fingers, engine cm (selftest only)
 import { historySelf, sameSnapshot } from './history.js';
 import { partSelf } from './partstore.js';
 import { holesSelf } from './holes.js';
@@ -542,6 +543,67 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(ink(0, 8) === 0, 'a save without marker ink did not restore clean');
   lathe.restore(inked); lathe.reset();
   check(ink(0, 8) === 0, 'Reset did not clear the marker ink');
+  // oil and wax (the hand Finish row): a stroke coats the spinning wood without cutting it, wax replaces oil, Clear takes it off,
+  // undo brings it back, and steel refuses it
+  lathe.setStock(8, 12, { free: true, material: 'wood', faceplate: true }); lathe.reset(); lathe.rpm = 800;
+  const coatAt = (a, b) => { let n = 0; for (let i = Math.round(a / .01); i < Math.round(b / .01); i++) n += lathe.finish.coat[i] ? 1 : 0; return n; };
+  const pre = lathe.snapshot();
+  lathe.handStroke({ mode: 'coat', coat: 'oil', from: at(2), to: at(3), seconds: .2 });
+  check(coatAt(2.1, 2.9) > 0 && coatAt(4, 5) === 0 && lathe.finish.coat[250] === 1, 'oil did not coat the spinning wood');
+  check(lathe.radii.every((v, i) => v === pre.radii[i]) && lathe.touched === pre.touched, 'oiling changed the part');
+  const oiled = lathe.snapshot();
+  lathe.handStroke({ mode: 'coat', coat: 'wax', from: at(2), to: at(3), seconds: .2 });
+  check(lathe.finish.coat[250] === 2 && coatAt(2.1, 2.9) > 0, 'wax did not replace the oil');
+  lathe.handStroke({ mode: 'coat', coat: 'none', from: at(2), to: at(3), seconds: .2 });
+  check(coatAt(0, 8) === 0, 'Clear did not take the oil and wax off');
+  lathe.restore(oiled);
+  check(lathe.finish.coat[250] === 1, 'undo of the oil did not bring it back');
+  lathe.restore(pre);
+  check(coatAt(0, 8) === 0, 'undo of the oiling left oil');
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800;
+  check(lathe.handStroke({ mode: 'coat', coat: 'oil', from: at(2), to: at(3), seconds: .2 }).blocked && coatAt(0, 8) === 0, 'oil was accepted on steel');
+
+  // steady rest (free stock): fitted where the tool is, refused on orders and on a bowl, and the tool cannot pass through its fingers
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800;
+  lathe.toolZ = 4; lathe.toolX = BAR_R + .5 * K; lathe.crashes = 0;
+  lathe.setSteady(true);
+  check(lathe.steady === 4 && lathe.blocker(4, BAR_R).why === 'tool hit the steady rest', `steady rest: ${lathe.steady}, blocker ${JSON.stringify(lathe.blocker(4, BAR_R))}`);
+  lathe.toolZ = 2; lathe.move(4, 0);
+  check(lathe.crashes === 0 && Math.abs(lathe.toolZ - 6) < .05, 'the tool could not travel over the steady rest');
+  lathe.toolZ = 4; lathe.move(0, -.8);
+  check(lathe.crashes > 0 && lathe.toolX >= BAR_R + STEADY_REACH_ENGINE - .01, `the tool passed through the steady rest (x ${lathe.toolX})`);
+  const steadyOn = lathe.snapshot();
+  lathe.setSteady(false);
+  check(lathe.steady === null && lathe.restore(steadyOn) && lathe.steady === 4, 'undo did not bring the steady rest back');
+  lathe.setStock(8, 1.5, { free: false }); lathe.reset();
+  lathe.setSteady(true);
+  check(lathe.steady === null, 'a steady rest was fitted on an order');
+  // a long round bar takes the rest; the rest never stops a drill in the bore; a 16 mm drill on a bowl parks, feeds to the floor and retracts with no crash
+  lathe.setStock(30, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800; lathe.setSteady(true);
+  check(lathe.steady !== null, 'a 30 cm round bar would not take the steady rest');
+  lathe.setSteady(false); lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800;
+  lathe.toolZ = 4; lathe.toolX = BAR_R + .5 * K; lathe.setSteady(true); lathe.selectTool('drill'); lathe.toolX = 0; lathe.toolZ = 4;
+  check(!/steady/.test(lathe.blocker(4, 0).why ?? ''), 'the steady rest stopped a drill in the bore');
+  // with the rest fitted the offset and the index are refused, and sanding across the fingers is refused
+  const offBefore = lathe.offsetCm;
+  lathe.setOffset(1); check(lathe.steady !== null && lathe.offsetCm === offBefore, 'an offset was accepted with the steady rest fitted');
+  check(lathe.handStroke({ mode: 'sand', grit: 120, from: { z: lathe.steady - 2 }, to: { z: lathe.steady + 2 }, seconds: .2 }).blocked === true, 'sanding swept across the steady rest was not refused');
+  lathe.setSteady(false);
+  lathe.setStock(8, 12, { free: true, material: 'wood', faceplate: true }); lathe.reset(); lathe.rpm = 800;
+  lathe.selectTool('drill'); lathe.selectSize('drill', '16'); lathe.park(); const c16 = lathe.crashes;
+  const bowlFloor = DATA.stock.bowl.floor;
+  lathe.move(-(lathe.toolZ - bowlFloor) * .9, 0); lathe.move(-(lathe.toolZ - bowlFloor) + 1e-4, 0); lathe.move(20, 0);
+  check(lathe.crashes === c16 && lathe.toolZ >= bowlFloor - 1e-6, `a 16 mm drill on a bowl crashed (crashes ${lathe.crashes - c16}, z ${lathe.toolZ})`);
+  // a bowl blank: no tailstock, the faceplate on the spindle, the floor stops inside tools, no steady rest
+  lathe.setStock(8, 12, { free: true, material: 'wood', faceplate: true }); lathe.reset();
+  check(lathe.faceplate && !lathe.center && lathe.plateMesh.visible && !lathe.chuck.group.visible, 'a bowl blank is not on its faceplate with no tailstock');
+  lathe.toolKey = 'drill';
+  check(/bowl floor/.test(lathe.blocker(1, 0).why ?? ''), 'a drill could go into the bowl floor');
+  lathe.toolKey = 'rough'; lathe.setSteady(true);
+  check(lathe.steady === null, 'a steady rest was fitted on a bowl blank');
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset();
+  check(!lathe.faceplate && lathe.plateMesh.visible === false && lathe.chuck.group.visible, 'the faceplate stayed on after a plain bar');
+
   // realism and the stock materials. Off: steel and wood keep today's cut (no wear, no chatter), and each material's load
   // shows in the strain. On: the edge wears with the cut, Sharpen clears it, and the worn edge comes back with Undo.
   const rs = realismSelf(DATA.materials.stock, DATA.materials.wood);

@@ -147,6 +147,11 @@ Machine geometry and rules for the bench lathe, the mill and the chucking.
 | `lathe.thread.rpm` | rpm | more than 0 | Spindle speed while threading. The tooth depth is fixed in code. |
 | `lathe.feeds.list` | list of mm per revolution | at least one, each more than 0 | The power-feed rates, in the order the Feed chips show them. `game.json` `defaults.feed` must be one of these. |
 | `lathe.pitches.list` | list of mm | at least one, each more than 0 | The thread pitches for the Thread pitch chips. `game.json` `defaults.pitch` must be one of these. |
+| `lathe.steady.width` | cm (native) | more than 0 | The steady rest's band along the bar. Drawn and checked with K, like the other machine lengths. |
+| `lathe.steady.reach` | cm (native) | more than 0 | How far the steady's fingers come in from the bar surface. The fingers stop the tool: a tool cannot pass through them. |
+| `lathe.steady.minLen` | cm (stock) | more than 0 | The shortest stock a steady rest fits. Free stock only; orders are never steadied. |
+| `lathe.steady.fromChuck` | cm (native) | 0 or more | The steady's centre stays at least this far from the chuck face, so it never sits in the jaws. |
+| `lathe.steady.fromEnd` | cm (native) | 0 or more | The steady's centre stays at least this far from the free end, clear of the tailstock centre. |
 | `mill.size` | cm | more than 0 | Side length of the square mill stock. |
 | `mill.top` | cm | more than 0 | Height of the stock top. |
 | `mill.safe` | cm | more than 0 | Clearance height for fast moves. The G-code builder's Z starts here. |
@@ -204,6 +209,12 @@ How the stock behaves: the turning materials (steel, wood, aluminium, brass), wo
 | `sanding.stock` | share, 0 to 1 | 0 to 1 | Roughness of new bar. |
 | `sanding.cut` | cm per second | more than 0 | Material removed per second at 80 grit. Finer grits cut less. |
 | `sanding.rate` | share per second | more than 0 | Share of the roughness gap closed per second. |
+| `finish.oil.label` | text | any | The name of oil on the hand tool's Finish row. |
+| `finish.oil.darken` | share (1 = no change) | more than 0, up to 1 | How much oil darkens bare wood. Only on free wood stock. |
+| `finish.oil.roughness` | share, 0 to 1 | 0 to 1 | The surface roughness oil leaves: 0 = glossy, 1 = raw. |
+| `finish.wax.label` | text | any | The name of wax on the hand tool's Finish row. |
+| `finish.wax.darken` | share (1 = no change) | more than 0, up to 1 | How much wax darkens bare wood. |
+| `finish.wax.roughness` | share, 0 to 1 | 0 to 1 | The surface roughness wax leaves. |
 
 Example:
 
@@ -232,6 +243,10 @@ The bar in the chuck, and the limits on free stock.
 | `desk.maxRadius` | cm | more than 0 | Largest radius that fits the desk lathe. |
 | `tailSupport.bench` | cm | 0 or more | Stock longer than this gets a tailstock centre on the bench lathe. |
 | `tailSupport.desk` | cm | 0 or more | Stock longer than this gets a tailstock centre on the desk lathe. |
+| `bowl.len` | cm | more than 0, up to `bowl.maxLen` | Length of the faceplate bowl blank (the Bowl blank shape in Free stock). |
+| `bowl.radius` | cm | more than 0; twice it must be within `limits.maxDia` | Radius of the bowl blank. `12` = a 24 cm bowl. |
+| `bowl.maxLen` | cm | more than 0, 10 or less | The longest bowl blank. It stays a short bar, so the hand tools and drill work on it. |
+| `bowl.floor` | cm | more than 0, less than `bowl.len` | Solid bottom left at the faceplate end. The bore may not go into it, from any tool. |
 
 Both `desk` limits must hold for the desk lathe to be used. Otherwise the bench lathe is used.
 
@@ -510,7 +525,7 @@ Colours and small UI settings. Every `theme` colour is also the fallback value i
 | `lcd.off` | colour | `#rrggbb` | Colour of unlit dots. |
 | `lcd.bg` | colour | `#rrggbb` | Control screen background. |
 | `lcd.dotPx` | CSS pixels | more than 0 | Size of one LCD dot (rounded down to whole device pixels). |
-| `freeMode.shapes` | list of `[value, label]` pairs | at least one | Shape choices in the Free stock dialog, in order. |
+| `freeMode.shapes` | list of `[value, label]` pairs | at least one | Shape choices in the Free stock dialog, in order. `bowl` is the faceplate bowl blank: its size comes from `stock.json` `bowl`, and the code uses its value, so keep it. |
 | `freeMode.axes` | list of `[value, label]` pairs | at least one | Options in the Axis row of the Free stock dialog for a drawn shape. |
 | `freeMode.modelAxes` | list of `[value, label]` pairs | at least one | Options in the Axis row of the Free stock dialog for an imported model. |
 | `freeMode.materials` | list of `[value, label]` pairs | at least one; each value must be a `stock` row in `materials.json` | Material choices, in the Free stock dialog (`steel`, `wood`, `aluminium`, `brass`). Each shows its colour from `materials.json`. |

@@ -22,5 +22,10 @@
     "stock": 0.9,
     "cut": 0.0002,
     "rate": 0.2
+  },
+  "finish": {
+    "$about": "Oil and wax on wood (free stock, spinning bar), applied with the hand tool's Finish row; a cut takes it off. darken = colour left on the bare wood (1 = no change). roughness = surface roughness the coat leaves (0 = glossy, 1 = raw).",
+    "oil": { "label": "Oil", "darken": 0.85, "roughness": 0.28 },
+    "wax": { "label": "Wax", "darken": 0.94, "roughness": 0.38 }
   }
 }

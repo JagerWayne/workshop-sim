@@ -7,7 +7,7 @@ import { heatColor } from './scoring.js';
 import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
-import { createFinish, finishMaterial, GRITS, markFor } from './finish.js';
+import { createFinish, finishMaterial, GRITS, markFor, COATS } from './finish.js';
 import { carve, feedLimit, drillTip, drillState, setDrillState, restOnSurface, HAND_TOOLS, WALL_MIN } from './handtools.js';
 import { drillCheck, drillCut, drillCutting, boreCheck, boreCut, topOf } from './holes.js';
 import { buildLatheTool } from './lathemodels.js';
@@ -29,7 +29,7 @@ setMaterials(DATA.materials.stock, DATA.materials.wood);
 // reason; selftest.js fails on a field in neither list, so a new field cannot silently miss undo.
 export const ENGINE_SAVED = ['radii', 'bore', 'pitch', 'threadDepth', 'knurl', 'finish', 'bar', 'toolKey', 'angle', 'toolZ', 'toolX',
   'offsetCm', 'off', 'offDir', 'indexed', 'indexRad', 'clamp', 'chuckAxis', 'jawN', 'barGroup', 'center', 'parted', 'shaped',
-  'touched', 'heat', 'free', 'material', 'wear'];
+  'touched', 'heat', 'free', 'material', 'wear', 'steady', 'faceplate'];
 const SCENE = 'drawn by the engine: rebuilt from the saved numbers';
 export const ENGINE_UNSAVED = {
   targetRadii: 'the order\'s target, set by load()', targetBore: 'the order\'s bore target, set by load()', tolerance: 'the order\'s tolerance, set by load()',
@@ -47,6 +47,7 @@ export const ENGINE_UNSAVED = {
   group: SCENE, chuckGroup: 'spin and jaws: the spin is visual, the jaws follow the saved clamp', stockScale: SCENE, stockPivot: 'spin, a visual turn',
   stub: SCENE, stockMesh: SCENE, knurls: SCENE, targetMesh: SCENE, carriage: SCENE, toolParts: SCENE, chuck: 'the chuck model, set by setChuck()',
   hooks: 'the callbacks from the app',
+  steadyMesh: SCENE, plateMesh: SCENE,
 };
 
 // Engine values are real cm. The machine is drawn at native size, so the stock is drawn at 1/K and every
@@ -213,6 +214,17 @@ function knurlTexture(design, fill = "#cbd5e1") {
   return t;
 }
 
+// steady rest and bowl blank numbers: machines.json lathe.steady (native cm, drawn with K) and stock.json bowl (stock cm)
+const STEADY = DATA.machines.lathe.steady, BOWL = DATA.stock.bowl;
+const steadyHalf = () => STEADY.width * K / 2;             // half its band along the bar (engine cm)
+const steadyRing = () => BAR_R + STEADY.reach * K;          // its fingers' outer radius (engine cm)
+// where its centre may sit (engine cm): clear of the chuck jaws and of the tailstock centre
+const steadyRange = () => [STEADY.fromChuck * K + steadyHalf(), LEN - STEADY.fromEnd * K - steadyHalf()];
+// the fingers stop a tool at (z, x) that is in their band and inside their ring. A tool already inside the ring may move
+// away along the bar or out from the bar (z0, x0 are where it is now), so a tool left there is never stuck. Pass x0 = ring to turn that off.
+const steadyBlocks = (steady, z, x, z0, x0, half) => steady !== null && Math.abs(z - steady) < steadyHalf() + half && x < steadyRing()
+  && !(x0 < steadyRing() && (Math.abs(z - steady) > Math.abs(z0 - steady) + 1e-9 || x >= x0 - 1e-9));
+
 export class LatheEngine {
   radii = new Float32Array(SLICES);
   targetRadii = new Float32Array(SLICES);
@@ -249,6 +261,9 @@ export class LatheEngine {
   cutaway = false; // hollow parts: the see-inside wedge is drawn
   // set by setStock, load, cuts or the view: declared here so every field exists from the start (undo's field check)
   section = null; model = null; paint = null; paintMat = null; supported = false; tolerance = 0;
+  steady = null;   // free stock: the steady rest's centre along the bar (engine cm), or null for none (setSteady)
+  faceplate = false; // a bowl blank on a faceplate: no jaws, no tailstock, a floor under the bore (setStock)
+  steadyMesh = null; plateMesh = null; // drawn by drawSteady() and drawFaceplate()
   offcut = null; liner = null; cycle = null; feed = null; dirty = false; heated = false;
   // hooks: { toast(msg), sound(name) }
   constructor(hooks) {
@@ -304,7 +319,7 @@ export class LatheEngine {
     // the material's look: wood grain (wood.js), or the metal of its colour. The grain axis follows each geometry: barGeo runs along Y, the grid along X
     this.woodStub ??= woodMaterial();
     this.woodStock ??= woodMaterial();
-    if (this.wood) setWood(this.woodStub, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
+    if (this.wood) setWood(this.woodStub, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed, plank: this.faceplate });
     const base = this.wood ? this.woodStock : this.metalFor(this.material);
     this.stub.material = this.wood ? this.woodStub : base;
     // the finish shades the stock (imported colours keep their own paint)
@@ -327,7 +342,7 @@ export class LatheEngine {
   bored() { for (let i = 0; i < this.bore.length; i++) if (this.bore[i] > 0) return true; return false; }
   // which grain axis the stock geometry runs along right now (round bar: Y; grid bar: X)
   woodAxis(axis) {
-    if (this.wood) setWood(this.woodStock, { axis, radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
+    if (this.wood) setWood(this.woodStock, { axis, radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed, plank: this.faceplate });
   }
   // Flat jaw faces, each perpendicular to its own direction: a jaw touches the bar where the bar's extreme point lies
   // along it, so the face sits at (bar axis . direction + bar radius) plus the opening of a loose screw.
@@ -391,16 +406,18 @@ export class LatheEngine {
   }
   // free mode: any length and diameter, then the bar starts round and uncut
   // material: a stock material id (realism.js); wood: true means 'wood' when no material is given (the older callers)
-  setStock(len, r, { free = false, material, wood = false, model = null } = {}) {
+  setStock(len, r, { free = false, material, wood = false, model = null, faceplate = false } = {}) {
     const id = material ?? (wood ? 'wood' : 'steel');
     if (!isMaterial(id)) throw new RangeError(`stock material must be one of data/materials.json stock, got ${id}`);
+    if (faceplate && id !== 'wood') throw new RangeError('a faceplate bowl blank is wood');
     this.stopCycle();
     setStock(len, r);
     this.free = free;
     this.clamp = null; this.chuckAxis = null; this.offDir = [-1, 0]; // a new stock starts unchucked
     this.section = model?.section ?? null; // square and rectangular bar: only the 4-jaw can hold it on its flats
     this.setChuck(this.section ? 4 : 3);
-    this.supported = tailSupport({ free, len, r });
+    this.faceplate = !!faceplate;
+    this.supported = !this.faceplate && tailSupport({ free, len, r }); // a faceplate turns with no tailstock
     this.material = id;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
     this.long = free && SLICES > 1000;
@@ -553,6 +570,7 @@ export class LatheEngine {
     if (this.insideTool && cm) return this.hooks.toast('Take the drill or boring bar out before offsetting the part.');
     if (this.bored() && cm) return this.hooks.toast('A hollow part stays centred: the bore cannot follow an offset.');
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
+    if (this.steady !== null && cm) return this.hooks.toast('Take the steady rest off before moving the offset.');
     const d = this.offDir;
     return this.setAxis(cm * d[0], cm * d[1], true);
   }
@@ -562,6 +580,7 @@ export class LatheEngine {
     if (this.insideTool) return (this.hooks.toast('Take the drill or boring bar out before indexing the part.'), false);
     if (this.bored()) return (this.hooks.toast('A hollow part cannot be indexed: the bore would be lost.'), false);
     if (this.rpm > 0) return (this.hooks.toast('Stop the spindle before indexing the part.'), false);
+    if (this.steady !== null) return (this.hooks.toast('Take the steady rest off before indexing the part.'), false);
     if (this.offsetCm) return (this.hooks.toast('Centre the part before indexing it.'), false);
     this.ensureBar();
     this.indexRad = (((deg % 360) + 360) % 360) * Math.PI / 180;
@@ -608,7 +627,7 @@ export class LatheEngine {
       // inside the offset the grid cannot follow the tool, so the tool sees its own radius: no false depth of cut
       this.radii[i] = r < 1e-6 && !this.indexed ? 0 : !this.indexed && r <= this.off.e + 1e-4 ? r : this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
-      this.finish.mark[i] = 0; // a cut takes the ink off with it
+      this.finish.unmark(i, i); // a cut takes the ink and any oil or wax off with it
     }
     this.shaped = true;
     addWear(this.wear, this.toolKey, worn / K, { material: this.material, rpm: this.rpm, diameter: 2 * BAR_R }); // K: see cut()
@@ -623,7 +642,7 @@ export class LatheEngine {
     if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
   }
   // realism: the chatter of a cut under way (0..1); 0 while realism is off
-  ringing(t) { return ringing({ length: this.toolZ, diameter: 2 * BAR_R, width: t.width * K, rpm: this.rpm, material: this.material, supported: this.center }); }
+  ringing(t) { return ringing({ length: this.toolZ, diameter: 2 * BAR_R, width: t.width * K, rpm: this.rpm, material: this.material, supported: this.center || this.steady !== null }); }
   // realism: the roughness a cut leaves at this depth share, from feed, speed, nose, tool wear and chatter (today's mark when off)
   roughness(load, t) {
     return surfaceRoughness({ base: markFor(load), feed: this.feed?.rate ?? 0, noseRadius: (t.noseRadius ?? 0) * K, rpm: this.rpm, diameter: 2 * BAR_R, material: this.material, wear: wearOf(this.wear, this.toolKey), chatter: this.ring });
@@ -649,6 +668,7 @@ export class LatheEngine {
     if (this.model) { this.bar.load(this.model); this.refreshEnvelope(); this.shaped = true; }
     if (this.chuckAxis) this.setAxis(this.chuckAxis[0], this.chuckAxis[1]); // a chucked part keeps its offset and direction
     this.touched = false;
+    this.steady = null; this.drawSteady(); this.drawFaceplate();
     this.showHeat(false);
   }
   // The part as it is cut, as plain data (typed arrays are copied). The grid's slices are shared: they are never changed in place.
@@ -665,6 +685,7 @@ export class LatheEngine {
       indexed: this.indexed, indexRad: this.indexRad, jawN: this.jawN,
       clamp: this.clamp ? [...this.clamp] : null, chuckAxis: this.chuckAxis ? [...this.chuckAxis] : null,
       center: this.center, parted: this.parted, shaped: this.shaped, touched: this.touched, heat: this.heat,
+      steady: this.steady, faceplate: this.faceplate, finCoat: this.finish.coat.slice(), // oil and wax; a record from before has none (restore clears it)
     };
   }
   // Puts a snapshot back. False (and no change) when it is for another stock: a different wood or free flag, or lengths.
@@ -672,7 +693,7 @@ export class LatheEngine {
   // The order's target stays as load() left it, so the caller loads the order before restoring.
   restore(snap) {
     const n = Math.round(snap.len / DZ);
-    if (materialOf(snap) !== this.material || snap.free !== this.free || snap.radii.length !== n) return false;
+    if (materialOf(snap) !== this.material || snap.free !== this.free || !!snap.faceplate !== this.faceplate || snap.radii.length !== n) return false;
     this.stopCycle(); this.feed = null;
     this.offcut?.dispose(); this.offcut = null;
     if (snap.len !== LEN || snap.r !== BAR_R) { setStock(snap.len, snap.r); this.allocate(); }
@@ -681,6 +702,7 @@ export class LatheEngine {
     this.radii.set(snap.radii); this.bore.set(snap.bore); this.pitch.set(snap.pitch); this.threadDepth.set(snap.threadDepth); this.knurl.set(snap.knurl);
     this.finish.outer.set(snap.finOuter); this.finish.inner.set(snap.finInner);
     if (snap.finMark) this.finish.mark.set(snap.finMark); else this.finish.mark.fill(0);
+    if (snap.finCoat) this.finish.coat.set(snap.finCoat); else this.finish.coat.fill(0);
     setDrillState(this.radii, snap.drill); // the drill keeps its place on the same array
     this.bar = null;
     if (snap.bar) { this.bar = createStock({ length: LEN, slices: SLICES, radius: BAR_R, angles: 120 }); this.bar.load(snap.bar); }
@@ -694,6 +716,7 @@ export class LatheEngine {
     this.stockMesh.rotation.z = this.bar ? 0 : -Math.PI / 2;
     this.center = snap.center; this.parted = snap.parted; this.shaped = snap.shaped; this.touched = snap.touched; this.heat = snap.heat; this.wear = { ...snap.wear };
     this.toolZ = snap.toolZ; this.toolX = snap.toolX;
+    this.steady = snap.steady ?? null; this.drawSteady(); this.drawFaceplate();
     this.showHeat(false); // also marks the mesh for a rebuild
     return true;
   }
@@ -714,6 +737,10 @@ export class LatheEngine {
   // Why the tool may not be at (z, x), or null. A blocked move never happens, so the tool cannot clip the part.
   blocker(z, x) {
     const t = LATHE_TOOLS[this.toolKey], kind = kindOf(t);
+    const half = (t.width ?? 0) * K / 2; // the tool's half width along the bar (a drill's radius)
+    if (kind === 'outside' && steadyBlocks(this.steady, z, x, this.toolZ, this.toolX, half)) return { why: 'tool hit the steady rest' };
+    // a drill's tip is its lowest point; the other inside tools reach half their width below z
+    if (kind !== 'outside' && z - (kind === 'drill' ? 0 : half) < this.holeFloor) return { why: 'the bowl floor is in the way: stop short of the faceplate' };
     if (kind === 'drill') return this.drillBlocker(z);
     if (kind === 'boring') return this.boringBlocker(z, x);
     if (this.hitsChuck(this.shape, z, x)) return { why: 'tool hit the chuck' };
@@ -824,6 +851,7 @@ export class LatheEngine {
     for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
     this.radii.fill(0, from); this.bore.fill(0, from); this.finish.unmark(from, SLICES - 1);
     this.center = false;
+    if (this.steady !== null && this.steady >= from * DZ - steadyHalf()) { this.steady = null; this.drawSteady(); } // the rest sat on the piece that fell away
     this.parted = true; // the ghost outline of the whole bar would look like the piece is still there
     this.dirty = true;
   }
@@ -846,7 +874,7 @@ export class LatheEngine {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
       this.touched = true;
-      this.finish.mark[i] = 0;
+      this.finish.unmark(i, i);
       if (this.knurl[i] !== code) { if (this.heated) this.showHeat(false); this.knurl[i] = code; this.dirty = true; } // a slice knurled another way is re-knurled
       this.strain = .5 + .4 * this.rpm / KNURL_RPM; this.idle = 0;
     }
@@ -895,7 +923,15 @@ export class LatheEngine {
 
   /* ---------- hand tools and sandpaper (free, centred, round stock: main.js checks) ---------- */
   // mode 'tool' (tool, from {z,r}, to {z,r}, seconds, wood) or 'sand' (grit, from, to, seconds). Returns what the pad shows.
-  handStroke({ mode, tool, grit, from, to, seconds = 0, angle = 0 }) {
+  handStroke({ mode, tool, grit, from, to, seconds = 0, angle = 0, coat }) {
+    // the fingers stop sandpaper, oil and wax, the marker and the outside tools anywhere along the stroke; a tool in the bore is not in their way
+    const T0 = mode === 'tool' ? HAND_TOOLS[tool] : null;
+    if (this.steady !== null && !(T0 && (T0.side === 'in' || T0.side === 'drill'))) {
+      const r0 = from.r ?? BAR_R, r1 = to.r ?? BAR_R, half = T0 ? T0.tip.w : .2;
+      const hit = [0, .25, .5, .75, 1].some(f => steadyBlocks(this.steady, from.z + (to.z - from.z) * f, r0 + (r1 - r0) * f, 0, steadyRing(), half));
+      if (hit) return { removed: 0, blocked: true, at: from };
+    }
+    if (mode === 'coat') return this.coatStroke(coat, from, to);
     if (mode === 'sand') {
       if (!(this.rpm > 50)) return { stopped: true };   // sandpaper works on the turning part only
       const lo = Math.min(from.z, to.z), hi = Math.max(from.z, to.z), width = .4;
@@ -912,7 +948,9 @@ export class LatheEngine {
     const step = T.rate[hand] * seconds;
     // feeding in: half the cut rate, so the lead on the surface stays under the catch limit; pulling back is free
     const r = feedLimit(tool, from.r, to.r, step);
-    const z = T.side === 'drill' ? Math.max(to.z, from.z - step) : to.z; // the drill feeds no faster than it cuts
+    // a bowl's bottom is solid: an inside tool (bore or drill) stops half its tip width short of the floor
+    const floor = this.faceplate && (T.side === 'in' || T.side === 'drill') ? BOWL.floor + (T.side === 'drill' ? 0 : T.tip.w) : 0;
+    const z = Math.max(floor, T.side === 'drill' ? Math.max(to.z, from.z - step) : to.z); // the drill feeds no faster than it cuts
     const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: hand === 'wood', angle });
     if (out.removed > 0 || out.catch) {
       this.touched = true; this.dirty = true;
@@ -947,6 +985,65 @@ export class LatheEngine {
     return { at: { z: to.z, r: at.r } };
   }
 
+  // Oil, wax or clear on the spinning wood: a sanding-style stroke. It changes the surface (coat), not the size or the score.
+  coatStroke(kind, from, to) {
+    if (!(this.rpm > 50)) return { stopped: true };
+    if (!this.wood || !(kind in COATS)) return { blocked: true };
+    const v = COATS[kind], lo = Math.min(from.z, to.z) - .2, hi = Math.max(from.z, to.z) + .2;
+    const a = Math.max(0, Math.floor(lo / DZ)), b = Math.min(SLICES - 1, Math.ceil(hi / DZ));
+    let any = false;
+    for (let i = a; i <= b; i++) if (this.radii[i] > this.bore[i] + 1e-6 && this.finish.coat[i] !== v) { this.finish.coat[i] = v; any = true; }
+    if (any) this.dirty = true;
+    return {};
+  }
+
+  /* ---------- steady rest (free stock): a ring of fingers on the bar at one Z ---------- */
+  // Fits the rest where the tool is (clamped to where it may sit), or takes it off. One undo step (hooks.undoable).
+  setSteady(on) { return (this.hooks.undoable ?? (f => f()))(() => this.steadyStep(on)); }
+  steadyStep(on) {
+    const no = msg => (this.hooks.toast(msg, 'warn'), false);
+    if (!on) { if (this.steady !== null) { this.steady = null; this.drawSteady(); } return true; }
+    if (this.steady !== null) return true;
+    if (!this.free) return no('A steady rest is for free-mode stock.');
+    if (this.faceplate) return no('A bowl blank runs on its faceplate, not a steady rest.');
+    if (LEN < STEADY.minLen) return no(`A steady rest needs stock at least ${STEADY.minLen} cm long.`);
+    // round and centred: no flats left on the grid (a long bar is a grid too, so notRound, which refuses long bars, is not used)
+    const flats = !!this.bar && [...Array(SLICES).keys()].some(i => { const [lo, hi] = this.bar.minMax(i); return hi - lo > 1e-3; });
+    if (this.shaped || flats) return no('Put the steady rest on a round, centred part.');
+    if (this.offsetCm) return no('Centre the part before fitting the steady rest.');
+    if (this.insideTool) return no('Take the drill or boring bar out before fitting the steady rest.');
+    const [lo, hi] = steadyRange();
+    if (lo > hi) return no('This stock is too short for a steady rest between the chuck and the tailstock.');
+    const z = Math.min(hi, Math.max(lo, this.toolZ)), tool = (LATHE_TOOLS[this.toolKey].width ?? 0) * K / 2;
+    if (this.toolX < steadyRing() && Math.abs(this.toolZ - z) < steadyHalf() + tool) return no('Back the tool away from the spot for the steady rest.');
+    this.stopCycle();
+    this.steady = z;
+    this.drawSteady();
+    return true;
+  }
+  // the rest's 3D model: a ring of fingers on the bar axis and a body on the bench (drawn in view units, at its Z)
+  drawSteady() {
+    this.hooks.steadyChanged?.(); // the panel's steady button follows the rest
+    if (this.steadyMesh) { this.steadyMesh.removeFromParent(); this.steadyMesh.traverse(o => o.geometry?.dispose()); }
+    this.steadyMesh = null;
+    if (this.steady === null) return;
+    const R = BAR_R / K + STEADY.reach, g = new THREE.Group(), m = metal(0x94a3b8);
+    mesh(new THREE.TorusGeometry(R, .06, 8, 40).rotateY(Math.PI / 2), m, g);
+    mesh(new THREE.BoxGeometry(STEADY.width, .5, .5), m, g).position.set(0, -R - .3, 0);
+    g.position.x = this.steady / K;
+    this.group.add(g);
+    this.steadyMesh = g;
+  }
+  // the bowl's faceplate: a disc on the spindle where the jaws would grip; the jaws are hidden while it is on
+  drawFaceplate() {
+    if (this.chuck) this.chuck.group.visible = !this.faceplate;
+    if (!this.plateMesh) this.plateMesh = mesh(new THREE.CylinderGeometry(CHUCK_BODY_R, CHUCK_BODY_R, .3, 48).rotateZ(Math.PI / 2), metal(0x64748b), this.chuckGroup);
+    this.plateMesh.position.x = -.45;
+    this.plateMesh.visible = this.faceplate;
+  }
+  // the most inside tools may reach: the bowl floor keeps them off the faceplate (tip half width is added by the caller)
+  get holeFloor() { return this.faceplate ? BOWL.floor : -Infinity; }
+
   /* ---------- power feed and threading ---------- */
   stopCycle() {
     if (this.cycle) this.toolX = this.cycle.x0;
@@ -969,6 +1066,7 @@ export class LatheEngine {
     const z0 = this.stopZ, z1 = this.toolZ;
     if (z1 <= z0 + .1) return no('Set the stop nearer the chuck, then move to the start of the thread.');
     if (z0 - LATHE_TOOLS.thread.block * K / 2 < CHUCK_Z * K) return no('The stop is too close to the chuck.');
+    if (this.steady !== null && Math.max(z0, z1) + LATHE_TOOLS.thread.width * K / 2 >= this.steady - steadyHalf() && Math.min(z0, z1) - LATHE_TOOLS.thread.width * K / 2 <= this.steady + steadyHalf()) return no('The steady rest is in the way of the thread: move it clear first.');
     const half = LATHE_TOOLS.thread.width * K / 2, [lo, hi] = [span(z0, half)[0], span(z1, half)[1]];
     let min = Infinity, max = 0;
     for (let i = lo; i <= hi; i++) { min = Math.min(min, this.radii[i]); max = Math.max(max, this.radii[i]); }
@@ -1112,8 +1210,9 @@ export class LatheEngine {
       const ft = LATHE_TOOLS[this.toolKey], fk = kindOf(ft);
       const reach = fk === 'outside' ? Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, this.chuckEnv() * K - this.toolX))) : 0;
       // inside tools feed to their own limit (the flute depth, or the bore's pilot end) and never into the part
-      const stop = fk === 'drill' ? Math.max(this.stopZ, this.topZ() - ft.reach * K + 1e-4)
-        : fk === 'boring' ? Math.min(this.toolZ, Math.max(this.stopZ, this.boreFloor(ft)))
+      // a bowl's floor stops the drill's tip, and the boring insert's edge, short of the faceplate
+      const stop = fk === 'drill' ? Math.max(this.stopZ, this.topZ() - ft.reach * K + 1e-4, this.holeFloor + 1e-4)
+        : fk === 'boring' ? Math.min(this.toolZ, Math.max(this.stopZ, this.boreFloor(ft), this.holeFloor + ft.width * K / 2 + 1e-4))
           : Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach + 1e-3); // a hair clear: the chuck test refuses touching
       const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt * K; // long bars feed K times faster in engine cm
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);

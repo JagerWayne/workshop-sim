@@ -182,6 +182,14 @@ export const SPECS = {
           stock: num({ min: 0, max: 1 }), cut: num({ gt: 0 }), rate: num({ gt: 0 }),
         },
       },
+      // oil and wax on wood (the hand tool's Finish row): darken and roughness are shares
+      finish: {
+        t: 'obj',
+        keys: {
+          oil: { t: 'obj', keys: { label: { t: 'str' }, darken: num({ gt: 0, max: 1 }), roughness: num({ min: 0, max: 1 }) } },
+          wax: { t: 'obj', keys: { label: { t: 'str' }, darken: num({ gt: 0, max: 1 }), roughness: num({ min: 0, max: 1 }) } },
+        },
+      },
     },
   },
   stock: {
@@ -192,6 +200,7 @@ export const SPECS = {
       limits: { t: 'obj', keys: { maxLen: num({ gt: 0 }), maxDia: num({ gt: 0 }), maxFileBytes: num({ gt: 0, int: true }) } },
       desk: { t: 'obj', keys: { maxLen: num({ gt: 0 }), maxRadius: num({ gt: 0 }) } },
       tailSupport: { t: 'obj', keys: { bench: num({ min: 0 }), desk: num({ min: 0 }) } },
+      bowl: { t: 'obj', keys: { len: num({ gt: 0 }), radius: num({ gt: 0 }), maxLen: num({ gt: 0 }), floor: num({ gt: 0 }) } },
     },
   },
   machines: {
@@ -208,6 +217,7 @@ export const SPECS = {
           thread: { t: 'obj', keys: { rpm: num({ gt: 0 }) } },
           feeds: { t: 'obj', keys: { list: { t: 'arr', min: 1, of: num({ gt: 0 }) } } },
           pitches: { t: 'obj', keys: { list: { t: 'arr', min: 1, of: num({ gt: 0 }) } } },
+          steady: { t: 'obj', keys: { width: num({ gt: 0 }), reach: num({ gt: 0 }), minLen: num({ gt: 0 }), fromChuck: num({ min: 0 }), fromEnd: num({ min: 0 }) } },
         },
       },
       mill: { t: 'obj', keys: { size: num({ gt: 0 }), top: num({ gt: 0 }), safe: num({ gt: 0 }), floor: num({ min: 0 }) } },
@@ -307,6 +317,13 @@ export const RULES = [
     const { levels, presets, effects } = all.graphics, names = Object.keys(presets).filter(k => !k.startsWith('$'));
     if (JSON.stringify([...names].sort()) !== JSON.stringify([...levels].sort())) throw new DataError(`data/graphics.json: presets must have one entry per level ${show(levels)}, got ${show(names)}`);
     for (const e of effects) for (const n of names) if (typeof presets[n][e] !== 'boolean') throw new DataError(`data/graphics.json: presets.${n}.${e} must be true or false (every effect needs a switch in every preset)`);
+  },
+  all => {
+    const b = all.stock.bowl;
+    if (b.maxLen > 10) throw new DataError(`data/stock.json: bowl.maxLen must be 10 cm or less (a short bar), got ${show(b.maxLen)}`);
+    if (b.len > b.maxLen) throw new DataError(`data/stock.json: bowl.len must be bowl.maxLen (${b.maxLen}) or less, got ${show(b.len)}`);
+    if (b.floor >= b.len) throw new DataError(`data/stock.json: bowl.floor must be shorter than bowl.len (${b.len}), got ${show(b.floor)}`);
+    if (2 * b.radius > all.stock.limits.maxDia) throw new DataError(`data/stock.json: bowl.radius is wider than limits.maxDia (${all.stock.limits.maxDia}) allows, got ${show(b.radius)}`);
   },
   all => {
     const m = all.machines.mill;
