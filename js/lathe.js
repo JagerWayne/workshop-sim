@@ -769,7 +769,7 @@ export class LatheEngine {
       return;
     }
     if (this.bored()) { // hollow: the shell, with the see-inside wedge when asked for
-      swapGeo(this.stockMesh, shellGeometry(this.radii, this.bore, { dz: DZ, segments: 96, cut: this.cutaway ? 1.2 : 0 }));
+      swapGeo(this.stockMesh, shellGeometry(this.radii, this.bore, { dz: DZ, segments: 96, cut: this.cutaway ? Math.PI : 0 }));
       this.woodAxis('y');
       for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
       this.finSteel.update(); this.finWood.update();
@@ -803,7 +803,7 @@ export class LatheEngine {
     const spin = this.rpm / 60 * Math.PI * 2 * dt * .25; // slowed so the spin reads on screen
     this.stockPivot.rotation.x += spin;
     this.chuckGroup.rotation.x += spin;
-    this.stockMesh.rotation.x = this.cutaway ? -this.stockPivot.rotation.x : 0; // the cut-away wedge faces the camera
+    this.stockMesh.rotation.x = this.cutaway ? -this.stockPivot.rotation.x - .75 * Math.PI : 0; // the removed half stays facing up and front, toward the camera
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
       // furthest toward the chuck that the turned tool can go at this X
