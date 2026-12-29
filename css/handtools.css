@@ -12,6 +12,9 @@
 .hp-grits[hidden]{display:none}
 .hp-sizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .hp-sizes[hidden]{display:none}
+.hp-turn{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center}
+.hp-turn[hidden]{display:none}
+.hp-angle{min-width:4.5em;text-align:center;font:700 13px 'JetBrains Mono',monospace;color:var(--dim)}
 .hp button{min-height:44px;min-width:44px;padding:4px 2px;font-size:12px;line-height:1.15;white-space:normal}
 .hp button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (max-width:360px){.hp{font-size:12px}.hp button{font-size:11px}}

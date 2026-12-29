@@ -17,6 +17,7 @@ export function installLoop(app) {
       const speed = (s.fine ? .25 : 1) * dt * K; // long bars jog K times faster in engine cm, so the screen speed holds
       for (const [dz, dx] of app.held.values()) lathe.move(dz * speed * 1.5, dx * speed * .5);
     } else sim.tick(dt);
+    app.lever.update(dt, isLathe() && !$('#panel-tab').hidden && !app.chuck.active && !app.toolBox.active && !document.querySelector('dialog[open]'));
     app.chuck.update(dt);
     app.engine().step(dt);
     if (!$('#panel-tab').hidden) {
@@ -43,7 +44,7 @@ export function installLoop(app) {
       ? `<span class="axis"><b>Z:</b> <em>${mm(lathe.toolZ)}</em> <u>mm</u><small>${lathe.toolZ.toFixed(3)} cm</small></span><span class="axis"><b>Ø:</b> <em>${mm(lathe.toolX * 2)}</em> <u>mm</u></span>`
       : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)} ${mill.toolId}`;
     if (dro !== s.drawnDro) $('#dro-panel').innerHTML = s.drawnDro = dro;
-    $('#feed-stop').hidden = !(isLathe() && (lathe.feed || lathe.cycle)); // also off on a mill order
+    $('#feed-stop').hidden = !(isLathe() && (lathe.feed || lathe.cycle || app.lever.engaged)); // also off on a mill order
     if (isLathe()) {
       $('#heat').value = lathe.heat;
       $('#feed-btn').textContent = lathe.feed ? 'Stop feed' : 'Start feed';

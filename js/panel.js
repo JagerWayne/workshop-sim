@@ -23,18 +23,31 @@ const wrap = text => text.split('\n').flatMap(part => part.split(' ').reduce((li
 const setRange = (sel, v) => { $(sel).value = v; $(sel).dispatchEvent(new Event('input')); };
 const AXIS_KEYS = ['up', 'down', 'left', 'right'];
 
-export function createPanel({ canvas, keys, lathe, level }) {
+export function createPanel({ canvas, keys, lathe, level, onAxis = () => {} }) {
   const ctx = canvas.getContext('2d');
-  // a whole number of screen pixels per dot, or the dots come out uneven and soft
-  const ratio = window.devicePixelRatio || 1, DOT = Math.max(2, Math.floor(SIZE * ratio));
-  canvas.width = W * DOT; canvas.height = H * DOT;
-  canvas.style.width = `${canvas.width / ratio}px`; canvas.style.height = `${canvas.height / ratio}px`;
-  // the unlit dots never change: draw them once and copy the picture each frame
-  const unlit = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
-  const ux = unlit.getContext('2d');
-  ux.fillStyle = BG; ux.fillRect(0, 0, canvas.width, canvas.height);
-  ux.fillStyle = OFF;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ux.fillRect(x * DOT, y * DOT, DOT - 1, DOT - 1);
+  const top = canvas.parentElement; // #panel-top: the LCD shares its row with the wheel and the lever
+  let DOT = 0, unlit = null, ratioSeen = 0;
+  // a whole number of screen pixels per dot, or the dots come out uneven and soft. The largest that fits the row
+  // (and is not above lcd.dotPx), so a narrow phone keeps the LCD crisp rather than scrolling sideways
+  function fit() {
+    const ratio = window.devicePixelRatio || 1, room = top.clientWidth;
+    ratioSeen = ratio;
+    if (!room) return; // hidden: the resize observer fits it when it shows
+    const others = [...top.children].filter(c => c !== canvas);
+    const gap = parseFloat(getComputedStyle(top).columnGap) || 0;
+    const left = room - others.reduce((sum, c) => sum + c.offsetWidth, 0) - gap * others.length - 6; // 6: the LCD's border
+    const next = Math.max(1, Math.min(Math.floor(SIZE * ratio), Math.floor(left * ratio / W))); // 1: only a 1x screen fits a tiny row
+    canvas.style.width = `${W * next / ratio}px`; canvas.style.height = `${H * next / ratio}px`;
+    if (next === DOT) return;
+    DOT = next; drawn = '';
+    canvas.width = W * DOT; canvas.height = H * DOT;
+    // the unlit dots never change: draw them once and copy the picture each frame
+    unlit = Object.assign(document.createElement('canvas'), { width: canvas.width, height: canvas.height });
+    const ux = unlit.getContext('2d');
+    ux.fillStyle = BG; ux.fillRect(0, 0, canvas.width, canvas.height);
+    ux.fillStyle = OFF;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ux.fillRect(x * DOT, y * DOT, DOT - 1, DOT - 1);
+  }
 
   let screen = 'menu', cursor = 0, page = 0, scroll = 0, drawn = '';
   let axis = 'menu'; // what the wheel and left/right drive: 'z', 'x' (diameter) or 'menu'
@@ -118,6 +131,8 @@ export function createPanel({ canvas, keys, lathe, level }) {
   }
 
   function update() {
+    if (!DOT || (window.devicePixelRatio || 1) !== ratioSeen) fit();
+    if (!DOT) return; // hidden, so no room has been measured yet
     syncSwitches();
     const text = lines(), key = text.join('\n');
     if (key === drawn) return;
@@ -166,7 +181,7 @@ export function createPanel({ canvas, keys, lathe, level }) {
     const t = e.target.closest('[data-key],[data-axis],[data-step]');
     if (!t) return;
     if (t.dataset.key) key(t.dataset.key);
-    else if (t.dataset.axis) { axis = t.dataset.axis; update(); }
+    else if (t.dataset.axis) { axis = t.dataset.axis; onAxis(); update(); } // a lever held on Z must not become a plunge
     else { const want = +t.dataset.step; [...$('#steps').children].find(b => +b.dataset.v === want)?.click(); update(); }
   });
   // arrows drive the screen while the panel tab is showing (main.js ignores arrows then)
@@ -211,10 +226,12 @@ export function createPanel({ canvas, keys, lathe, level }) {
     roll(dy);
   };
 
+  fit();
+  new ResizeObserver(fit).observe(top); // the row changes width with the phone, or when the Panel tab shows
   return {
     update,
     // switches to Z, Ø or MENU from the keyboard or the test
-    setAxis(a) { axis = a; update(); },
+    setAxis(a) { axis = a; onAxis(); update(); },
     get axis() { return axis; },
     reset() { page = scroll = cursor = 0; screen = 'menu'; drawn = ''; syncSwitches(); },
   };

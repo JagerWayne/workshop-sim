@@ -39,6 +39,39 @@ function prof(tip, u) {
 }
 const span = (z, w, dz, N) => [Math.max(0, Math.ceil((z - w) / dz - .5 - 1e-6)), Math.min(N - 1, Math.floor((z + w) / dz - .5 + 1e-6))];
 
+// Outside tools in the tool rest: the holder turns the tip by angle (deg, positive = the edge leans toward +z).
+// The outline is the edge with its sides and back, turned about the tip centre; at each axial offset the cut is
+// the lowest point of that outline, as the tool meets the bar there. handmodels.js turns the blade by -angle.
+export const TURN_MAX = 45;
+const BLADE_BACK = .5;                                         // cm: blade depth behind its edge (BLADE_L in handmodels.js)
+const clampAngle = a => clamp(Number(a) || 0, -TURN_MAX, TURN_MAX);
+const turns = new Map();
+function turnedOutline(tip, deg) {
+  const key = `${tip.shape}|${tip.w}|${deg}`;
+  if (turns.has(key)) return turns.get(key);
+  const th = deg * Math.PI / 180, c = Math.cos(th), s = Math.sin(th), w = tip.w, pts = [];
+  for (let i = 0; i <= 16; i++) { const u = -w + 2 * w * i / 16; pts.push([u, prof(tip, u)]); }
+  pts.push([w, BLADE_BACK], [-w, BLADE_BACK]);
+  const rot = pts.map(([u, p]) => [u * c - p * s, u * s + p * c]), us = rot.map(q => q[0]);
+  const o = { pts: rot, lo: Math.min(...us), hi: Math.max(...us) };
+  turns.set(key, o);
+  return o;
+}
+// lowest radial offset of a turned outline at axial offset u (u is clamped to the outline's reach)
+function lowAt(o, u) {
+  const x = clamp(u, o.lo, o.hi), P = o.pts;
+  let best = Infinity;
+  for (let k = 0; k < P.length; k++) {
+    const [u1, p1] = P[k], [u2, p2] = P[(k + 1) % P.length];
+    if (u1 === u2 || x < Math.min(u1, u2) || x > Math.max(u1, u2)) continue;
+    best = Math.min(best, p1 + (p2 - p1) * (x - u1) / (u2 - u1));
+  }
+  return best;
+}
+const spanOf = (z, o, dz, N) => [Math.max(0, Math.ceil((z + o.lo) / dz - .5 - 1e-6)), Math.min(N - 1, Math.floor((z + o.hi) / dz - .5 + 1e-6))];
+// the straight tip (no turn: o null, the same numbers as before) or the turned outline
+const offset = (tool, o, u) => (o ? lowAt(o, u) : prof(tool.tip, u));
+
 function drillCut(stock, tool, mat, sec, to, out, touch) {
   const { radii, bore, dz } = stock, N = radii.length, len = N * dz, top = topOf(radii);
   const zt = drillTip(stock), d = zt - clamp(to.z, 0, len);
@@ -60,11 +93,12 @@ function drillCut(stock, tool, mat, sec, to, out, touch) {
 // Cut the stock with one tool along a straight move from {z,r} to {z,r}, in substeps of at most dz.
 // seconds = time spent on the move; wood = true for wood, false for steel. Mutates radii / bore.
 // Returns { removed (cm^3), lo, hi (touched slice range, lo > hi if none), load (depth / limit), catch, inside, thin, blocked }.
-export function carve(stock, key, from, to, { seconds = .5, wood = true } = {}) {
+export function carve(stock, key, from, to, { seconds = .5, wood = true, angle = 0 } = {}) {
   const tool = HAND_TOOLS[key];
   if (!tool) throw new Error(`carve: unknown tool "${key}"`);
   const { radii, bore, dz } = stock, N = radii.length, len = N * dz;
   const mat = wood ? 'wood' : 'steel', sec = clamp(Number(seconds) || 0, 0, 2);
+  const deg = tool.side === 'out' ? clampAngle(angle) : 0, o = deg ? turnedOutline(tool.tip, deg) : null;
   const out = { removed: 0, lo: N, hi: -1, load: 0, catch: false, inside: tool.side !== 'out', thin: false, blocked: false };
   const touch = i => {
     out.lo = Math.min(out.lo, i); out.hi = Math.max(out.hi, i);
@@ -85,11 +119,11 @@ export function carve(stock, key, from, to, { seconds = .5, wood = true } = {}) 
     const s = j / steps, z = f.z + dzp * s, r = f.r + drp * s;
     const ic = clamp(Math.floor(z / dz), 0, N - 1);
     if (inside && ic <= lastBlocked) { out.blocked = true; break; }
-    const [a, b] = span(z, tool.tip.w, dz, N);
+    const [a, b] = o ? spanOf(z, o, dz, N) : span(z, tool.tip.w, dz, N);
     // Depth of the pass: how far the commanded edge sits past the surface being cut.
     let depth = -Infinity;
     for (let i = a; i <= b; i++) {
-      const p = prof(tool.tip, (i + .5) * dz - z);
+      const p = offset(tool, o, (i + .5) * dz - z);
       if (inside) { if (bore[i] >= tool.shank) depth = Math.max(depth, r - p - bore[i]); }
       else depth = Math.max(depth, radii[i] - r - p);
     }
@@ -97,7 +131,7 @@ export function carve(stock, key, from, to, { seconds = .5, wood = true } = {}) 
     if (depth > limit) { out.catch = true; break; }
     if (depth <= 0) continue;
     for (let i = a; i <= b; i++) {
-      const p = prof(tool.tip, (i + .5) * dz - z);
+      const p = offset(tool, o, (i + .5) * dz - z);
       if (inside) {
         const S = bore[i];
         if (S < tool.shank) continue;
@@ -175,12 +209,31 @@ export function selfCheck() {
   setToolSize('hand', 'drill', '8');
   // dragging: a finger movement comes back as the bar movement that made it, and an edge-on view gives nothing
   const ez = { x: 40, y: 2 }, er = { x: -3, y: 30 };
+  ok(feedLimit('scraper', 1, 2, .001) === 2 && feedLimit('hollow', 1, .2, .001) === .2, 'pulling back is held to the cut rate');
+  ok(Math.abs(feedLimit('gouge', 1, .5, .1) - .95) < 1e-9 && Math.abs(feedLimit('hollow', 1, 2, .1) - 1.05) < 1e-9, 'feeding in is not limited');
   const d = dragToBar(ez.x * .5 + er.x * -.2, ez.y * .5 + er.y * -.2, ez, er);
   ok(d && Math.abs(d.z - .5) < 1e-9 && Math.abs(d.r + .2) < 1e-9, 'drag does not map back to the bar');
   ok(dragToBar(5, 5, { x: 40, y: 0 }, { x: 20, y: .1 }) === null, 'edge-on view accepted');
   // the drawn tool stays outside the material, inside the bore for inside tools
   ok(Math.abs(restOnSurface(bar(), 'gouge', { z: 4, r: .2 }).r - 1.5) < .01, 'gouge drawn inside the bar');
   ok(Math.abs(restOnSurface(bar(1.5, .5), 'hollow', { z: 4, r: 1.2 }).r - .5) < .01, 'hollowing tool drawn inside the wall');
+  // holder angle: 0 degrees is the straight tip; a turned edge cuts on the side it leans to; random turns keep radii >= bore
+  const Z0 = bar(), Z1 = bar(), zc = { z: 3, r: 1.45 }, zt = { z: 5, r: 1.45 };
+  carve(Z0, 'gouge', zc, zt, { seconds: .5 }); carve(Z1, 'gouge', zc, zt, { seconds: .5, angle: 0 });
+  ok(Z0.radii.every((v, k) => v === Z1.radii[k]) && restOnSurface(bar(), 'parting', { z: 4, r: .2 }, 0).r === restOnSurface(bar(), 'parting', { z: 4, r: .2 }).r, '0 degree turn changed the cut');
+  const shallow = (key, deg) => { const s = bar(), rc = restOnSurface(bar(), key, { z: 4, r: 0 }, deg).r; carve(s, key, { z: 4, r: rc - .02 }, { z: 4, r: rc - .02 }, { seconds: .5, angle: deg }); return s; };
+  const deepest = s => { let lo = 0; for (let k = 1; k < s.radii.length; k++) if (s.radii[k] < s.radii[lo]) lo = k; return lo * DZ + DZ / 2; };
+  const TL = shallow('scraper', 45), TR = shallow('scraper', -45);
+  ok(Math.min(...TL.radii) < 1.5 - 1e-6 && deepest(TL) < 4 && Math.min(...TR.radii) < 1.5 - 1e-6 && deepest(TR) > 4, 'turned scraper does not cut on the side it leans to');
+  ok(restOnSurface(bar(), 'scraper', { z: 4, r: .2 }, 45).r > 1.5, 'turned scraper drawn inside the bar');
+  const Fa = bar(1.5, .2); let sd = 99; const rn = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  for (let k = 0; k < 300; k++) {
+    const key = keys[Math.floor(rn() * keys.length)], angle = 5 * Math.round(rn() * 18 - 9);   // -45 to 45 in 5s
+    carve(Fa, key, { z: rn() * 8, r: rn() * 1.6 }, { z: rn() * 8, r: rn() * 1.6 }, { seconds: rn(), wood: rn() < .5, angle });
+  }
+  let inva = true;
+  for (let i = 0; i < Fa.radii.length; i++) if (!(Fa.bore[i] >= 0 && Fa.radii[i] >= Fa.bore[i] - 1e-6)) { inva = false; break; }
+  ok(inva, 'turned strokes: radii fell below bore');
   return { ok: bad.length === 0, failures: bad };
 }
 // bore at z is at least min (or exactly 0 when zero is set)
@@ -198,25 +251,34 @@ export function dragToBar(dx, dy, ez, er) {
 }
 
 // Where the tool is drawn: at the commanded point, but never inside the material.
-export function restOnSurface(stock, key, tip) {
+export function restOnSurface(stock, key, tip, angle = 0) {
   const { radii, bore, dz } = stock, N = radii.length, tool = HAND_TOOLS[key];
   const ic = clamp(Math.floor(tip.z / dz), 0, N - 1);
   if (!tool) return { z: tip.z, r: radii[ic], surface: radii[ic] };            // sandpaper lies on the surface
   if (tool.side === 'drill') return { z: Math.max(tip.z, drillTip(stock)), r: 0, surface: radii[ic] };
-  const [a, b] = span(tip.z, tool.tip.w, dz, N), inside = tool.side === 'in';
+  const deg = tool.side === 'out' ? clampAngle(angle) : 0, o = deg ? turnedOutline(tool.tip, deg) : null;
+  const [a, b] = o ? spanOf(tip.z, o, dz, N) : span(tip.z, tool.tip.w, dz, N), inside = tool.side === 'in';
   let r = tip.r;
   for (let i = a; i <= b; i++) {
-    const p = prof(tool.tip, (i + .5) * dz - tip.z);
+    const p = offset(tool, o, (i + .5) * dz - tip.z);
     if (inside) { if (bore[i] >= tool.shank) r = Math.min(r, bore[i] + p); }
     else r = Math.max(r, radii[i] - p);
   }
   return { z: tip.z, r, surface: radii[ic] };
 }
 
+// r that pulls the tool off the work: outward for outside tools, toward the axis for inside ones.
+export const pullsBack = (key, fromR, toR) => HAND_TOOLS[key].side === 'in' ? toR < fromR : toR > fromR;
+// How far the tool gets in one stroke: feeding in is held to half the cut rate, pulling back is free.
+export function feedLimit(key, fromR, toR, step) {
+  if (HAND_TOOLS[key].side === 'drill') return 0;
+  return pullsBack(key, fromR, toR) ? toR : Math.min(fromR + step / 2, Math.max(fromR - step / 2, toR));
+}
+
 // Through air the tool moves freely; the feed limit starts where it touches the material.
-export function skipAir(stock, key, from, to) {
+export function skipAir(stock, key, from, to, angle = 0) {
   const inside = HAND_TOOLS[key].side === 'in';
-  const touch = restOnSurface(stock, key, { z: to.z, r: inside ? Infinity : 0 }).r;
+  const touch = restOnSurface(stock, key, { z: to.z, r: inside ? Infinity : 0 }, angle).r;
   const r = inside ? Math.max(from.r, Math.min(to.r, touch)) : Math.min(from.r, Math.max(to.r, touch));
   return { z: from.z, r: Number.isFinite(r) ? r : from.r };
 }
@@ -248,27 +310,30 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       <button type="button" data-sand aria-pressed="false">Sandpaper</button>
     </div>
     <div class="hp-sizes" role="group" aria-label="Size"></div>
+    <div class="hp-turn" role="group" aria-label="Tool angle in the holder" hidden><button type="button" data-turn="-5" aria-label="Turn tool counterclockwise 5 degrees">↺</button><span class="hp-angle" aria-live="polite">0°</span><button type="button" data-turn="5" aria-label="Turn tool clockwise 5 degrees">↻</button></div>
     <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>`;
   const $ = s => root.querySelector(s);
   const readEl = $('.hp-read'), hintEl = $('.hp-hint');
   const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]');
   const gritBtns = [...root.querySelectorAll('[data-grit]')], gritRow = $('.hp-grits'), cutBtn = $('[data-act="cut"]'), spinBtn = $('.hp-spin');
+  const turnRow = $('.hp-turn'), angleEl = $('.hp-angle');
 
-  let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false;
+  let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false, angle = 0;   // angle: degrees in the holder, not saved
   let tip = { z: 0, r: 0 }, target = null, pid = null, at = null, caught = false, thinNote = false, shown = false, lastText = '', lastHint = '';
   const fingers = new Set();   // a second finger turns or zooms the view and ends the cut
 
   const key = () => (mode === 'sand' ? 'sand' : tool);
   const drilling = () => mode !== 'sand' && tool === 'drill';
   const rmaxOf = st => Math.max(st.rmax || 0, .5) * 1.15;
-  const clear = (st, p) => ({ z: p.z, r: restOnSurface(st, key(), p).r });
+  const clear = (st, p) => ({ z: p.z, r: restOnSurface(st, key(), p, angle).r });
+  const turnable = () => mode !== 'sand' && HAND_TOOLS[tool].side === 'out';
   // the tool starts just clear of the material, keeping its place along the bar
   function park() {
     const st = getState(), T = HAND_TOOLS[key()];
     const z = clamp(tip.z || st.len / 2, 0, st.len), ic = clamp(Math.floor(z / st.dz), 0, st.radii.length - 1);
     if (drilling()) tip = { z: drillTip(st), r: 0 };
     else if (T?.side === 'in') tip = { z: st.len, r: Math.max(T.shank, st.bore[st.radii.length - 1] - .05) };
-    else tip = { z, r: st.radii[ic] + .15 };
+    else tip = clear(st, { z, r: st.radii[ic] + .15 }); // a turned edge reaches further in than its centre
   }
   const sizeRow = $('.hp-sizes');
   let sized = '';
@@ -287,6 +352,8 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand));
     for (const b of gritBtns) { const on = +b.dataset.grit === grit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     gritRow.hidden = !sand;
+    turnRow.hidden = !turnable();
+    angleEl.textContent = `${angle}°`;
     cutBtn.classList.toggle('on', cutaway); cutBtn.setAttribute('aria-pressed', String(cutaway));
   }
   // readout and hint under the current tool
@@ -306,8 +373,8 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   // One stroke piece. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
   function send(from, to, seconds) {
     const sand = mode === 'sand';
-    if (!sand && !drilling()) from = skipAir(getState(), tool, from, to);
-    const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds });
+    if (!sand && !drilling()) from = skipAir(getState(), tool, from, to, angle);
+    const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds, angle });
     tip = res?.at ?? to; // the engine holds the feed back: carry on from where the tool is, not from the finger
     if (res && res.thin) thinNote = true;
     if (res && res.catch) { caught = true; tip = from; }
@@ -317,7 +384,10 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     const st = getState();
     if (pid !== null && target) {
       if (!st.spinning) tip = drilling() ? { z: drillTip(st), r: 0 } : clear(st, target); // a still bar cannot be entered
-      else if (!caught) {
+      else if (caught) {
+        // a caught tool can still come straight out, but cannot travel along the bar until it is lifted
+        if (!drilling() && mode !== 'sand' && pullsBack(tool, tip.r, target.r)) { target.z = tip.z; send(tip, { ...target }, dt); }
+      } else {
         if (drilling()) {
           const from = { z: drillTip(st), r: 0 }, rate = HAND_TOOLS.drill.rate[st.wood ? 'wood' : 'steel'];
           send(from, { z: Math.max(target.z, from.z - rate * dt), r: 0 }, dt);
@@ -325,10 +395,17 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       }
     }
     show_(st);
-    const p = restOnSurface(st, key(), tip);
-    return { tool: key(), z: p.z / K, r: p.r / K, surface: p.surface / K, end: st.len / K, rest: st.rmax / K + .25, k: K };
+    const p = restOnSurface(st, key(), tip, angle);
+    return { tool: key(), z: p.z / K, r: p.r / K, surface: p.surface / K, end: st.len / K, rest: st.rmax / K + .25, k: K, angle };
   }
   const endStroke = () => { pid = null; at = target = null; caught = false; thinNote = false; };
+  // turns an outside tool in its holder, 5 degrees a press; the tip lifts clear of the new outline
+  function turn(step) {
+    const next = clamp(angle + step, -TURN_MAX, TURN_MAX);
+    if (!turnable() || next === angle) return;
+    angle = next;
+    tip = clear(getState(), tip);
+  }
 
   host.addEventListener('pointerdown', e => {
     if (!shown || blocked()) return;
@@ -348,7 +425,12 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     at = { x: e.clientX, y: e.clientY };
     if (!d) return;
     target.z = clamp(target.z + d.z, 0, st.len);
-    target.r = drilling() ? 0 : clamp(Math.max(target.r + d.r * RGAIN, tip.r - .3), 0, rmaxOf(st)); // never far ahead of the cut
+    if (drilling()) target.r = 0;
+    else if (mode !== 'sand' && pullsBack(tool, 0, d.r) && Math.abs(d.r) * RGAIN > Math.abs(d.z) * .5) { // mostly outward, not wobble along the bar
+      // away from the work: the finger's full movement, starting from where the tool is
+      const base = pullsBack(tool, target.r, tip.r) ? tip.r : target.r;
+      target.r = clamp(base + d.r, 0, rmaxOf(st));
+    } else target.r = clamp(Math.max(target.r + d.r * RGAIN, tip.r - .3), 0, rmaxOf(st)); // never far ahead of the cut
   });
   const release = e => {
     fingers.delete(e.pointerId);
@@ -361,6 +443,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     if (!shown || blocked()) return;
     if (e.key === 'Escape') { e.stopPropagation(); onExit(); return; }
     if (e.key === 'Enter' && e.target === host) { e.preventDefault(); onSpin(); return; } // Enter on the view: Run or Stop
+    if ((e.key === '[' || e.key === ']') && turnable()) { e.preventDefault(); e.stopPropagation(); turn(e.key === ']' ? 5 : -5); return; }
     const d = STEP[e.key];
     if (!d) return;
     e.preventDefault(); e.stopPropagation();
@@ -380,12 +463,14 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     if (!b || !root.contains(b)) return;
     const wasInside = inside();
     if (b.dataset.tool) {
+      if (b.dataset.tool !== tool || mode !== 'tool') angle = 0;   // a new tool starts square in the holder
       tool = b.dataset.tool; mode = 'tool';
       park();
     }
+    else if (b.dataset.turn) turn(+b.dataset.turn);
     else if (b.dataset.size) { setToolSize('hand', tool, b.dataset.size); park(); }
     else if (b.dataset.act === 'box') { onBox(); return; }
-    else if (b.hasAttribute('data-sand')) { mode = 'sand'; park(); }
+    else if (b.hasAttribute('data-sand')) { angle = 0; mode = 'sand'; park(); }
     else if (b.dataset.grit) { grit = +b.dataset.grit; mode = 'sand'; }
     else if (b.classList.contains('hp-spin')) { onSpin(); return; }
     else if (b.dataset.act === 'frame') onReframe(inside());
@@ -404,12 +489,14 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     },
     hide() {
       endStroke();
+      angle = 0;
       shown = false; root.hidden = true;
       onView(false);
     },
     tick, inside,
     // picked in the tool box
     choose(key, id) {
+      if (key !== tool || mode !== 'tool') angle = 0;
       tool = key; mode = 'tool';
       if (id) setToolSize('hand', key, id);
       if (!shown) return;

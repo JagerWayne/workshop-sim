@@ -230,6 +230,11 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 #wheel{flex:0 0 46px;min-height:110px;border-radius:12px;border:3px solid var(--bg);cursor:ns-resize;touch-action:none;
   background:linear-gradient(rgb(0 0 0 / 80%),transparent 30%,rgb(255 255 255 / 12%) 50%,transparent 70%,rgb(0 0 0 / 80%)),repeating-linear-gradient(#556685 0 6px,#1a2338 6px 14px);
   background-position:0 0,0 var(--turn,0px);box-shadow:0 4px 8px rgb(0 0 0 / 53%)}
+/* auto-feed lever beside the wheel: a slot, and a knob that stays where it is left (--pos is -1 down .. 1 up) */
+#lever{flex:0 0 46px;min-height:110px;position:relative;border-radius:12px;border:3px solid var(--bg);background:var(--well);cursor:ns-resize;touch-action:none;box-shadow:0 4px 8px rgb(0 0 0 / 53%)}
+#lever::before{content:"";position:absolute;left:50%;top:10px;bottom:10px;width:6px;margin-left:-3px;border-radius:3px;background:#070b14}
+#lever::after{content:"";position:absolute;left:50%;top:calc(50% - var(--pos,0) * (50% - 14px));width:34px;height:22px;margin:-11px 0 0 -17px;border-radius:6px;background:linear-gradient(#fcd34d,#b45309);box-shadow:0 3px 6px rgb(0 0 0 / 50%)}
+#lever:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 /* the heat meter's default white track read as a stray bar */
 #heat::-webkit-meter-bar{background:#1e293b;border:0}
 .seg:has(#tab-panel){grid-template-columns:repeat(4,1fr)}
@@ -327,3 +332,5 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 @media (pointer:coarse) and (orientation:landscape) and (max-height:500px) and (min-width:550px){
   body::after{content:'Turn your phone upright to use the workshop.';position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:var(--bg);color:var(--ink);font-size:18px}
 }
+/* narrow phones: the d-pad keeps its 44 px keys and the other five columns share what is left */
+@media (max-width:390px){#panel-grid{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(3,44px)}}

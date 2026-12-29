@@ -47,6 +47,7 @@ export function installOrders(app) {
     aim(isLathe() ? [app.benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
     if (isLathe() && !testing && !s.empty) app.openPanel(); // the control screen is the normal way in
     app.panel.reset();
+    app.lever.release();
   }
   // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
   // .0001 cm: a 0.01 mm diameter step is a radius of .0005 cm, so it still counts as a cut
@@ -69,6 +70,7 @@ export function installOrders(app) {
     if (!isLathe()) return app.restart();
     const centre = lathe.center;
     lathe.reset();
+    app.lever.release();
     if (lathe.center !== centre) app.rebuildMachine(); // a parted bar is whole again: the centre comes back
   };
 
@@ -77,7 +79,7 @@ export function installOrders(app) {
     const l = app.level(), e = app.engine();
     const [actual, target] = isLathe() ? [lathe.radii, lathe.targetRadii] : [mill.heights, mill.targetHeights];
     const missing = isLathe() ? (l.features ?? []).filter(f => !lathe.has(f)) : [];
-    if (isLathe()) lathe.stopCycle();
+    if (isLathe()) { lathe.stopCycle(); app.lever.release(); }
     const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && s.assisted, missing });
     e.showHeat(true);
     const unit = isLathe() ? ' mm' : '', err = `avg error ${isLathe() ? mm(res.avgErr, 3) : res.avgErr.toFixed(3)}${unit}`;

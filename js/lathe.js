@@ -8,7 +8,7 @@ import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS } from './finish.js';
-import { carve, drillTip, HAND_TOOLS } from './handtools.js';
+import { carve, feedLimit, drillTip, HAND_TOOLS } from './handtools.js';
 import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
 import { DATA, plain } from './data.js';
@@ -698,7 +698,7 @@ export class LatheEngine {
 
   /* ---------- hand tools and sandpaper (free, centred, round stock: main.js checks) ---------- */
   // mode 'tool' (tool, from {z,r}, to {z,r}, seconds, wood) or 'sand' (grit, from, to, seconds). Returns what the pad shows.
-  handStroke({ mode, tool, grit, from, to, seconds = 0 }) {
+  handStroke({ mode, tool, grit, from, to, seconds = 0, angle = 0 }) {
     if (mode === 'sand') {
       if (!(this.rpm > 50)) return { stopped: true };   // sandpaper works on the turning part only
       const lo = Math.min(from.z, to.z), hi = Math.max(from.z, to.z), width = .4;
@@ -712,10 +712,10 @@ export class LatheEngine {
     const T = HAND_TOOLS[tool], mat = this.wood ? 'wood' : 'steel';
     // the tool walks no faster than it can cut: a fast finger drags the cut, it does not plunge
     const step = T.rate[mat] * seconds;
-    // radial: half the cut rate, so the cut keeps up and the lead on the surface stays under the catch limit
-    const r = T.side === 'drill' ? 0 : Math.min(from.r + step / 2, Math.max(from.r - step / 2, to.r));
+    // feeding in: half the cut rate, so the lead on the surface stays under the catch limit; pulling back is free
+    const r = feedLimit(tool, from.r, to.r, step);
     const z = T.side === 'drill' ? Math.max(to.z, from.z - step) : to.z; // the drill feeds no faster than it cuts
-    const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: this.wood });
+    const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: this.wood, angle });
     if (out.removed > 0 || out.catch) {
       this.touched = true; this.dirty = true;
       if (out.lo <= out.hi) {

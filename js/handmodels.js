@@ -106,6 +106,7 @@ function makeTool(key, u) {
       group: g, rest: true,
       place(s) {
         g.position.set(s.z, 0, s.r);
+        g.rotation.y = -(s.angle || 0) * Math.PI / 180;   // turned about the tip, as handtools.js turns the outline
         // the shank runs from the blade back to the rest's top, so it lies on the rest
         pivot.rotation.x = Math.atan2(-(REST_TOP * u + SR), Math.max(s.rest - s.r - LB, .2 * u));
       },
@@ -180,19 +181,21 @@ export function buildHandTool(key, def) {
     // the drill is built along +X (as on the bar), then turned so its handle points to +Z
     const bk = bucket(), bitK = bucket(), ck = bucket(), bit = new THREE.Group(), chuck = new THREE.Group();
     bk.steel.push(new THREE.CylinderGeometry(0, w, w, 16).rotateZ(Math.PI / 2).translate(w / 2, 0, 0));
-    bake(g, bk);
+    const lay = new THREE.Group(); // turned inside g, so a caller that turns g does not undo it
+    g.add(lay);
+    bake(lay, bk);
     bitK.steel.push(seg(w, 0, 1, 'x'));
     bitK.steel.push(new THREE.TubeGeometry(new Helix(.8 * w, 0), 60, .2 * w, 6, false));
     bitK.steel.push(new THREE.TubeGeometry(new Helix(.8 * w, Math.PI), 60, .2 * w, 6, false));
     bake(bit, bitK);
     bit.position.x = w; bit.scale.x = BIT_L - w;
-    g.add(bit);
+    lay.add(bit);
     ck.brass.push(seg(.45, 0, .8, 'x'));
     ck.wood.push(handle(1, HM.handleLength, .8, 'x'));
     bake(chuck, ck);
     chuck.position.x = BIT_L;
-    g.add(chuck);
-    g.rotation.y = -Math.PI / 2; // +X -> +Z
+    lay.add(chuck);
+    lay.rotation.y = -Math.PI / 2; // +X -> +Z
     return g;
   }
   const bk = bucket();

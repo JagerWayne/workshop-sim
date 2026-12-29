@@ -5,6 +5,7 @@ import { aim, frame, scene, camera, controls, renderer, view } from '../scene.js
 import { createToolBox } from '../toolbox.js';
 import { createMeasure } from '../measure.js';
 import { createPanel } from '../panel.js';
+import { createLever } from '../lever.js';
 import { closeSheet } from '../ui.js';
 import { $, button, chips, select, setPressed } from './dom.js';
 
@@ -61,7 +62,7 @@ export function installCutPanel(app) {
     setPressed($('#coolant-btn'), lathe.coolant);
   };
   $('#coolant-btn').onclick = () => { lathe.coolant = !lathe.coolant; showCoolant(); };
-  $('#feed-stop').onclick = () => lathe.stopCycle(); // always reachable while feeding or threading
+  $('#feed-stop').onclick = () => { lathe.stopCycle(); app.lever.release(); }; // always reachable while feeding, threading or with the lever out
 
   // measuring
   const setRpm = v => { lathe.rpm = v; $('#rpm').value = v; $('#rpm-out').value = v; };
@@ -84,6 +85,7 @@ export function installCutPanel(app) {
     s.measuring = m;
     app.held.clear();
     lathe.stopCycle();
+    app.lever.release();
     closeSheet();
     $('#side-panel').classList.toggle('measuring', m); // the reading needs the room the footer would take
     $('#cut-tab').hidden = m;
@@ -123,7 +125,8 @@ export function installCutPanel(app) {
   app.toolBox = toolBox;
 
   /* ---------- control screen ---------- */
-  const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level: app.level });
+  const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level: app.level, onAxis: () => app.lever?.release() });
+  app.lever = createLever({ el: $('#lever'), lathe, axis: () => panel.axis, toast: msg => app.toast(msg) });
   // the control screen's own switches: tool, spindle, coolant, feed and reset run the Cut tab's controls
   const cycleTool = () => { const keys = Object.keys(LATHE_TOOLS); $('#tools').children[(keys.indexOf(lathe.toolKey) + 1) % keys.length].click(); };
   $('#p-tool').onclick = cycleTool;

@@ -13,6 +13,7 @@ import { selfCheck as hollowSelf } from './hollow.js';
 import { selfCheck as handSelf, drillTip, skipAir } from './handtools.js';
 import { DATA } from './data.js';
 import { SPECS, checkFile, checkAll, parseJSON } from './schema.js';
+import { leverSpeed } from './lever.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -36,6 +37,11 @@ function watertight(geo) {
 export function selfTest({ levels, lathe, mill, sim, load }) {
   const failures = [], report = [];
   const check = (ok, msg) => ok || failures.push(msg);
+
+  // the auto-feed lever's speed curve: a dead zone that stops, full speed at the end, squared, and odd in the pull
+  check(leverSpeed(0, 1) === 0 && leverSpeed(.1, 1) === 0 && leverSpeed(-.12, 1) === 0, 'lever moves inside its dead zone');
+  check(Math.abs(leverSpeed(1, .5) - .5) < 1e-12 && Math.abs(leverSpeed(-1, .5) + .5) < 1e-12, 'lever full pull is not full speed');
+  check(leverSpeed(.5, 1) > leverSpeed(.3, 1) && leverSpeed(.5, 1) < .5 && leverSpeed(-.5, 1) === -leverSpeed(.5, 1), 'lever curve is not squared, signed and rising');
 
   // the data checker: a good file passes, a bad value is refused and the message names the file and the field
   const dataErr = (name, data) => { try { checkFile(name, data); return ''; } catch (e) { return e.message; } };
