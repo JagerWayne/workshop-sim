@@ -27,9 +27,10 @@ export function installLoop(app) {
     }
     if (isLathe()) {
       const [vz, vx] = lathe.view(lathe.toolZ, lathe.toolX);
-      s.machine.update(vz, vx, lathe.stockPivot.rotation.x, s.measuring, lathe.angle * Math.PI / 180, lathe.shape.shift / K);
+      s.machine.update(vz, vx, lathe.stockPivot.rotation.x, s.measuring || s.handOn, lathe.angle * Math.PI / 180, lathe.shape.shift / K);
       app.swarf.step(dt);
-      lathe.toolParts.visible = !s.measuring;
+      lathe.toolParts.visible = !s.measuring && !s.handOn; // by hand, the machine's own tool is put away
+      app.handFrame(dt);
       lamp.target.position.set(vz + lathe.group.position.x, 0, vx * .5);
     }
     app.audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);

@@ -34,5 +34,15 @@
     "drill": { "key": "drill", "label": "Drill", "side": "drill", "tip": { "w": 0.4, "shape": "round" }, "rate": { "wood": 1.2, "steel": 0.12 }, "limit": { "wood": 0.5, "steel": 0.05 }, "hint": "On axis, from the free end. Drill before hollowing." },
     "hollow": { "key": "hollow", "label": "Hollowing", "side": "in", "tip": { "w": 0.2, "shape": "round" }, "shank": 0.3, "rate": { "wood": 0.4, "steel": 0.05 }, "limit": { "wood": 0.1, "steel": 0.025 }, "hint": "Needs a drilled pilot; reaches in from the free end." },
     "inscrape": { "key": "inscrape", "label": "Inside scraper", "side": "in", "tip": { "w": 0.35, "shape": "flat" }, "shank": 0.3, "rate": { "wood": 0.15, "steel": 0.02 }, "limit": { "wood": 0.03, "steel": 0.008 }, "hint": "Finishes the inside of the bore." }
+  },
+  "handModel": {
+    "$about": "How the hand tools look in 3D (js/handmodels.js). Colours as #rrggbb. Lengths in cm; the model draws them at the bar's scale (cm / k), so each tool keeps its size against the bar.",
+    "wood": "#9a5b2e",
+    "brass": "#c8973f",
+    "steel": "#aeb6bf",
+    "rest": "#3d4550",
+    "paper": "#d9c48f",
+    "handleLength": 2.4,
+    "shankLength": 1.8
   }
 }

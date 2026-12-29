@@ -205,6 +205,7 @@ export class LatheEngine {
     this.steelMaterial = metal(0xcbd5e1);
     this.stockMaterial = this.steelMaterial;
     this.heatMat = heatMaterial();
+    this.linerMat = new THREE.MeshBasicMaterial({ color: 0x1b120a, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false });
     this.knurlMat = new THREE.MeshStandardMaterial({ map: knurlTexture(), metalness: .4, roughness: .5 });
     this.stub = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.barGroup);
     this.stub.rotation.z = Math.PI / 2;
@@ -684,6 +685,10 @@ export class LatheEngine {
         if (!out.inside) for (let i = out.lo; i <= out.hi; i++) this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
       }
     }
+    if (out.removed > 0) {
+      this.hooks.sound('cut');
+      this.hooks.chips(to.z / K, to.r / K, .02, Math.abs(z - from.z) + DZ, true, this.wood);
+    }
     if (out.inside && out.removed > 0) { this.center = false; this.shaped = true; } // the tailstock centre backs off; threads and knurls stop
     // hand parting: once no wall is left under the blade, the far piece falls away, as with the lathe's parting tool
     if (tool === 'parting' && out.removed > 0 && out.lo <= out.hi && this.severedAt(to.z)) {
@@ -782,7 +787,21 @@ export class LatheEngine {
     return { r: this.radii[i], depth: this.threadDepth[i], pitch: this.pitch[i] };
   }
 
+  // see inside: the bore gets a darker lining, or a hole in wood is the same colour as the cut face around it
+  lineBore() {
+    if (this.liner) { this.stockMesh.remove(this.liner); this.liner.geometry.dispose(); this.liner = null; }
+    if (!this.cutaway || this.bar || !this.bored()) return;
+    const pts = [];
+    for (let i = 0; i < this.bore.length; i++) {
+      const r = this.bore[i] * .99;
+      if (!pts.length || Math.abs(pts[pts.length - 1].x - r) > 1e-4 || i === this.bore.length - 1) pts.push(new THREE.Vector2(r, i * DZ), new THREE.Vector2(r, (i + 1) * DZ));
+    }
+    this.liner = mesh(new THREE.LatheGeometry(pts, 48, Math.PI, Math.PI), this.linerMat, this.stockMesh); // the half that is kept
+    this.liner.castShadow = false;
+  }
+
   rebuild() {
+    this.lineBore();
     this.finSteel.update(); this.finWood.update(); // the finish texture follows the cuts
     if (this.bar) { // grid mesh: axis along X, the offset is in barGroup
       this.stockMesh.geometry = this.bar.geometry();

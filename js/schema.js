@@ -142,6 +142,13 @@ export const SPECS = {
           opt: ['shank'],
         },
       },
+      handModel: {
+        t: 'obj',
+        keys: {
+          wood: { t: 'color' }, brass: { t: 'color' }, steel: { t: 'color' }, rest: { t: 'color' }, paper: { t: 'color' },
+          handleLength: num({ gt: 0 }), shankLength: num({ gt: 0 }),
+        },
+      },
     },
   },
   materials: {

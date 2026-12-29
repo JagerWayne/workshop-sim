@@ -1,15 +1,13 @@
 // Hand tools on the bar: outside (gouge, skew, parting, scraper), inside (drill, hollowing, inside scraper), plus sandpaper.
-// carve() is pure (no DOM, runs under node). createHandPad() builds the touch pad inside a host element.
+// carve() is pure (no DOM, runs under node). createHandPad() drives a tool by dragging on the 3D view.
 // Stock: radii[i] outer and bore[i] inner radius of slice i (cm, 0 = solid); z = (i + .5) * dz; free end at z = len.
-import { DZ, mm } from './config.js';
+import { DZ, mm, K } from './config.js';
 import { DATA } from './data.js';
-
-const C = DATA.ui.theme; // colours of the pad's canvas, from data/ui.json (the same values the page uses)
 
 export const WALL_MIN = .1;                                   // thinnest wall (cm) left without the thin flag
 const WALL_KEEP = .03;                                        // cm: the bore never breaks through, so the part stays one piece
 export const GRITS = DATA.materials.sanding.grits;
-const OFF = 60, AXY = 14, PADL = 12, PADR = 12, PADB = 10;    // css px: finger offset below the tip; canvas margins
+const RGAIN = .25;                                            // finger travel in and out counts a quarter: catch limits are tiny
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const vol = (a, b, dz) => Math.PI * Math.abs(a * a - b * b) * dz;   // cm^3 of the ring between radii a and b
 
@@ -163,6 +161,15 @@ export function selfCheck() {
   let inv = true;
   for (let i = 0; i < F.radii.length; i++) if (!(F.bore[i] >= 0 && F.radii[i] >= F.bore[i] - 1e-6)) { inv = false; break; }
   ok(inv, 'radii fell below bore');
+
+  // dragging: a finger movement comes back as the bar movement that made it, and an edge-on view gives nothing
+  const ez = { x: 40, y: 2 }, er = { x: -3, y: 30 };
+  const d = dragToBar(ez.x * .5 + er.x * -.2, ez.y * .5 + er.y * -.2, ez, er);
+  ok(d && Math.abs(d.z - .5) < 1e-9 && Math.abs(d.r + .2) < 1e-9, 'drag does not map back to the bar');
+  ok(dragToBar(5, 5, { x: 40, y: 0 }, { x: 20, y: .1 }) === null, 'edge-on view accepted');
+  // the drawn tool stays outside the material, inside the bore for inside tools
+  ok(Math.abs(restOnSurface(bar(), 'gouge', { z: 4, r: .2 }).r - 1.5) < .01, 'gouge drawn inside the bar');
+  ok(Math.abs(restOnSurface(bar(1.5, .5), 'hollow', { z: 4, r: 1.2 }).r - .5) < .01, 'hollowing tool drawn inside the wall');
   return { ok: bad.length === 0, failures: bad };
 }
 // bore at z is at least min (or exactly 0 when zero is set)
@@ -171,10 +178,35 @@ function bore_ok(stock, z, min, zero = false) {
   return zero ? v === 0 : v >= min;
 }
 
-// Touch pad: side view of the half section, tool buttons, sandpaper grits, see-inside and zoom.
-// The pad never carves: it reports strokes to onStroke({mode, tool, grit, from, to, seconds}); the host carves
-// (carve(...) for mode 'tool') and may return {catch, thin} from onStroke to show a catch or thin wall.
-export function createHandPad(root, { getState, onStroke = () => {}, onView = () => {}, onExit = () => {}, onSpin = () => {} }) {
+// The finger's screen movement (dx, dy) as a movement {z, r} on the bar. ez, er = screen px of 1 cm along z and along r.
+// null when the camera sees the two almost in line, where no movement can be told apart.
+export function dragToBar(dx, dy, ez, er) {
+  const det = ez.x * er.y - er.x * ez.y;
+  if (Math.abs(det) < .15 * Math.hypot(ez.x, ez.y) * Math.hypot(er.x, er.y)) return null;
+  return { z: (dx * er.y - er.x * dy) / det, r: (ez.x * dy - dx * ez.y) / det };
+}
+
+// Where the tool is drawn: at the commanded point, but never inside the material.
+export function restOnSurface(stock, key, tip) {
+  const { radii, bore, dz } = stock, N = radii.length, tool = HAND_TOOLS[key];
+  const ic = clamp(Math.floor(tip.z / dz), 0, N - 1);
+  if (!tool) return { z: tip.z, r: radii[ic], surface: radii[ic] };            // sandpaper lies on the surface
+  if (tool.side === 'drill') return { z: Math.max(tip.z, drillTip(stock)), r: 0, surface: radii[ic] };
+  const [a, b] = span(tip.z, tool.tip.w, dz, N), inside = tool.side === 'in';
+  let r = tip.r;
+  for (let i = a; i <= b; i++) {
+    const p = prof(tool.tip, (i + .5) * dz - tip.z);
+    if (inside) { if (bore[i] >= tool.shank) r = Math.min(r, bore[i] + p); }
+    else r = Math.max(r, radii[i] - p);
+  }
+  return { z: tip.z, r, surface: radii[ic] };
+}
+
+// Hand tools: drag on the 3D view (host) and the tool moves by as much as the finger does, so the finger never
+// covers the cut. The panel (root) has the tool, grit and view buttons. The pad never carves: it reports strokes to
+// onStroke({mode, tool, grit, from, to, seconds}); the caller carves and may return {catch, thin}.
+// toScreen(z, r) gives the css px of that point of the bar. The caller calls tick(dt) every frame.
+export function createHandPad(root, host, { getState, toScreen, onStroke = () => {}, onView = () => {}, onExit = () => {}, onSpin = () => {}, onReframe = () => {} }) {
   root.classList.add('hp');
   root.hidden = true;
   root.innerHTML = `
@@ -184,7 +216,6 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
       <button type="button" class="hp-spin">Run</button>
       <button type="button" class="primary hp-done">Done</button>
     </div>
-    <canvas class="hp-cv" tabindex="0" role="application" aria-label="Side view of the bar. Arrow keys move the tool; Shift makes bigger steps."></canvas>
     <div class="hp-hint" aria-live="polite"></div>
     <div class="hp-tools" role="group" aria-label="Tools">
       <button type="button" data-tool="gouge">Gouge</button>
@@ -198,39 +229,29 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     </div>
     <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>
     <div class="hp-view" role="group" aria-label="View">
-      <button type="button" data-act="fit">Fit</button>
-      <button type="button" data-act="out" aria-label="Zoom out">&minus;</button>
-      <button type="button" data-act="in" aria-label="Zoom in">+</button>
+      <button type="button" data-act="frame">Reset view</button>
       <button type="button" data-act="cut" aria-pressed="false">See inside</button>
     </div>`;
   const $ = s => root.querySelector(s);
-  const cv = $('.hp-cv'), ctx = cv.getContext('2d'), readEl = $('.hp-read'), hintEl = $('.hp-hint');
-  const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]'), viewRow = $('.hp-view');
+  const readEl = $('.hp-read'), hintEl = $('.hp-hint');
+  const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]');
   const gritBtns = [...root.querySelectorAll('[data-grit]')], gritRow = $('.hp-grits'), cutBtn = $('[data-act="cut"]'), spinBtn = $('.hp-spin');
 
-  let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false, zoom = 1, centreZ = null;
-  let W = 1, H = 1, dpr = 1, sc = 40, z0 = 0;
-  let tip = { z: 0, r: 0 }, target = null, pid = null, caught = false, thinNote = false, last = 0, raf = 0, shown = false, lastText = '', lastHint = '';
+  let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false;
+  let tip = { z: 0, r: 0 }, target = null, pid = null, at = null, caught = false, thinNote = false, shown = false, lastText = '', lastHint = '';
+  const fingers = new Set();   // a second finger turns or zooms the view and ends the cut
 
+  const key = () => (mode === 'sand' ? 'sand' : tool);
+  const drilling = () => mode !== 'sand' && tool === 'drill';
   const rmaxOf = st => Math.max(st.rmax || 0, .5) * 1.15;
-  // Scale and window: fit the whole bar, then zoom about the centre.
-  function view(st) {
-    if (centreZ === null) centreZ = st.len / 2;
-    const rmax = rmaxOf(st);
-    const fit = Math.max(1, Math.min((W - PADL - PADR) / st.len, (H - AXY - PADB - OFF) / rmax));
-    sc = fit * zoom;
-    const visW = (W - PADL - PADR) / sc;
-    z0 = clamp(centreZ - visW / 2, Math.min(0, st.len - visW), Math.max(0, st.len - visW));
-  }
-  const X = z => PADL + (z - z0) * sc, Y = r => AXY + r * sc;
-  // The finger sits OFF px below the tip, so the finger never hides the cut. Finger at AXY + OFF is r = 0.
-  function aim(x, y, st) {
-    return { z: clamp(z0 + (x - PADL) / sc, 0, st.len), r: tool === 'drill' ? 0 : clamp((y - OFF - AXY) / sc, 0, rmaxOf(st)) };
-  }
-  function measure() {
-    W = Math.max(1, Math.round(cv.clientWidth)); H = Math.max(1, Math.round(cv.clientHeight));
-    dpr = Math.min(3, window.devicePixelRatio || 1);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const clear = (st, p) => ({ z: p.z, r: restOnSurface(st, key(), p).r });
+  // the tool starts just clear of the material, keeping its place along the bar
+  function park() {
+    const st = getState(), T = HAND_TOOLS[key()];
+    const z = clamp(tip.z || st.len / 2, 0, st.len), ic = clamp(Math.floor(z / st.dz), 0, st.radii.length - 1);
+    if (drilling()) tip = { z: drillTip(st), r: 0 };
+    else if (T?.side === 'in') tip = { z: st.len, r: Math.max(T.shank, st.bore[st.radii.length - 1] - .05) };
+    else tip = { z, r: st.radii[ic] + .15 };
   }
   function sync() {
     for (const b of toolBtns) { const on = mode === 'tool' && b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
@@ -238,162 +259,124 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand));
     for (const b of gritBtns) { const on = +b.dataset.grit === grit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     gritRow.hidden = !sand;
-    viewRow.hidden = sand; // sanding: the canvas keeps its height (see the note in handtools.css)
     cutBtn.classList.toggle('on', cutaway); cutBtn.setAttribute('aria-pressed', String(cutaway));
   }
-  function draw() {
-    if (!shown) return;
-    const st = getState();
-    view(st);
+  // readout and hint under the current tool
+  function show_(st) {
     const spinText = st.spinning ? 'Stop' : 'Run';
     if (spinBtn.textContent !== spinText) spinBtn.textContent = spinText;
-    const { radii, bore, dz, len } = st, N = radii.length;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = C.canvas; ctx.fillRect(0, 0, W, H);
-    ctx.setLineDash([6, 4]); ctx.strokeStyle = C.btnLine; ctx.beginPath(); ctx.moveTo(PADL, AXY); ctx.lineTo(W - PADR, AXY); ctx.stroke(); ctx.setLineDash([]);
-    // One column per pixel: outer surface is the largest radius, bore the smallest, of the slices in it.
-    const cols = Math.ceil(W), outer = new Float32Array(cols), inner = new Float32Array(cols).fill(-1);
-    const i0 = clamp(Math.floor(z0 / dz), 0, N - 1), i1 = clamp(Math.ceil((z0 + (W - PADL - PADR) / sc) / dz), 0, N - 1);
-    for (let i = i0; i <= i1; i++) {
-      const c = clamp(Math.floor(X((i + .5) * dz)), 0, cols - 1);
-      outer[c] = Math.max(outer[c], radii[i]);
-      inner[c] = inner[c] < 0 ? bore[i] : Math.min(inner[c], bore[i]);
-    }
-    for (let c = 0; c < cols; c++) {
-      if (inner[c] < 0 || outer[c] <= 0) continue;
-      const y0 = Y(inner[c]), y1 = Y(outer[c]);
-      ctx.fillStyle = C.cut; ctx.fillRect(c, y0, 1, y1 - y0);
-      if (cutaway && inner[c] > 0) { ctx.fillStyle = 'rgba(56,189,248,.22)'; ctx.fillRect(c, AXY, 1, y0 - AXY); }
-    }
-    // Tool tip, the finger guide and the finger.
-    const T = HAND_TOOLS[tool], tx = X(tip.z), ty = Y(tip.r), fy = ty + OFF, hw = Math.max(3, T.tip.w * sc);
-    ctx.setLineDash([3, 3]); ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx, fy); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = caught ? C.danger : C.acc;
-    if (T.tip.shape === 'round') { ctx.beginPath(); ctx.arc(tx, ty, Math.max(4, hw * .6), 0, Math.PI * 2); ctx.fill(); }
-    else ctx.fillRect(tx - hw, ty - 3, 2 * hw, 6);
-    if (pid !== null) { ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.arc(tx, fy, 7, 0, Math.PI * 2); ctx.stroke(); }
-    // Readouts: wall at the tip, and the hint line.
-    const ic = clamp(Math.floor(tip.z / dz), 0, N - 1), wall = radii[ic] - bore[ic];
-    const text = bore[ic] > 0 ? `Wall ${mm(wall, 1)} mm` : 'Solid';
+    const ic = clamp(Math.floor(tip.z / st.dz), 0, st.radii.length - 1), wall = st.radii[ic] - st.bore[ic];
+    const text = st.bore[ic] > 0 ? `Wall ${mm(wall, 1)} mm` : `Ø ${mm(st.radii[ic] * 2, 1)} mm`;
     if (text !== lastText) { lastText = text; readEl.textContent = text; }
-    readEl.classList.toggle('warn', bore[ic] > 0 && wall < WALL_MIN - 1e-9);
-    let h = mode === 'sand' ? `Sandpaper ${grit}: rub the outside.` : T.hint;
-    if (!st.spinning) h = 'Lathe stopped: place the tool, then start the lathe to cut.';
+    readEl.classList.toggle('warn', st.bore[ic] > 0 && wall < WALL_MIN - 1e-9);
+    let h = mode === 'sand' ? `Sandpaper ${grit}: drag along the bar.` : `${HAND_TOOLS[tool].hint} Drag on the lathe; two fingers turn the view.`;
+    if (!st.spinning) h = 'Lathe stopped: place the tool, then press Run to cut.';
     else if (caught) h = 'Catch: lift, then go in shallower.';
     else if (thinNote) h = 'Thin wall: under 1 mm.';
     if (h !== lastHint) { lastHint = h; hintEl.textContent = h; }
   }
-  // Sends one stroke piece to the host. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
-  function emit(st, dt) {
-    const sand = mode === 'sand', mat = st.wood ? 'wood' : 'steel';
-    let from, to;
-    if (!sand && tool === 'drill') {
-      from = { z: drillTip(st), r: 0 };
-      to = { z: Math.max(target.z, from.z - HAND_TOOLS.drill.rate[mat] * dt), r: 0 };
-    } else { from = tip; to = { ...target }; }
-    const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds: dt });
+  // One stroke piece. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
+  function send(from, to, seconds) {
+    const sand = mode === 'sand';
+    const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds });
     tip = to;
     if (res && res.thin) thinNote = true;
     if (res && res.catch) { caught = true; tip = from; }
   }
-  function frame(now) {
-    raf = 0;
-    if (!shown) return;
-    const st = getState(), dt = clamp((now - last) / 1000, 0, .05);
-    last = now;
+  function tick(dt) {
+    if (!shown) return null;
+    const st = getState();
     if (pid !== null && target) {
-      if (!st.spinning) tip = tool === 'drill' && mode !== 'sand' ? { z: drillTip(st), r: 0 } : { ...target };
-      else if (!caught) emit(st, dt);
+      if (!st.spinning) tip = drilling() ? { z: drillTip(st), r: 0 } : clear(st, target); // a still bar cannot be entered
+      else if (!caught) {
+        if (drilling()) {
+          const from = { z: drillTip(st), r: 0 }, rate = HAND_TOOLS.drill.rate[st.wood ? 'wood' : 'steel'];
+          send(from, { z: Math.max(target.z, from.z - rate * dt), r: 0 }, dt);
+        } else send(tip, { ...target }, dt);
+      }
     }
-    draw();
-    if (pid !== null) raf = requestAnimationFrame(frame);
+    show_(st);
+    const p = restOnSurface(st, key(), tip);
+    return { tool: key(), z: p.z / K, r: p.r / K, surface: p.surface / K, end: st.len / K, rest: st.rmax / K + .25, k: K };
   }
-  const endStroke = () => { pid = null; caught = false; thinNote = false; };
+  const endStroke = () => { pid = null; at = target = null; caught = false; thinNote = false; };
 
-  cv.addEventListener('pointerdown', e => {
-    if (!shown || pid !== null || e.button > 0) return;
-    const st = getState(); view(st);
-    const rc = cv.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top;
-    if (tip.z < z0 || tip.z > z0 + (W - PADL - PADR) / sc) { centreZ = clamp(tip.z, 0, st.len); view(st); }
+  host.addEventListener('pointerdown', e => {
+    if (!shown) return;
+    if (e.pointerType === 'touch') fingers.add(e.pointerId);
+    if (pid !== null || fingers.size > 1) return endStroke();
+    if (e.button > 0) return;
     pid = e.pointerId;
-    try { cv.setPointerCapture(pid); } catch (_) { /* synthetic pointer ids cannot be captured */ }
-    target = aim(x, y, st);
-    caught = false; thinNote = false;
-    tip = tool === 'drill' && mode !== 'sand' ? { z: drillTip(st), r: 0 } : { ...target };   // from = to: no line from the old spot
-    last = performance.now();
-    if (!raf) raf = requestAnimationFrame(frame);
+    try { host.setPointerCapture(pid); } catch (_) { /* synthetic pointer ids cannot be captured */ }
+    at = { x: e.clientX, y: e.clientY };
+    target = { ...tip };   // from the tool, not from the finger: touching never plunges
     e.preventDefault();
   });
-  cv.addEventListener('pointermove', e => {
-    if (e.pointerId !== pid) return;
-    const st = getState(), rc = cv.getBoundingClientRect();
-    target = aim(e.clientX - rc.left, e.clientY - rc.top, st);
+  host.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid || !target) return;
+    const st = getState(), o = toScreen(tip.z, tip.r), pz = toScreen(tip.z + 1, tip.r), pr = toScreen(tip.z, tip.r + 1);
+    const d = dragToBar(e.clientX - at.x, e.clientY - at.y, { x: pz.x - o.x, y: pz.y - o.y }, { x: pr.x - o.x, y: pr.y - o.y });
+    at = { x: e.clientX, y: e.clientY };
+    if (!d) return;
+    target.z = clamp(target.z + d.z, 0, st.len);
+    target.r = drilling() ? 0 : clamp(Math.max(target.r + d.r * RGAIN, tip.r - .3), 0, rmaxOf(st)); // never far ahead of the cut
   });
   const release = e => {
-    if (e.pointerId !== pid) return;
-    endStroke();
-    try { cv.releasePointerCapture(e.pointerId); } catch (_) { /* already released */ }
-    draw();
+    fingers.delete(e.pointerId);
+    if (e.pointerId === pid) endStroke();
   };
-  cv.addEventListener('pointerup', release);
-  cv.addEventListener('pointercancel', release);
-  cv.addEventListener('lostpointercapture', release);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) host.addEventListener(type, release);
 
   const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  root.addEventListener('keydown', e => {
+  function onKey(e) {
+    if (!shown) return;
     if (e.key === 'Escape') { e.stopPropagation(); onExit(); return; }
-    if (e.key === 'Enter' && e.target === cv) { e.preventDefault(); onSpin(); draw(); return; } // Enter on the canvas: Run or Stop
+    if (e.key === 'Enter' && e.target === host) { e.preventDefault(); onSpin(); return; } // Enter on the view: Run or Stop
     const d = STEP[e.key];
     if (!d) return;
     e.preventDefault(); e.stopPropagation();
-    const st = getState(), big = e.shiftKey ? 5 : 1, sand = mode === 'sand';
-    const drill = tool === 'drill' && !sand;
-    const from = drill ? { z: drillTip(st), r: 0 } : { ...tip };
-    const to = { z: clamp(from.z + d[0] * .05 * big, 0, st.len), r: drill ? 0 : clamp(from.r + d[1] * .02 * big, 0, rmaxOf(st)) };
+    const st = getState(), big = e.shiftKey ? 5 : 1;
+    const from = drilling() ? { z: drillTip(st), r: 0 } : { ...tip };
+    const to = { z: clamp(from.z + d[0] * .05 * big, 0, st.len), r: drilling() ? 0 : clamp(from.r + d[1] * .02 * big, 0, rmaxOf(st)) };
     caught = false;
-    let end = to;
-    if (st.spinning) {
-      const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds: .2 });
-      if (res && res.catch) { caught = true; end = from; } // lift, then go in shallower: the tool stays where it was
-      if (res && res.thin) thinNote = true;
-    }
-    tip = end;
-    draw();
-  });
+    if (st.spinning) send(from, to, .2); else tip = drilling() ? from : clear(st, to);
+  }
+  root.addEventListener('keydown', onKey);
+  host.addEventListener('keydown', onKey);
 
+  function setCutaway(on) { cutaway = on; onView(on); }
+  const inside = () => mode !== 'sand' && HAND_TOOLS[tool].side !== 'out';
   root.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || !root.contains(b)) return;
-    if (b.dataset.tool) { tool = b.dataset.tool; mode = 'tool'; if (tool === 'drill') tip = { z: drillTip(getState()), r: 0 }; }
-    else if (b.hasAttribute('data-sand')) mode = 'sand';
+    const wasInside = inside();
+    if (b.dataset.tool) {
+      tool = b.dataset.tool; mode = 'tool';
+      park();
+    }
+    else if (b.hasAttribute('data-sand')) { mode = 'sand'; park(); }
     else if (b.dataset.grit) { grit = +b.dataset.grit; mode = 'sand'; }
     else if (b.classList.contains('hp-done')) { onExit(); return; }
-    else if (b.classList.contains('hp-spin')) { onSpin(); draw(); return; }
-    else if (b.dataset.act === 'fit') { zoom = 1; centreZ = getState().len / 2; }
-    else if (b.dataset.act === 'in' || b.dataset.act === 'out') {
-      zoom = clamp(b.dataset.act === 'in' ? zoom * 1.25 : zoom / 1.25, 1, 8);
-      centreZ = clamp(tip.z, 0, getState().len);
-    }
-    else if (b.dataset.act === 'cut') { cutaway = !cutaway; onView(cutaway); }
-    sync(); draw();
+    else if (b.classList.contains('hp-spin')) { onSpin(); return; }
+    else if (b.dataset.act === 'frame') onReframe(inside());
+    else if (b.dataset.act === 'cut') setCutaway(!cutaway);
+    sync();
+    // inside work is hidden without the section view, and outside work is odd with it
+    if (inside() !== wasInside) { setCutaway(inside()); onReframe(inside()); sync(); }
   });
-
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { measure(); draw(); }).observe(cv);
-  else addEventListener('resize', () => { measure(); draw(); });
 
   return {
     show() {
       root.hidden = false; shown = true;
-      measure(); sync();
-      const st = getState();
-      if (tool === 'drill') tip = { z: drillTip(st), r: 0 };
-      draw();
+      fingers.clear(); endStroke();
+      tip = { z: getState().len / 2, r: 0 };
+      park(); onView(cutaway); sync(); show_(getState());
     },
     hide() {
       endStroke();
-      cancelAnimationFrame(raf); raf = 0;
       shown = false; root.hidden = true;
+      onView(false);
     },
-    draw,
+    tick, inside,
   };
 }

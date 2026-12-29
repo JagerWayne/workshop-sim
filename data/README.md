@@ -281,6 +281,20 @@ The hand tools in the Hand tools pad. The keys are `gouge`, `skew`, `parting`, `
 | `hand.<tool>.limit.wood` | cm | more than 0 | Deepest pass in wood before a catch. |
 | `hand.<tool>.limit.steel` | cm | more than 0 | Deepest pass in steel before a catch. |
 
+### Hand tool models: `handModel`
+
+The 3D look of the hand tools (`js/handmodels.js`). Colours are the materials; the lengths are the handle and the shank of the outside tools and the drill, in cm. The model draws them at the bar's scale, so a tool keeps its size against the bar.
+
+| Field | Unit / type | Allowed | Meaning |
+|---|---|---|---|
+| `handModel.wood` | colour | `#rrggbb` | The handle's colour. |
+| `handModel.brass` | colour | `#rrggbb` | The ferrule's colour (the brass collar at the handle). |
+| `handModel.steel` | colour | `#rrggbb` | The blade's and the shank's colour. |
+| `handModel.rest` | colour | `#rrggbb` | The tool rest's colour. |
+| `handModel.paper` | colour | `#rrggbb` | The sandpaper's colour. |
+| `handModel.handleLength` | cm | more than 0 | Length of the handle (and of the drill's handle). |
+| `handModel.shankLength` | cm | more than 0 | Length of the steel shank from the blade to the ferrule. |
+
 Example (one lathe tool, one cutter, one hand tool):
 
 ```json
