@@ -14,7 +14,7 @@ export function installExport(app) {
   // The cut-off piece is saved or thrown away; the stock in the chuck stays as it is either way.
   async function keepOrDiscard() {
     if (!lathe.offcut) return; // faced off the very end: nothing fell
-    const save = await ask('A piece was cut off. Save it or discard it?', 'Save', 'Discard');
+    const save = await ask('A piece was cut off. Save it or discard it?', 'Save', 'Discard', { destructive: 'no' });
     if (save) {
       s.savingOffcut = true; s.offcutExported = false;
       exportDialog.open();
@@ -26,7 +26,6 @@ export function installExport(app) {
   }
   // the machined part for export; wood gets its grain baked into a texture (STL has none, so it skips the bake)
   function makePart(format) {
-    s.offcutExported = s.savingOffcut;
     const piece = s.savingOffcut && lathe.offcut;
     const geometry = piece ? piece.clone() : lathe.partGeometry(), name = `${app.level().id}${lathe.wood ? '-wood' : ''}${piece ? '-cutoff' : ''}`;
     if (lathe.paint && format !== 'stl') {
@@ -39,8 +38,9 @@ export function installExport(app) {
     geometry.dispose();
     return { geometry: baked.geometry, textureCanvas: bakeFinish(baked.canvas, lathe.finish), name };
   }
-  const exportDialog = createExportDialog({ toast: app.toast, makePart });
+  // the cut-off piece counts as saved only once its file has downloaded
+  const exportDialog = createExportDialog({ toast: app.toast, makePart, saved: () => { s.offcutExported = s.savingOffcut; } });
   Object.assign(app, { keepOrDiscard, exportDialog });
 
-  $('#save-part').onclick = () => { if (s.empty) return app.toast('Put stock in the chuck first.'); s.savingOffcut = false; exportDialog.open(); };
+  $('#save-part').onclick = () => { if (s.empty) return app.toast('Put stock in the chuck first.', 'warn'); s.savingOffcut = false; exportDialog.open(); };
 }

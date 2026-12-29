@@ -177,8 +177,11 @@ export function createPanel({ canvas, keys, lathe, level }) {
     key(k);
   });
 
-  // one notch of the wheel; up raises the value, or moves to the item above
+  // one notch of the wheel; up raises the value, or moves to the item above. aria-valuenow counts the notches.
+  let notches = 0;
   function turn(by) {
+    notches += by;
+    document.querySelector('#wheel').setAttribute('aria-valuenow', notches);
     if (axis !== 'menu') driveAxis(by);
     else if (screen === 'set') SETTINGS[cursor][2](by);
     else if (screen === 'jog') jog(cursor, by);

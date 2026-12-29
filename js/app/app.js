@@ -43,13 +43,21 @@ export function createApp(levels) {
   app.isLathe = () => app.level().machine === 'lathe';
   app.engine = () => (app.isLathe() ? app.lathe : app.mill);
 
+  // kind: info, ok, warn or error. Warn and error stay longer, and any toast is tapped away. Holding it keeps it up.
   let toastTimer;
-  app.toast = msg => {
-    if ($('#toast').textContent !== msg) $('#toast').textContent = msg; // repeats would flood screen readers
-    $('#toast').classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, DATA.ui.toast.ms);
+  const toastEl = $('#toast'), toastMs = { info: DATA.ui.toast.ms, ok: DATA.ui.toast.ms, warn: DATA.ui.toast.warnMs, error: DATA.ui.toast.errorMs };
+  const hideToast = () => { clearTimeout(toastTimer); toastEl.classList.remove('show'); toastEl.textContent = ''; };
+  const startToastTimer = () => { clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, toastMs[toastEl.dataset.kind] ?? DATA.ui.toast.ms); };
+  app.toast = (msg, kind = 'info') => {
+    if (toastEl.textContent !== msg) toastEl.textContent = msg; // repeats would flood screen readers
+    toastEl.dataset.kind = kind;
+    toastEl.classList.add('show');
+    startToastTimer();
   };
+  toastEl.addEventListener('click', hideToast);
+  toastEl.addEventListener('pointerdown', () => clearTimeout(toastTimer)); // hold: keep it up
+  toastEl.addEventListener('pointerup', () => { if (toastEl.classList.contains('show')) startToastTimer(); });
+  toastEl.addEventListener('pointercancel', () => { if (toastEl.classList.contains('show')) startToastTimer(); });
   app.showCash = () => { $('#score').textContent = app.progress.score; $('#cash').textContent = app.progress.cash; };
   return app;
 }

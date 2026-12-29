@@ -12,7 +12,7 @@ export function installFreeStock(app) {
 
   // the chucking scene: the stock is fitted to the chuck before it can be cut (free mode only)
   app.chuck = createChucking({ lathe, camera, controls, view, toast: app.toast, rebuild: () => app.rebuildMachine(), done: chuckDone });
-  const busyChucking = () => app.chuck.active && (app.toast('Finish chucking the stock first: Done or Skip.'), true);
+  const busyChucking = () => app.chuck.active && (app.toast('Finish chucking the stock first: Done or Skip.', 'warn'), true);
   function startChucking() {
     app.held.clear();
     closeSheet();
@@ -30,7 +30,7 @@ export function installFreeStock(app) {
   }
   async function startFree({ len, r, part, model, name, wood = false }) {
     if (busyChucking()) return;
-    if (app.hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode')) return;
+    if (app.hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode', 'Cancel', { destructive: true })) return;
     let profile = [{ z0: 0, z1: len, r0: r, r1: r }];
     if (part) {
       // a shorter part is turned from a full-diameter bar at the chuck end
@@ -48,7 +48,7 @@ export function installFreeStock(app) {
   }
   async function exitFree() {
     if (busyChucking()) return;
-    if (app.hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode')) return;
+    if (app.hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode', 'Cancel', { destructive: true })) return;
     s.free = null;
     lathe.setStock(DATA.stock.default.len, DATA.stock.default.radius);
     app.rebuildMachine();

@@ -36,12 +36,15 @@ export function setChipValues(values) {
   }
 }
 
-// Resolves true for the confirm button, false for the other button, null when dismissed with Escape.
-export function ask(message, okLabel, noLabel = 'Cancel') {
+// Resolves true for the confirm button, false for the other button, null when dismissed (Escape or a tap outside).
+// destructive: true marks the confirm button as the one that throws work away; 'no' marks the other button.
+export function ask(message, okLabel, noLabel = 'Cancel', { destructive = false } = {}) {
   const dlg = $('#confirm');
   $('#confirm-msg').textContent = message;
   $('#confirm-yes').textContent = okLabel;
+  $('#confirm-yes').className = destructive === true ? 'danger' : 'primary';
   $('#confirm [value=no]').textContent = noLabel;
+  $('#confirm [value=no]').className = destructive === 'no' ? 'danger' : '';
   dlg.returnValue = '';
   dlg.showModal();
   return new Promise(resolve => {
@@ -67,6 +70,13 @@ export function initUI() {
     chip.onclick = () => (openKey === chip.dataset.sheet ? closeSheet() : openSheet(chip.dataset.sheet));
   }
   $('#sheet-close').onclick = closeSheet;
+
+  // a tap on the backdrop (outside the box) cancels a confirm, as Escape does
+  const confirm = $('#confirm');
+  confirm.addEventListener('click', e => {
+    const r = confirm.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) confirm.close();
+  });
 
   const menu = $('#menu');
   $('#menu-btn').onclick = () => { $('#menu-btn').setAttribute('aria-expanded', 'true'); menu.showModal(); };

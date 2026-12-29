@@ -8,24 +8,34 @@ const $ = s => document.querySelector(s);
 // the choices and their labels are data/ui.json freeMode
 const SHAPES = DATA.ui.freeMode.shapes, AXES = DATA.ui.freeMode.axes, MODEL_AXES = DATA.ui.freeMode.modelAxes, MATERIALS = DATA.ui.freeMode.materials;
 
-// one row of chips; onPick gets the value, and the row marks the chosen one
+// one row of chips; onPick gets the value, and the row marks the chosen one. The buttons are built once for a given set
+// of choices and only their state changes after that, so a click keeps focus on the chip that was clicked.
 function chipRow(sel, entries, current, onPick) {
-  const row = $(sel);
-  row.replaceChildren();
-  for (const [value, text] of entries) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = text;
-    b.setAttribute('aria-pressed', value === current);
-    b.classList.toggle('on', value === current);
-    b.onclick = () => { onPick(value); chipRow(sel, entries, value, onPick); };
-    row.append(b);
+  const row = $(sel), key = entries.map(([v]) => v).join('|');
+  if (row.dataset.key !== key) {
+    row.replaceChildren();
+    row.dataset.key = key;
+    for (const [value, text] of entries) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      b.dataset.v = value;
+      row.append(b);
+    }
+  }
+  for (const b of row.children) {
+    b.onclick = () => onPick(b.dataset.v);
+    const on = b.dataset.v === String(current);
+    b.setAttribute('aria-pressed', on);
+    b.classList.toggle('on', on);
   }
 }
 
 export function createFreeDialog({ onStart, toast }) {
-  const st = { shape: 'round', len: 80, dia: 30, h: 30, axis: 'auto', flip: false, text: null, part: null, tri: null, model: null, mat: 'steel' };
+  const st = { shape: 'round', len: 80, dia: 30, h: 30, axis: 'auto', flip: false, text: null, part: null, tri: null, model: null, mat: 'steel', busy: false, reads: 0 };
   const dlg = $('#free');
+  // a read that is still going is dropped when the dialog is opened, a file is removed, or another read starts
+  const stopReading = () => { st.reads++; st.busy = false; };
 
   const refresh = () => {
     chipRow('#free-shape', SHAPES, st.shape, v => { st.shape = v; refresh(); });
@@ -34,6 +44,10 @@ export function createFreeDialog({ onStart, toast }) {
     chipRow('#free-axis', st.tri ? MODEL_AXES : AXES, st.axis, v => { st.axis = v; st.tri ? shape() : parse(); });
     $('#free-size').hidden = !!st.tri; // a model brings its own size
     $('#free-shape').hidden = !!st.tri || st.text != null; // drawings are turned from round bar
+    const hasPart = !!st.tri || st.text != null; // a plain bar has no axis or flip
+    $('#free-axis').hidden = !hasPart;
+    $('#free-flip').parentElement.hidden = !hasPart;
+    $('#free-remove').hidden = !hasPart;
     chipRow('#free-mat', st.model?.coloured ? [['own', 'Model colours'], ...MATERIALS] : MATERIALS, st.mat, v => { st.mat = v; refresh(); });
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
@@ -52,13 +66,15 @@ export function createFreeDialog({ onStart, toast }) {
   function checkFit() {
     const part = st.part, start = $('#free-start');
     let why = st.tri ? '' : sizeProblem();
-    if (why) {} else if (st.text != null && !part) why = 'This SVG could not be read. Import another file.'; // never start plain stock by mistake
+    for (const id of ['#free-len', '#free-dia', '#free-h']) $(id).setAttribute('aria-invalid', String(!st.tri && !!sizeProblem()));
+    if (st.busy) why = 'Reading the model…'; // Start stays off until the file has been read
+    else if (why) {} else if (st.text != null && !part) why = 'This SVG could not be read. Import another file.'; // never start plain stock by mistake
     else if (part) {
       if (part.length * 10 > st.len + 1e-6) why = `The part is ${Math.round(part.length * 100) / 10} mm long. Choose a longer stock.`;
       else if (part.maxRadius * 20 > st.dia + 1e-6) why = `The part is Ø${Math.round(part.maxRadius * 200) / 10} mm. Choose a thicker stock.`;
       else if (part.maxRadius * 20 > 250 + 1e-6) why = 'The part is wider than the 25 cm limit.';
     }
-    if (st.tri) why = st.model ? '' : 'This model cannot be used. Try another axis or file.';
+    if (st.tri && !st.busy) why = st.model ? '' : 'This model cannot be used. Try another axis or file.';
     start.disabled = !!why;
     const m = st.model;
     $('#free-fit').textContent = why || (m ? `Model stock: ${Math.round(m.length * 100) / 10} mm long, Ø${Math.round(m.radius * 200) / 10} mm.${m.scale < 1 ? ` Shrunk to ${Math.round(m.scale * 100)}% to fit the lathe.` : ''} Hollows and undercuts are filled in.${m.coloured ? '' : ' The file has no colours: choose a material.'}`
@@ -99,7 +115,14 @@ export function createFreeDialog({ onStart, toast }) {
     Object.assign(st, { text: null, part: null, tri: null, model: null, axis: 'auto', flip: false, mat: 'own', name });
     $('#free-name').textContent = name;
     $('#free-warn').textContent = 'Reading the model…';
-    try { st.tri = await readModel(files); } catch (err) { st.mat = 'steel'; refresh(); $('#free-warn').textContent = err.message || 'This file could not be read.'; return; }
+    const read = ++st.reads;
+    st.busy = true; refresh();
+    let tri = null, err = null;
+    try { tri = await readModel(files); } catch (e) { err = e; }
+    if (read !== st.reads) return; // cancelled, removed or replaced while reading
+    st.busy = false;
+    if (err) { st.mat = 'steel'; st.name = ''; refresh(); $('#free-name').textContent = ''; $('#free-warn').textContent = err.message || 'This file could not be read.'; return; }
+    st.tri = tri;
     shape();
   };
 
@@ -109,7 +132,12 @@ export function createFreeDialog({ onStart, toast }) {
     if (!file) return;
     st.name = file.name;
     st.tri = null; st.model = null; if (st.mat === 'own') st.mat = 'steel';
-    st.text = await file.text();
+    const read = ++st.reads;
+    st.busy = true; refresh();
+    const text = await file.text();
+    if (read !== st.reads) return;
+    st.busy = false;
+    st.text = text;
     st.axis = 'auto'; st.flip = false;
     parse();
     e.target.value = ''; // picking the same file again must fire again
@@ -125,9 +153,20 @@ export function createFreeDialog({ onStart, toast }) {
     onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : 'Free stock', wood: st.mat === 'wood' });
   };
   $('#free-cancel').onclick = () => dlg.close();
+  // Remove: drops the imported file; the focus moves to the import buttons, since Remove hides itself
+  $('#free-remove').onclick = () => {
+    stopReading();
+    Object.assign(st, { text: null, part: null, tri: null, model: null, axis: 'auto', flip: false, name: '' });
+    if (st.mat === 'own') st.mat = 'steel';
+    $('#free-name').textContent = '';
+    $('#free-warn').textContent = '';
+    refresh();
+    $('#free-svg-btn').focus();
+  };
 
   return {
     open() {
+      stopReading();
       st.text = null; st.part = null; st.tri = null; st.model = null; st.axis = 'auto'; st.flip = false; st.mat = 'steel';
       $('#free-warn').textContent = '';
       $('#free-name').textContent = '';

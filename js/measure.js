@@ -117,13 +117,19 @@ export function createMeasure({ panel, group, surface, ready }) {
   const markMode = chooser(modeRow, MODES, k => { st.mode = k; });
   const posRow = el('div', panel, { className: 'ms-row' });
   const slider = el('input', posRow, { type: 'range', min: 0, max: maxMM(), step: .1, oninput: () => setPos(+slider.value) }, { 'aria-label': 'Position in millimetres' });
-  const out = el('output', posRow, { className: 'ms-pos' });
+  const out = el('output', posRow, { className: 'ms-pos', id: 'ms-pos' });
   const ptRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Point to move' });
   const markPt = chooser(ptRow, [[0, 'A', 'Point A'], [1, 'B', 'Point B']], k => { st.active = k; });
   const fineRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Fine adjust' });
   [[-1, '−1', 'Minus 1 mm'], [-.1, '−0.1', 'Minus 0.1 mm'], [.1, '+0.1', 'Plus 0.1 mm'], [1, '+1', 'Plus 1 mm']]
     .forEach(([d, t, aria]) => btn(fineRow, t, () => setPos(st.pos[st.active] + d), aria));
-  const scroll = el('div', panel, { className: 'ms-scale' }, { tabindex: 0, role: 'img', 'aria-label': 'Instrument scale' });
+  // arrows move the active point (0.1 mm, Shift 1 mm); Enter shows or hides the value
+  const scroll = el('div', panel, { className: 'ms-scale' }, { tabindex: 0, role: 'img', 'aria-label': 'Instrument scale', 'aria-describedby': 'ms-pos' });
+  scroll.addEventListener('keydown', e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); setPos(st.pos[st.active] + step * (e.shiftKey ? 1 : .1)); return; }
+    if (e.key === 'Enter') { e.preventDefault(); st.valueOn = !st.valueOn; refresh(); }
+  });
   const valRow = el('div', panel, { className: 'ms-row ms-val' });
   const valBtn = btn(valRow, 'Show value', () => { st.valueOn = !st.valueOn; refresh(); });
   const big = el('b', valRow), small = el('small', valRow);
@@ -169,7 +175,11 @@ export function createMeasure({ panel, group, surface, ready }) {
     const hasScale = mm !== null && !text && k.scale;
     scroll.innerHTML = hasScale ? SCALES[k.scale](mm) : '';
     // Aligned mark F+n sits at (n+2)*PX in the strip (base = F-2): centre it, so the user only scrolls for other readings.
-    if (hasScale && k.scale === 'vernier') scroll.scrollLeft = (Math.round(mm * 50) % 50 + 2) * PX - scroll.clientWidth / 2;
+    // The SVG is drawn smaller than PX (CSS height over its viewBox height), so the offset is scaled the same way.
+    if (hasScale && k.scale === 'vernier') {
+      const sc = scroll.querySelector('svg').getBoundingClientRect().height / 96;
+      scroll.scrollLeft = ((Math.round(mm * 50) % 50 + 2) * PX) * sc - scroll.clientWidth / 2;
+    }
     const shown = text || (mm === null ? '' : `${mm.toFixed(k.dec)} mm`);
     big.textContent = st.valueOn ? shown : '';
     small.textContent = st.valueOn && mm !== null && !text ? `${(mm / 10).toFixed(k.dec + 1)} cm` : '';
@@ -193,6 +203,8 @@ export function createMeasure({ panel, group, surface, ready }) {
   refresh();
 
   return {
+    // focus after a user switches to this tab: its first control
+    focus() { toolRow.querySelector('button')?.focus({ preventScroll: true }); },
     show(on) {
       panel.hidden = !on;
       gauge.visible = on;

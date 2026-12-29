@@ -33,8 +33,8 @@
   <div id="topbox"><div id="topscreen" role="img" aria-label="Top-down view of the tool"></div></div>
   <div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
   <div id="start" hidden role="group" aria-labelledby="start-title">
-    <p id="start-title">The bare chuck is empty. Put stock in it to start.</p>
-    <div class="start-row"><button type="button" id="start-free" class="primary">Free stock</button><button type="button" id="start-order">Order</button></div>
+    <p id="start-title" aria-live="polite">The bare chuck is empty. Put stock in it to start.</p>
+    <div class="start-row"><button type="button" id="start-free" class="primary">Free stock</button><button type="button" id="start-order">Load first order</button></div>
   </div>
   <div id="readout">
     <div id="dro-panel" role="group" aria-label="Digital readout"></div>
@@ -178,7 +178,7 @@
 <dialog id="menu" aria-labelledby="menu-title">
   <div class="dlg-head"><h2 id="menu-title">Menu</h2><button type="button" id="menu-close" class="icon" aria-label="Close menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="menu-list">
-    <button type="button" id="blueprint-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>Blueprint</button>
+    <button type="button" id="blueprint-btn" data-close autofocus><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>Blueprint</button>
     <button type="button" id="mesh-btn" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Mesh</button>
     <button type="button" id="mute-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
     <button type="button" id="lamp-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
@@ -218,11 +218,11 @@
     <p class="menu-note">Free mode pays nothing and is not saved. Pick a bar, import an SVG drawing of a part, or load your own 3D model to cut.</p>
     <div class="free-row" id="free-shape" role="group" aria-label="Stock shape"></div>
     <div class="free-row free-dims" id="free-size">
-      <label>Length mm<input type="number" id="free-len" inputmode="decimal" min="10" max="1000" step="any" value="80"></label>
-      <label><span id="free-dia-label">Diameter mm</span><input type="number" id="free-dia" inputmode="decimal" min="5" max="250" step="any" value="30"></label>
-      <label id="free-h-field">Height mm<input type="number" id="free-h" inputmode="decimal" min="5" max="250" step="any" value="30"></label>
+      <label>Length mm<input type="number" id="free-len" inputmode="decimal" min="10" max="1000" step="any" value="80" aria-describedby="free-fit"></label>
+      <label><span id="free-dia-label">Diameter mm</span><input type="number" id="free-dia" inputmode="decimal" min="5" max="250" step="any" value="30" aria-describedby="free-fit"></label>
+      <label id="free-h-field">Height mm<input type="number" id="free-h" inputmode="decimal" min="5" max="250" step="any" value="30" aria-describedby="free-fit"></label>
     </div>
-    <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span></div>
+    <div class="free-row"><button type="button" id="free-svg-btn">Import SVG drawing</button><span id="free-name"></span><button type="button" id="free-remove" hidden>Remove</button></div>
     <input type="file" id="free-file" accept=".svg,image/svg+xml" hidden>
     <div class="free-row"><button type="button" id="free-model-btn">Import 3D model (STL, OBJ, GLB, 3MF)</button></div>
     <input type="file" id="free-model" accept=".stl,.obj,.glb,.3mf,.mtl,.png,.jpg,.jpeg" multiple hidden>
@@ -246,6 +246,7 @@
       <label class="export-opt"><input type="radio" name="fmt" value="stl" aria-describedby="fmt-stl"> <b>STL</b><small id="fmt-stl">Millimetres, shape only. STL has no texture.</small></label>
     </fieldset>
     <p class="menu-note" id="export-busy" role="status" aria-live="polite"></p>
+    <p class="menu-note export-err" id="export-err" role="alert" hidden></p>
     <div class="dlg-actions"><button type="button" id="export-cancel">Cancel</button><button type="button" id="export-go" class="primary">Export</button></div>
   </form>
 </dialog>

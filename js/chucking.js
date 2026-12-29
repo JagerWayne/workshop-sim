@@ -104,7 +104,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
   function refresh() {
     if (!st.active) return;
     const ax = logicalAxis(), tight = tightAll(st.a.slice(0, st.n));
-    for (const b of document.querySelectorAll('#ch-type button')) b.setAttribute('aria-pressed', b.dataset.n === String(st.n));
+    for (const b of document.querySelectorAll('#ch-type button')) { const on = b.dataset.n === String(st.n); b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); }
     const jawRow = $('#ch-jaws');
     jawRow.hidden = st.n === 3;
     $('#ch-key3').hidden = st.n !== 3;
@@ -206,6 +206,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     $('#lathe-panel').hidden = true; $('#actions').hidden = true; $('#chuck-panel').hidden = false;
     refresh();
     toast('Chuck the stock: turn each jaw screw with the key, then Done.');
+    $('#ch-tighten').focus({ preventScroll: true }); // the first action of the step
   }
   function update(dt) {
     if (!st.active) return;
@@ -247,6 +248,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     st.cam = null;
     if (st.saved) { camera.position.copy(st.saved.pos); controls.target.copy(st.saved.target); }
     done({ n: st.n, clamp: clampOut, axis: snapped ? null : axis, offset: snapped ? 0 : offsetMm(axis) });
+    $('#tab-panel').focus({ preventScroll: true }); // done() opens the control screen: focus its tab, which is visible there
   }
 
   // controls

@@ -98,8 +98,9 @@ export function installCutPanel(app) {
     frame(); // switching tabs and back in one step is invisible to the ResizeObserver
   }
   $('#tab-panel').onclick = openPanel;
-  $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); };
-  $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); };
+  // a tab the user picks moves focus to the first control of its pane
+  $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); $('.chip')?.focus({ preventScroll: true }); };
+  $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); app.measure.focus(); };
   $('#stop-spindle').onclick = () => {
     lathe.stopCycle();
     setRpm(0);

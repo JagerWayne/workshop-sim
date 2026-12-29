@@ -24,14 +24,14 @@ export function installHand(app) {
     getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.wood }),
     onStroke: stroke => handStroke(stroke),
     onView: on => { lathe.cutaway = on; lathe.dirty = true; },
-    onExit: () => closeHand(),
+    onExit: () => { closeHand(); $('#hand-btn').focus(); }, // Done or Escape: focus goes back to the button that opened the pad
     onSpin: () => $('#p-spin').click(),
   });
   function openHand() {
     if (app.busyChucking()) return;
-    if (s.empty) return app.toast('Put stock in the chuck first.');
+    if (s.empty) return app.toast('Put stock in the chuck first.', 'warn');
     const why = handWhy();
-    if (why) return app.toast(why);
+    if (why) return app.toast(why, 'warn');
     app.held.clear();
     closeSheet();
     lathe.stopCycle();

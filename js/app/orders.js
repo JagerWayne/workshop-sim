@@ -17,6 +17,7 @@ export function installOrders(app) {
     lathe.setEmpty(on);
     for (const el of [$('#cut-tab'), $('#panel-tab'), $('#measure-tab'), $('#actions')]) el.inert = on;
     $('#start').hidden = !on;
+    $('#topbox').hidden = on || !isLathe();
     if (on) { app.setRpm(0); $('#order').textContent = 'No stock in the chuck'; }
   }
   function loadOrder() {
@@ -30,7 +31,7 @@ export function installOrders(app) {
     mill.group.visible = !isLathe();
     $('#lathe-panel').hidden = !isLathe();
     $('#mill-panel').hidden = isLathe();
-    $('#topbox').hidden = !isLathe();
+    $('#topbox').hidden = !isLathe() || s.empty; // the top view sits under the empty-start card otherwise
     $('#save-part').hidden = !isLathe();
     $('#heat').hidden = !isLathe();
     $('#legend').hidden = true;
@@ -57,14 +58,14 @@ export function installOrders(app) {
   $('#next-btn').onclick = async () => {
     if (app.busyChucking()) return;
     if (s.free) return app.exitFree();
-    if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order')) return;
+    if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order', 'Cancel', { destructive: true })) return;
     s.index = (s.index + 1) % levels.length;
     setEmpty(false);
     loadOrder();
   };
   $('#reset').onclick = async () => {
     if (app.busyChucking()) return;
-    if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock')) return;
+    if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock', 'Cancel', { destructive: true })) return;
     if (!isLathe()) return app.restart();
     const centre = lathe.center;
     lathe.reset();

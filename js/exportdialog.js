@@ -12,11 +12,13 @@ function download(blob, name) {
 
 const LABELS = { '3mf': '3MF', obj: 'OBJ', glb: 'GLB', stl: 'STL' };
 
-// makePart(format) -> { geometry, textureCanvas?, name }: the machined part in cm, built only when asked for
-export function createExportDialog({ toast, makePart }) {
+// makePart(format) -> { geometry, textureCanvas?, name }: the machined part in cm, built only when asked for.
+// saved() runs once the file is downloaded, before the dialog closes (the caller reads its result on close).
+export function createExportDialog({ toast, makePart, saved = () => {} }) {
   const dlg = document.querySelector('#export');
   const go = document.querySelector('#export-go');
   const status = document.querySelector('#export-busy');
+  const err = document.querySelector('#export-err'); // inside the dialog: a toast is hidden behind the modal
   let job = 0, busy = false;
   const setBusy = on => {
     busy = on;
@@ -28,11 +30,13 @@ export function createExportDialog({ toast, makePart }) {
   const tick = () => new Promise(r => setTimeout(r, 50)); // lets the busy state paint before the heavy work
 
   dlg.addEventListener('close', () => { job++; setBusy(false); status.textContent = ''; }); // closing cancels
+  const fail = msg => { err.textContent = msg; err.hidden = false; };
   document.querySelector('#export-cancel').onclick = () => dlg.close();
   go.onclick = async () => {
     const format = dlg.querySelector('input[name=fmt]:checked').value;
     const id = ++job;
-    let part = null;
+    let part = null, failed = false;
+    err.hidden = true; err.textContent = '';
     setBusy(true);
     status.textContent = `Building the ${LABELS[format]} file…`;
     try {
@@ -41,14 +45,21 @@ export function createExportDialog({ toast, makePart }) {
       const { blob, filename } = await exportPart(part.geometry, format, { name: part.name, textureCanvas: part.textureCanvas });
       if (id !== job) return; // cancelled while building: nothing is downloaded
       download(blob, filename);
+      saved();
       dlg.close();
       toast(`Saved ${filename}`);
     } catch (e) {
-      if (id === job) { status.textContent = ''; toast(`Export failed: ${e.message}. Try again or pick another format.`); }
+      if (id === job) {
+        status.textContent = '';
+        fail(`Export failed: ${e.message}. Pick another format or try again.`);
+        toast(`Export failed: ${e.message}.`, 'error');
+        failed = true;
+      }
     } finally {
       part?.geometry.dispose();
       if (id === job && busy) { setBusy(false); status.textContent = ''; }
+      if (failed && id === job) go.focus(); // after the button is enabled again: a disabled button cannot take focus
     }
   };
-  return { open() { status.textContent = ''; setBusy(false); dlg.showModal(); } };
+  return { open() { status.textContent = ''; err.hidden = true; err.textContent = ''; setBusy(false); dlg.showModal(); } };
 }
