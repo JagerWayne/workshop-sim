@@ -218,6 +218,17 @@ export function selfCheck() {
   ok(d && Math.abs(d.z - .5) < 1e-9 && Math.abs(d.r + .2) < 1e-9, 'drag does not map back to the bar');
   ok(dragToBar(5, 5, { x: 40, y: 0 }, { x: 20, y: .1 }) === null, 'edge-on view accepted');
   // the drawn tool stays outside the material, inside the bore for inside tools
+  { // sandpaper over a groove and a ridge: never below the bar under it, and down in the groove where it fits
+    const s = bar(), dz = s.dz, z = 4;
+    for (let i = 0; i < s.radii.length; i++) { const v = (i + .5) * dz; if (v > 3.95 && v < 4.05) s.radii[i] = 1; if (v > 4.1 && v < 4.12) s.radii[i] = 1.8; }
+    const p = stripProfile(s.radii, dz, z), n = p.length - 1;
+    let under = true;
+    for (let i = Math.ceil((z - SAND_W / 2) / dz); (i + .5) * dz < z + SAND_W / 2; i++) {
+      const u = ((i + .5) * dz - (z - SAND_W / 2)) / SAND_W * n, a = Math.min(n - 1, Math.floor(u));
+      under &&= p[a] + (p[a + 1] - p[a]) * (u - a) >= s.radii[i] - 1e-9;
+    }
+    ok(under && p[n / 2] < 1.2 && Math.abs(Math.max(...p) - 1.8) < 1e-6, 'sandpaper does not follow the shape under it');
+  }
   ok(Math.abs(restOnSurface(bar(), 'gouge', { z: 4, r: .2 }).r - 1.5) < .01, 'gouge drawn inside the bar');
   ok(Math.abs(restOnSurface(bar(1.5, .5), 'hollow', { z: 4, r: 1.2 }).r - .5) < .01, 'hollowing tool drawn inside the wall');
   // holder angle: 0 degrees is the straight tip; a turned edge cuts on the side it leans to; random turns keep radii >= bore
@@ -251,6 +262,19 @@ export function dragToBar(dx, dy, ez, er) {
   const det = ez.x * er.y - er.x * ez.y;
   if (Math.abs(det) < .15 * Math.hypot(ez.x, ez.y) * Math.hypot(er.x, er.y)) return null;
   return { z: (dx * er.y - er.x * dy) / det, r: (ez.x * dy - dx * ez.y) / det };
+}
+
+// Radii under the sandpaper, at n+1 points across its width w: the paper is flexible, so it follows the shape.
+// Each point takes the highest slice for one step either side, so the straight runs between points never dip into the bar.
+export const SAND_W = .4;
+export function stripProfile(radii, dz, z, w = SAND_W, n = 32) {
+  const N = radii.length, step = w / n, at = v => clamp(Math.floor(v / dz), 0, N - 1);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const c = z - w / 2 + i * step;
+    let r = 0;
+    for (let k = at(c - step), end = at(c + step); k <= end; k++) r = Math.max(r, radii[k]);
+    return r;
+  });
 }
 
 // Where the tool is drawn: at the commanded point, but never inside the material.
@@ -412,7 +436,8 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     }
     show_(st);
     const p = restOnSurface(st, key(), tip, angle);
-    return { tool: key(), z: p.z / K, r: p.r / K, surface: p.surface / K, end: st.len / K, rest: st.rmax / K + .25, k: K, angle };
+    const strip = key() === 'sand' ? stripProfile(st.radii, st.dz, p.z).map(r => r / K) : undefined;
+    return { strip, tool: key(), z: p.z / K, r: p.r / K, surface: p.surface / K, end: st.len / K, rest: st.rmax / K + .25, k: K, angle };
   }
   const endStroke = () => { pid = null; at = target = null; caught = false; thinNote = false; };
   // turns an outside tool in its holder, 5 degrees a press; the tip lifts clear of the new outline

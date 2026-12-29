@@ -9,6 +9,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DATA, plain } from './data.js';
 import { HAND_TOOLS } from './config.js';
+import { SAND_W } from './handtools.js';
 
 const HM = plain(DATA.tools.handModel);
 const MAT = {
@@ -20,7 +21,7 @@ const MAT = {
   ink: new THREE.MeshStandardMaterial({ color: DATA.tools.hand.marker.color, roughness: .4 }), // the blue marker's body
 };
 // Fixed proportions, in cm (scaled by 1 / k like the rest). Blade = the cutting part; handle profile = [radius, fraction of length].
-const BLADE_L = .5, BLADE_H = .5, FERRULE_L = .35, FERRULE_R = .24, SHANK_R = .13, REST_TOP = -.3, REST_R = .12, SAND_W = .4;
+const BLADE_L = .5, BLADE_H = .5, FERRULE_L = .35, FERRULE_R = .24, SHANK_R = .13, REST_TOP = -.3, REST_R = .12;
 const BIT_L = 2.5; // drill bit length, cm, in the standalone model
 const HANDLE = [[0, 0], [.22, 0], [.3, .08], [.42, .3], [.36, .55], [.42, .8], [.3, .92], [.3, .97], [0, 1]];
 
@@ -79,10 +80,10 @@ function pen(u, w) {
   return g;
 }
 
-// Sandpaper strip: an arc of the bar's front, unit radius and length, scaled to the bar and the strip width.
+// Sandpaper strip: an arc of the bar's front, unit radius and length. Each ring of vertices takes the bar's radius there.
 const sandGeo = (() => {
   const half = Math.PI / 3;
-  return new THREE.CylinderGeometry(1, 1, 1, 32, 1, true, -half, 2 * half).rotateZ(Math.PI / 2);
+  return new THREE.CylinderGeometry(1, 1, 1, 32, 32, true, -half, 2 * half).rotateZ(Math.PI / 2);
 })();
 
 // The tool rest: bar parallel to X, on a post standing on the bed ways (y = -2.9), with a base. Built per k.
@@ -230,7 +231,8 @@ export function createHandModels(parent) {
   const root = new THREE.Group();
   parent.add(root);
   let holder = null, built = 0, parts = {}, sigs = {}, restG = null;
-  const sand = new THREE.Mesh(sandGeo, MAT.paper);
+  const sand = new THREE.Mesh(sandGeo.clone(), MAT.paper);
+  sand.frustumCulled = false; // its shape changes under the fingers
   sand.castShadow = true; sand.receiveShadow = true;
   sand.visible = false;
   root.add(sand);
@@ -270,9 +272,15 @@ export function createHandModels(parent) {
       if (restG) restG.visible = false;
       if (!s) return;
       if (s.tool === 'sand') {
-        const w = SAND_W / s.k, R = s.surface * 1.02 + .005;
+        const base = sandGeo.attributes.position, pos = sand.geometry.attributes.position, n = s.strip.length - 1;
+        for (let i = 0; i < pos.count; i++) {
+          const R = s.strip[Math.round((base.getX(i) + .5) * n)] * 1.005 + .005;
+          pos.setXYZ(i, base.getX(i), base.getY(i) * R, base.getZ(i) * R);
+        }
+        pos.needsUpdate = true;
+        sand.geometry.computeVertexNormals();
         sand.position.set(s.z, 0, 0);
-        sand.scale.set(w, R, R);
+        sand.scale.set(SAND_W / s.k, 1, 1);
         sand.visible = true;
         return;
       }
@@ -287,6 +295,7 @@ export function createHandModels(parent) {
     },
     dispose() {
       if (holder) { root.remove(holder); holder.traverse(o => o.geometry?.dispose()); holder = null; }
+      sand.geometry.dispose();
       restG = null; parts = {}; sigs = {}; built = 0;
       root.removeFromParent();
     },
