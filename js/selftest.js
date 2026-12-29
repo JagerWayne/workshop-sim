@@ -11,6 +11,8 @@ import { axis4, axis3, centredClamp, tightAll, randomRunout, SNAP } from './chuc
 import { selfCheck as finishSelf, GRITS } from './finish.js';
 import { selfCheck as hollowSelf } from './hollow.js';
 import { selfCheck as handSelf, drillTip } from './handtools.js';
+import { DATA } from './data.js';
+import { checkFile, parseJSON } from './schema.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -34,6 +36,26 @@ function watertight(geo) {
 export function selfTest({ levels, lathe, mill, sim, load }) {
   const failures = [], report = [];
   const check = (ok, msg) => ok || failures.push(msg);
+
+  // the data checker: a good file passes, a bad value is refused and the message names the file and the field
+  const dataErr = (name, data) => { try { checkFile(name, data); return ''; } catch (e) { return e.message; } };
+  check(dataErr('levels', structuredClone(DATA.levels)) === '', 'checker refuses the shipped levels.json');
+  const bad = [
+    [d => { d.levels[1].tolerance = -1; }, 'levels[1].tolerance'],
+    [d => { d.levels[0].profile[0].r1 = 'x'; }, 'levels[0].profile[0].r1'],
+    [d => { d.levels[2].payoutt = 5; }, 'levels[2].payoutt'],
+    [d => { d.machines.lathe = 'yes'; }, 'machines.lathe'],
+    [d => { delete d.levels[0].name; }, 'levels[0].name'],
+  ];
+  for (const [edit, field] of bad) {
+    const d = structuredClone(DATA.levels);
+    edit(d);
+    const msg = dataErr('levels', d);
+    check(msg.startsWith('data/levels.json: ') && msg.includes(field), `checker message for ${field}: ${msg || 'accepted'}`);
+  }
+  let syntax = '';
+  try { parseJSON('{"levels": [', 'levels'); } catch (e) { syntax = e.message; }
+  check(syntax.startsWith('data/levels.json: not valid JSON'), `checker syntax message: ${syntax}`);
 
   // G03 is anticlockwise: a quarter turn from (1,0) to (0,1) bulges through +x+y; G02 the other way round.
   const mid = cmd => makeMove({ x: 1, y: 0, z: 1 }, { cmd, x: 0, y: 1, z: 1, r: 1 }).at(.5);

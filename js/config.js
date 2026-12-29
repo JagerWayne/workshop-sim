@@ -1,4 +1,8 @@
 // Machine constants. Level content lives in data/levels.json.
+// The data files load first: this top-level await holds every module that imports config.js until they are checked.
+import { loadData } from './data.js';
+await loadData();
+
 // Lathe stock. Free mode changes it with setStock(); the level data and ?test always use 8 cm x 1.5 cm.
 // DZ stays 0.1 mm, so SLICES grows with the length. K = view and geometry scale: the machine is drawn at its
 // native size and the stock at 1/K, so a 25 cm bar still sits in the same picture (see lathe.js).

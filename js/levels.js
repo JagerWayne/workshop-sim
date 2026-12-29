@@ -1,11 +1,10 @@
 // Loads data/levels.json, validates it, and builds targets and presets from the data.
 import { LEN, SLICES, BAR_R, MIN_R, SIZE, RES, TOP, SAFE, FLOOR, MILL_TOOLS, PITCHES } from './config.js';
 import { makeMove, cutHeights } from './paths.js';
+import { DATA } from './data.js';
 
 export async function loadLevels() {
-  const res = await fetch(new URL('../data/levels.json', import.meta.url));
-  if (!res.ok) throw new Error(`levels.json: HTTP ${res.status}`);
-  const { levels, machines = {} } = await res.json();
+  const { levels, machines = {} } = structuredClone(DATA.levels); // checked by data.js; copied because enabled is written below
   if (!levels?.length) throw new Error('levels.json: no levels');
   levels.forEach(validate);
   levels.forEach(l => { l.enabled = machines[l.machine] !== false; });
