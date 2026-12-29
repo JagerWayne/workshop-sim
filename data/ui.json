@@ -29,7 +29,7 @@
     "cut": "#7c8aa0",
     "t": ".18s",
     "ease": "cubic-bezier(.2,0,0,1)",
-    "uiH": "48px",
+    "uiH": "58px",
     "jog": "48px"
   },
   "toast": {

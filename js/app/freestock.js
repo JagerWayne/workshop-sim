@@ -14,6 +14,7 @@ export function installFreeStock(app) {
   app.chuck = createChucking({ lathe, camera, controls, view, toast: app.toast, rebuild: () => app.rebuildMachine(), done: chuckDone });
   const busyChucking = () => app.chuck.active && (app.toast('Finish chucking the stock first: Done or Skip.', 'warn'), true);
   function startChucking() {
+    app.closeHand();
     app.held.clear();
     closeSheet();
     app.chuck.start();

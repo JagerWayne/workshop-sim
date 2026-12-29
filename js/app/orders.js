@@ -15,7 +15,7 @@ export function installOrders(app) {
   function setEmpty(on) {
     s.empty = on;
     lathe.setEmpty(on);
-    for (const el of [$('#cut-tab'), $('#panel-tab'), $('#measure-tab'), $('#actions')]) el.inert = on;
+    for (const el of [$('#cut-tab'), $('#panel-tab'), $('#measure-tab'), $('#submit')]) el.inert = on;
     $('#start').hidden = !on;
     $('#topbox').hidden = on || !isLathe();
     if (on) { app.setRpm(0); $('#order').textContent = 'No stock in the chuck'; }

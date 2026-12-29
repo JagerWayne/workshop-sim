@@ -14,7 +14,6 @@ export function openSheet(key) {
   for (const part of $('#sheet').querySelectorAll('[data-part]')) part.hidden = part.dataset.part !== key;
   $('#sheet-title').textContent = SHEET_TITLES[key];
   $('#sheet').hidden = false;
-  $('#jog').hidden = true; // the sheet takes the place of the steps and jog pad
   for (const chip of document.querySelectorAll('.chip')) chip.setAttribute('aria-expanded', chip.dataset.sheet === key);
   $('#sheet-title').focus({ preventScroll: true });
 }
@@ -22,7 +21,6 @@ export function openSheet(key) {
 export function closeSheet() {
   openKey = null;
   $('#sheet').hidden = true;
-  $('#jog').hidden = false;
   for (const chip of document.querySelectorAll('.chip')) chip.setAttribute('aria-expanded', 'false');
 }
 

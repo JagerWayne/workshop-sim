@@ -3,17 +3,22 @@
 .ms{display:flex;flex-direction:column;gap:3px;font-size:12px}
 .ms [hidden]{display:none!important}
 .ms-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
-.ms-row>button{flex:1 1 0;min-width:0;min-height:48px;padding:4px;font-size:12px;touch-action:manipulation}
-.ms-row input[type=range]{flex:1;min-width:0;min-height:48px;accent-color:var(--acc)}
+.ms-row>button{flex:1 1 0;min-width:0;min-height:44px;padding:4px;font-size:12px;touch-action:manipulation}
+.ms-row input[type=range]{flex:1;min-width:0;min-height:44px;accent-color:var(--acc)}
 .ms-pos{font:700 14px 'JetBrains Mono',monospace;color:var(--ok);min-width:84px;text-align:right}
 /* the SVG viewBox is 96 units tall and drawn at 96 CSS px, so 1 unit = 1 px and the labels are 11 px on screen */
-.ms-scale{background:var(--deep);border:1px solid var(--btn-line);border-radius:6px;overflow-x:auto;height:100px}
-.ms-scale svg{display:block;height:96px;width:auto}
+.ms-scale{background:var(--deep);border:1px solid var(--btn-line);border-radius:6px;overflow-x:auto;height:78px}
+.ms-scale:empty{display:none}
+.ms-scale svg{display:block;height:74px;width:auto}
 .ms-scale line{stroke:var(--dim);stroke-width:1}
 .ms-scale line.hi{stroke:var(--acc);stroke-width:2}
-.ms-scale text{fill:var(--scale-ink);font:11px 'JetBrains Mono',monospace;text-anchor:middle}
-.ms-val{min-height:44px;align-items:baseline;gap:8px}
+.ms-scale text{fill:var(--scale-ink);font:13px 'JetBrains Mono',monospace;text-anchor:middle} /* about 10 px on screen */
+.ms-val{min-height:44px;flex-wrap:nowrap;align-items:baseline;gap:8px}
 .ms-val button{flex:0 0 auto}
 .ms-val b{font:700 24px 'JetBrains Mono',monospace;color:var(--ok)}
 .ms-val small{font:600 13px 'JetBrains Mono',monospace;color:var(--dim)}
-.ms-status{color:var(--warn);min-height:1em}
+.ms-status{color:var(--warn)}
+.body .ms-status:empty{display:none}
+/* point A/B sits on the slider's line */
+.ms-pts>button{flex:none;min-width:44px}
+#measure-tab .row{margin-bottom:4px}

@@ -40,14 +40,14 @@ export function installLoop(app) {
     app.engine().targetMesh.visible = s.meshOn && !app.engine().heated && !s.measuring && !(isLathe() && (lathe.bar || lathe.parted)) && !app.chuck.active; // the wireframe would muddy the heatmap; a grid part has no round target
     const p = mill.pos;
     const dro = isLathe()
-      ? `Z ${mm(lathe.toolZ)}<small>${lathe.toolZ.toFixed(3)} cm</small>  Ø ${mm(lathe.toolX * 2)}<small>mm</small>`
+      ? `<span class="axis"><b>Z:</b> <em>${mm(lathe.toolZ)}</em> <u>mm</u><small>${lathe.toolZ.toFixed(3)} cm</small></span><span class="axis"><b>Ø:</b> <em>${mm(lathe.toolX * 2)}</em> <u>mm</u></span>`
       : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)} ${mill.toolId}`;
     if (dro !== s.drawnDro) $('#dro-panel').innerHTML = s.drawnDro = dro;
+    $('#feed-stop').hidden = !(isLathe() && (lathe.feed || lathe.cycle)); // also off on a mill order
     if (isLathe()) {
       $('#heat').value = lathe.heat;
       $('#feed-btn').textContent = lathe.feed ? 'Stop feed' : 'Start feed';
       $('#thread-btn').textContent = lathe.cycle ? `Stop (pass ${lathe.cycle.pass}/5)` : 'Start thread cycle';
-      $('#feed-stop').hidden = !(lathe.feed || lathe.cycle);
       // control screen: the same state, in the buttons of the panel
       const setText = (sel, t) => { if ($(sel).textContent !== t) $(sel).textContent = t; };
       setText('#p-tool', `TOOL ${LATHE_TOOLS[lathe.toolKey]?.name ?? ''}`);

@@ -27,3 +27,15 @@ export function installMenu(app) {
     setPressed(e.currentTarget, !s.muted);
   };
 }
+
+// Phones play full screen. A browser only allows it from a touch, so the first tap asks, and so does the next one after
+// Back or a file dialog drops out of it. Where it is not supported (iPhone Safari) nothing happens.
+export function installFullscreen() {
+  if (!matchMedia('(pointer: coarse)').matches || location.search.includes('test')) return;
+  // on click, after the button's own handler: a file picker opened by the same tap must not be blocked
+  addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+      ?.then(() => Math.min(screen.width, screen.height) < 500 && screen.orientation?.lock?.('portrait')) // phones only: tablets may turn
+      .catch(() => {});
+  });
+}

@@ -1,5 +1,5 @@
 /* Portrait phones: header / view / bottom panel stacked. Landscape: view left, panel right. */
-:root{--bg:#0b1020;--panel:#111a30;--line:#24314f;--btn:#1c2945;--btn-line:#324468;--well:#0a1224;--dialog:#0f2a4a;--field:#1b2942;--field-line:#334a6e;--chip-on:#16294a;--deep:#050a14;--frame:#1f2937;--ink:#e2e8f0;--dim:#94a3b8;--scale-ink:#cbd5e1;--acc:#38bdf8;--on-acc:#04121f;--ok:#4ade80;--warn:#fbbf24;--danger:#ef4444;--danger-bg:#7f1d1d;--danger-ink:#fee2e2;--fatal:#450a0a;--canvas:#070c18;--cut:#7c8aa0;--t:.18s;--ease:cubic-bezier(.2,0,0,1);--ui-h:48px;--jog:48px}
+:root{--bg:#0b1020;--panel:#111a30;--line:#24314f;--btn:#1c2945;--btn-line:#324468;--well:#0a1224;--dialog:#0f2a4a;--field:#1b2942;--field-line:#334a6e;--chip-on:#16294a;--deep:#050a14;--frame:#1f2937;--ink:#e2e8f0;--dim:#94a3b8;--scale-ink:#cbd5e1;--acc:#38bdf8;--on-acc:#04121f;--ok:#4ade80;--warn:#fbbf24;--danger:#ef4444;--danger-bg:#7f1d1d;--danger-ink:#fee2e2;--fatal:#450a0a;--canvas:#070c18;--cut:#7c8aa0;--t:.18s;--ease:cubic-bezier(.2,0,0,1);--ui-h:58px;--jog:48px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{height:100%;background:var(--bg)}
 body{font:14px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100vh;height:100dvh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
@@ -15,10 +15,13 @@ body{font:14px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);
 #order{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
 #order b{color:var(--ink)}
 #order .paid{color:var(--ok)}
-.score,.cash{font:700 13px 'JetBrains Mono',monospace;color:var(--dim);white-space:nowrap}
+.wallet{display:flex;flex-direction:column;align-items:flex-end;line-height:1.3}
+.score,.cash{font:700 11px 'JetBrains Mono',monospace;color:var(--dim);white-space:nowrap}
 .score b,.cash b{color:var(--ink)}
 .badge{background:var(--acc);color:var(--on-acc);border-radius:4px;padding:2px 6px;font-size:11px;font-weight:700;text-transform:uppercase}
-#menu-btn{flex:none;min-width:48px;min-height:48px;padding:0}
+#menu-btn{flex:none;min-width:44px;min-height:44px;padding:0}
+#submit,#feed-stop{flex:none;display:flex;align-items:center;gap:4px;min-height:44px;padding:0 10px;white-space:nowrap}
+#top-bar:has(#feed-stop:not([hidden])) .wallet{display:none} /* the pill takes the badge's room */
 
 /* 3D view and its overlays. The WebGL canvas is appended last, so overlays need z-index. */
 #view{position:relative;overflow:hidden;min-height:0;min-width:0;touch-action:none;background:var(--bg)}
@@ -30,10 +33,10 @@ body{font:14px Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);
 #topscreen::before{left:50%;top:0;bottom:0;width:1px}
 #topscreen::after{top:50%;left:0;right:0;height:1px}
 #topscreen.big{height:170px}
-#readout{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none;background:linear-gradient(transparent,color-mix(in srgb, var(--deep) 90%, transparent) 45%)}
-#dro-panel{font:700 18px 'JetBrains Mono',monospace;color:var(--ok);padding:10px 12px 4px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#readout{position:absolute;left:8px;bottom:8px;max-width:calc(100% - 16px);z-index:2;pointer-events:none;overflow:hidden;background:color-mix(in srgb, var(--panel) 58%, transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb, var(--ink) 14%, transparent);border-radius:14px}
+#dro-panel{font:700 17px 'JetBrains Mono',monospace;color:var(--ok);padding:7px 14px 5px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
 #dro-panel small{font-size:11px;font-weight:500;color:var(--dim);margin-left:4px}
-#heat{display:block;width:100%;height:6px;border:0;margin:0 0 0}
+#heat{display:block;width:100%;height:6px;border:0;margin:0}
 meter::-webkit-meter-bar{background:#0f172a;border:0}
 #legend{position:absolute;left:8px;top:34px;z-index:2;max-width:60%;background:color-mix(in srgb, var(--panel) 90%, transparent);border:1px solid var(--btn-line);border-radius:6px;padding:6px 8px;font-size:12px;pointer-events:none}
 #legend[hidden]{display:none!important}
@@ -41,8 +44,8 @@ meter::-webkit-meter-bar{background:#0f172a;border:0}
 #legend i:first-child{margin-left:0}
 
 /* bottom panel */
-#side-panel{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-top:1px solid var(--line);max-height:64dvh}
-.body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px}
+#side-panel{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-top:1px solid var(--line);max-height:64dvh;position:relative}
+.body{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
 #mill-panel{overflow:auto}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
 .row>button{flex:1}
@@ -55,32 +58,40 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 .i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;margin-bottom:8px;background:var(--well);border:1px solid var(--line);border-radius:10px}
-.seg button{border:0;background:transparent;min-height:48px}
+.seg button{border:0;background:transparent;min-height:44px}
 .seg button.on{background:var(--acc);color:var(--on-acc)}
 
-/* jog: steps row, then the cross pad with coolant in the top-left corner */
-#steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:6px}
-#steps button{min-height:48px;padding:8px 2px;font-size:12px}
-#pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,var(--jog));gap:6px;max-width:300px;margin:0 auto 8px}
-#pad [data-jog]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:none;-webkit-touch-callout:none;font-size:14px;padding:4px}
+/* jog: one bar of steps, then coolant and reset beside the cross */
+#steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-bottom:6px;padding:2px;background:var(--well);border-radius:10px}
+#steps button{min-height:44px;padding:0 2px;font-size:12px;background:transparent}
+#steps button.on{background:var(--acc)}
+.jog-main{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.utility{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.utility button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 6px;font-size:12px}
+#coolant-btn{border-radius:22px}
+#coolant-btn .dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+#coolant-btn.on{background:var(--chip-on);color:var(--acc);border-color:transparent}
+#coolant-btn.on .dot{background:var(--acc);box-shadow:0 0 6px var(--acc)}
+#pad{flex:none;display:grid;grid-template-columns:repeat(3,72px);grid-template-rows:repeat(3,var(--jog));gap:4px}
+#pad [data-jog]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:none;-webkit-touch-callout:none;font-size:14px;padding:2px}
 #pad [data-jog] .lbl{font-size:12px;line-height:1}
 #pad [data-jog="0,-1"]{grid-area:1/2}
 #pad [data-jog="-1,0"]{grid-area:2/1}
 #pad [data-jog="1,0"]{grid-area:2/3}
 #pad [data-jog="0,1"]{grid-area:3/2}
-#coolant-btn{grid-area:1/1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;padding:4px}
-#coolant-btn .st{font:700 11px 'JetBrains Mono',monospace}
-#coolant-btn.on .st{color:var(--on-acc)}
 
-/* the four setting chips */
-.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
-.chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:5px 8px;text-align:left;min-width:0}
-.chip .k{font-size:11px;text-transform:uppercase;color:var(--dim);letter-spacing:.04em}
-.chip .v{font:700 13px 'JetBrains Mono',monospace;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the four setting chips: icon and live value; the name is read, not shown */
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.chip{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 4px;min-width:0}
+.chip .i{width:16px;height:16px;color:var(--dim)}
+.chip .k{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.chip .v{font:700 12px 'JetBrains Mono',monospace;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip[aria-expanded="true"]{border-color:var(--acc);background:var(--chip-on)}
 
-/* the setting sheet, shown in place of the steps and jog pad */
-#sheet{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;max-height:min(40dvh,300px);overflow:auto}
+/* the setting sheet is a drawer that rises from the chips over the jog pad and the view, so the view keeps its height */
+.dock{position:relative}
+#sheet{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:6;background:var(--well);border:1px solid var(--line);border-radius:12px;padding:8px;max-height:min(62dvh,440px);overflow:auto;box-shadow:0 -8px 24px rgb(0 0 0 / 45%)}
+@media (orientation:portrait){#side-panel:has(#sheet:not([hidden])),.body:has(#sheet:not([hidden])){overflow:visible}}
 #sheet[hidden]{display:none!important}
 .sheet-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .sheet-head h2{flex:1;margin:0;color:var(--ink);font-size:13px}
@@ -104,17 +115,11 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 #thread-tools{margin-top:4px}
 #thread-tools[hidden]{display:none!important}
 
-/* footer: reset and submit, always visible */
-footer{display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel)}
-footer button{flex:1;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
-#feed-stop{flex:0 0 auto}
-#side-panel.measuring footer{display:none}
-#side-panel.measuring{max-height:none} /* the reading and scale must fit without scrolling: the view gives up the room */
 #submit.primary,button.primary{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 button.danger{background:var(--danger-bg);border-color:var(--danger);color:var(--danger-ink)}
 
 /* generic controls */
-button{font:600 13px Inter,system-ui,sans-serif;background:var(--btn);color:var(--ink);border:1px solid var(--btn-line);border-radius:8px;min-height:48px;padding:8px 10px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),transform var(--t) var(--ease)}
+button{font:600 13px Inter,system-ui,sans-serif;background:var(--btn);color:var(--ink);border:1px solid transparent;border-radius:8px;min-height:48px;padding:8px 10px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background var(--t) var(--ease),border-color var(--t) var(--ease),color var(--t) var(--ease),transform var(--t) var(--ease)}
 button:active{transform:scale(.97)}
 button.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 button.icon{display:inline-flex;align-items:center;justify-content:center;padding:0}
@@ -157,8 +162,8 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 #modal>form>button[value=close]{width:100%;min-height:48px}
 
 /* toast, loading, fatal */
-/* the toast sits inside #view: bottom:44px keeps it above the controls panel and clear of the readout */
-#toast{position:absolute;left:50%;bottom:44px;width:max-content;transform:translateX(-50%);z-index:3;max-width:92%;background:var(--btn);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0 / 53%);pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease)}
+/* the toast sits inside #view: bottom:60px keeps it clear of the readout pill */
+#toast{position:absolute;left:50%;bottom:90px;width:max-content;transform:translateX(-50%);z-index:3;max-width:92%;background:var(--btn);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0 / 53%);pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease)}
 #toast.show{opacity:1;pointer-events:auto} /* only a shown toast takes taps: a hidden one must not block the view */
 #toast[data-kind=ok]{border-left-color:var(--ok)}
 #toast[data-kind=warn]{border-left-color:var(--warn)}
@@ -171,22 +176,16 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 /* phone portrait: the header has room only for the order name, tolerance, score, cash and menu */
 @media (orientation:portrait){
   #brand,#order .badge,#order .more{display:none}
-  .body{padding:6px 8px}
   .row{margin-bottom:6px}
   .seg{margin-bottom:6px;padding:2px}
   #steps{margin-bottom:6px}
   #pad{margin-bottom:6px}
-  .chips{margin-bottom:6px}
-  .chip{min-height:48px;padding:4px 8px}
-  footer{padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-  footer button{min-height:48px}
 }
 
 /* phones with a tall viewport keep the view comfortably big */
 @media (max-width:420px) and (orientation:portrait){
   #topscreen{height:84px}
   #topscreen.big{height:150px}
-  .chip .k{font-size:11px}
 }
 #order{line-height:1.25}
 #order b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -233,7 +232,7 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
   background-position:0 0,0 var(--turn,0px);box-shadow:0 4px 8px rgb(0 0 0 / 53%)}
 /* the heat meter's default white track read as a stray bar */
 #heat::-webkit-meter-bar{background:#1e293b;border:0}
-.seg:has(#tab-panel){grid-template-columns:repeat(3,1fr)}
+.seg:has(#tab-panel){grid-template-columns:repeat(4,1fr)}
 /* tool load lights: green, amber, red */
 #leds{display:flex;align-items:center;justify-content:center;gap:5px;margin-bottom:6px;font:700 11px/1 monospace;color:var(--dim)}
 #leds i{width:13px;height:13px;border-radius:50%;background:#123322;box-shadow:inset 0 0 0 1px rgb(0 0 0 / 40%)}
@@ -257,3 +256,74 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 .export-err{border-left:4px solid var(--danger);padding-left:8px;color:var(--danger-ink);min-height:1.4em}
 .free-dims label{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px}
 .free-dims input{width:100%;min-height:44px;box-sizing:border-box;font:inherit;font-size:16px;padding:0 8px;border-radius:8px;border:1px solid var(--field-line);background:var(--field);color:inherit}
+
+/* ---------- the HUD look: bordered cards, icon tabs, a centred readout card, a rounded panel over the view ---------- */
+:root{--edge:color-mix(in srgb, var(--btn-line) 70%, transparent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#top-bar{gap:6px;padding:0 8px;background:var(--bg);border-bottom-color:var(--edge)}
+#order{align-self:center;min-height:44px;display:flex;flex-direction:column;justify-content:center;padding:3px 10px;background:var(--panel);border:1px solid var(--edge);border-radius:10px}
+#order b{text-transform:uppercase;font-size:12px;line-height:1.2}
+#order .tol{font-size:11px;line-height:1.2}
+.wallet{flex:none;flex-direction:row;align-items:center;gap:6px;min-height:44px;padding:0 9px;background:var(--panel);border:1px solid var(--edge);border-radius:10px}
+.score,.cash{font-size:13px}
+.score{display:flex;align-items:center;gap:4px}
+.star{width:15px;height:15px;fill:var(--warn)}
+.sep{color:var(--dim)}
+#submit{text-transform:uppercase;border-radius:10px;box-shadow:0 0 14px color-mix(in srgb, var(--acc) 45%, transparent)}
+#menu-btn{background:var(--panel);border-color:var(--edge);border-radius:10px}
+#fps{border:1px solid var(--edge);border-radius:8px;padding:4px 8px}
+#topscreen{border-radius:12px;overflow:hidden}
+
+#readout{left:50%;transform:translateX(-50%);bottom:24px;width:max-content;min-width:min(290px,calc(100% - 16px))}
+#dro-panel{display:flex;justify-content:center;padding:6px 6px 5px;font-size:19px}
+#dro-panel .axis{flex:1;text-align:center;padding:0 10px}
+#dro-panel .axis+.axis{border-left:1px solid var(--edge)}
+#dro-panel b{color:var(--acc)}
+#dro-panel em{font-style:normal}
+#dro-panel u{text-decoration:none;font-size:12px}
+#dro-panel small{display:block;margin:0;text-align:right;line-height:1.1}
+#heat{-webkit-appearance:none;appearance:none;background:linear-gradient(90deg,#7f1d1d55,#a1620755,#16653455)}
+#heat::-webkit-meter-bar{background:linear-gradient(90deg,#7f1d1d55,#a1620755,#16653455)}
+
+#side-panel{position:relative;z-index:4;margin-top:-16px;border:1px solid var(--edge);border-bottom:0;border-radius:20px 20px 0 0;padding-top:4px}
+#side-panel button:not(.primary):not(.danger):not(.on):not(.key):not([aria-expanded=true]){border-color:var(--edge)}
+.seg:has(#tab-panel){gap:0;border-color:var(--edge)}
+.seg:has(#tab-panel) button{display:flex;align-items:center;justify-content:center;gap:5px;padding:0 2px;font-size:11px;text-transform:uppercase;color:var(--dim);border:0!important}
+.seg:has(#tab-panel) button.on{color:var(--on-acc)}
+.seg:has(#tab-panel) button+button:not(.on){box-shadow:-1px 0 0 var(--edge)}
+.seg:has(#tab-panel) .i{width:16px;height:16px}
+#steps{border:1px solid var(--edge)}
+#side-panel #steps button{border:0;border-radius:8px}
+#side-panel #steps button+button:not(.on){box-shadow:-1px 0 0 var(--edge)}
+.jog-main{justify-content:space-between}
+.utility{align-items:flex-start}
+.utility button{color:var(--dim);text-transform:uppercase;font-size:11px;padding:0 10px;white-space:nowrap}
+#reset{text-transform:none;font-size:12px;border-radius:10px}
+.utility .i{width:16px;height:16px}
+#coolant-btn{position:relative;margin-right:22px}
+#coolant-btn .st{color:var(--ink)}
+#coolant-btn .dot{position:absolute;right:-18px;top:50%;margin-top:-4px}
+#coolant-btn.on .st{color:var(--acc)}
+#pad{grid-template-columns:repeat(3,68px);margin:0}
+#pad [data-jog]{flex-direction:row;gap:7px;border-radius:10px}
+#pad [data-jog] .lbl{font-size:14px}
+.tri{width:13px;height:13px;flex:none;fill:currentColor}
+.chips{grid-template-columns:1.25fr .85fr 1.2fr 1.3fr}
+.chip{border-radius:10px;gap:4px}
+.chip[data-sheet=rpm] .k,.chip[data-sheet=feed] .k{position:static;width:auto;height:auto;clip-path:none;order:1;font-size:10px}
+@media (max-width:390px){.seg:has(#tab-panel) .i{display:none}}
+@media (orientation:landscape){#side-panel{margin-top:0;border-radius:0;border-width:0 0 0 1px}#readout{bottom:8px}}
+#order b{white-space:normal;font-size:11px}
+#side-panel #steps button:not(.on),.seg:has(#tab-panel) button:not(.on){border-radius:0}
+.chip .k{text-transform:uppercase}
+#topscreen{border-radius:6px}
+#order .badge{display:none}
+@media (orientation:landscape){
+  #side-panel{max-height:none}
+  @media (max-height:500px){#order .more{display:none}}
+}
+/* phones are portrait only. Where the orientation cannot be locked (not full screen, iPhone), ask for the phone to be
+   turned back. min-width keeps the on-screen keyboard, which also makes a portrait page wider than tall, from counting. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:500px) and (min-width:550px){
+  body::after{content:'Turn your phone upright to use the workshop.';position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;background:var(--bg);color:var(--ink);font-size:18px}
+}

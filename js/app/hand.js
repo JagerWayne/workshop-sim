@@ -5,7 +5,7 @@ import { camera, controls, renderer, view, frame } from '../scene.js';
 import { createHandModels } from '../handmodels.js';
 import { createHandPad } from '../handtools.js';
 import { closeSheet } from '../ui.js';
-import { $ } from './dom.js';
+import { $, select } from './dom.js';
 
 export function installHand(app) {
   const { lathe, s } = app;
@@ -46,7 +46,7 @@ export function installHand(app) {
     toScreen,
     onStroke: stroke => handStroke(stroke),
     onView: on => { lathe.cutaway = on; lathe.dirty = true; },
-    onExit: () => { closeHand(); $('#hand-btn').focus(); }, // Done or Escape: focus goes back to the button that opened the pad
+    onExit: () => { closeHand(); $('#hand-btn').focus(); }, // Escape: focus goes back to the Hand tab
     onSpin: () => $('#p-spin').click(),
     onReframe: reframe,
     onBox: () => app.openToolBox('hand'),
@@ -76,6 +76,9 @@ export function installHand(app) {
     if (s.empty) return app.toast('Put stock in the chuck first.', 'warn');
     const why = handWhy();
     if (why) return app.toast(why, 'warn');
+    if (s.handOn) return;
+    if (s.measuring) $('#tab-cut').click(); // also puts the camera back
+    app.showTab(false); // leaves measuring, closes the sheet, stops any feed
     app.held.clear();
     closeSheet();
     lathe.stopCycle();
@@ -83,6 +86,7 @@ export function installHand(app) {
     $('#cut-tab').hidden = true;
     $('#panel-tab').hidden = true;
     $('#measure-tab').hidden = true;
+    select($('#tab-cut').parentElement, $('#hand-btn'));
     $('#side-panel').classList.add('handing');
     handControls(true);
     handPad.show();
@@ -100,5 +104,4 @@ export function installHand(app) {
   Object.assign(app, { openHand, closeHand, handPad });
 
   $('#hand-btn').onclick = openHand;
-  $('#hand-btn-p').onclick = openHand;
 }

@@ -203,7 +203,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     st.saved = { pos: camera.position.clone(), target: controls.target.clone() };
     moveCamera(closeView());
     dial.visible = st.dialOn;
-    $('#lathe-panel').hidden = true; $('#actions').hidden = true; $('#chuck-panel').hidden = false;
+    $('#lathe-panel').hidden = true; $('#submit').hidden = true; $('#chuck-panel').hidden = false;
     refresh();
     toast('Chuck the stock: turn each jaw screw with the key, then Done.');
     $('#ch-tighten').focus({ preventScroll: true }); // the first action of the step
@@ -243,7 +243,7 @@ export function createChucking({ lathe, camera, controls, view, toast, rebuild, 
     for (const c of lathe.group.children) c.visible = true;
     lathe.stockMesh.material = ghosted.stock; lathe.stub.material = ghosted.stub;
     key.removeFromParent();
-    $('#chuck-panel').hidden = true; $('#lathe-panel').hidden = false; $('#actions').hidden = false;
+    $('#chuck-panel').hidden = true; $('#lathe-panel').hidden = false; $('#submit').hidden = false;
     // jump back: update() stops running once chucking ends, so an eased move would never play
     st.cam = null;
     if (st.saved) { camera.position.copy(st.saved.pos); controls.target.copy(st.saved.target); }

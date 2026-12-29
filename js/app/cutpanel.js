@@ -76,6 +76,7 @@ export function installCutPanel(app) {
   $('#rpm-up').onclick = () => nudgeRpm(10);
   const measure = createMeasure({
     panel: $('#measure'), group: lathe.group, surface: z => lathe.surface(z),
+    onReady: ok => { $('#stop-spindle').parentElement.hidden = ok; },
     ready: () => lathe.rpm > 0 ? 'Stop the spindle before measuring.' : lathe.toolX < BAR_R + .1 * K ? 'Retract the tool before measuring.' : null,
   });
 
@@ -144,10 +145,11 @@ export function installCutPanel(app) {
     panel.update();
     frame(); // switching tabs and back in one step is invisible to the ResizeObserver
   }
-  $('#tab-panel').onclick = openPanel;
+  // the Hand tab leaves the hand tools when another is picked
+  $('#tab-panel').onclick = () => { app.closeHand(); openPanel(); };
   // a tab the user picks moves focus to the first control of its pane
-  $('#tab-cut').onclick = () => { showTab(false); lookAtLathe(false); $('.chip')?.focus({ preventScroll: true }); };
-  $('#tab-measure').onclick = () => { showTab(true); lookAtLathe(true); app.measure.focus(); };
+  $('#tab-cut').onclick = () => { app.closeHand(); showTab(false); lookAtLathe(false); $('.chip')?.focus({ preventScroll: true }); };
+  $('#tab-measure').onclick = () => { app.closeHand(); showTab(true); lookAtLathe(true); app.measure.focus(); };
   $('#stop-spindle').onclick = () => {
     lathe.stopCycle();
     setRpm(0);

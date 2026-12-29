@@ -230,10 +230,11 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   root.hidden = true;
   root.innerHTML = `
     <div class="hp-top">
-      <span class="hp-title">Hand tools</span>
       <span class="hp-read" aria-live="polite"></span>
-      <button type="button" class="hp-spin">Run</button>
-      <button type="button" class="primary hp-done">Done</button>
+      <button type="button" data-act="frame" aria-label="Reset view">Fit</button>
+      <button type="button" data-act="cut" aria-pressed="false" aria-label="See inside">Inside</button>
+      <button type="button" data-act="box" aria-label="Tool box">Box</button>
+      <button type="button" class="primary hp-spin">Run</button>
     </div>
     <div class="hp-hint" aria-live="polite"></div>
     <div class="hp-tools" role="group" aria-label="Tools">
@@ -247,12 +248,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       <button type="button" data-sand aria-pressed="false">Sandpaper</button>
     </div>
     <div class="hp-sizes" role="group" aria-label="Size"></div>
-    <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>
-    <div class="hp-view" role="group" aria-label="View">
-      <button type="button" data-act="frame">Reset view</button>
-      <button type="button" data-act="cut" aria-pressed="false">See inside</button>
-      <button type="button" data-act="box">Tool box</button>
-    </div>`;
+    <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>`;
   const $ = s => root.querySelector(s);
   const readEl = $('.hp-read'), hintEl = $('.hp-hint');
   const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]');
@@ -391,7 +387,6 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     else if (b.dataset.act === 'box') { onBox(); return; }
     else if (b.hasAttribute('data-sand')) { mode = 'sand'; park(); }
     else if (b.dataset.grit) { grit = +b.dataset.grit; mode = 'sand'; }
-    else if (b.classList.contains('hp-done')) { onExit(); return; }
     else if (b.classList.contains('hp-spin')) { onSpin(); return; }
     else if (b.dataset.act === 'frame') onReframe(inside());
     else if (b.dataset.act === 'cut') setCutaway(!cutaway);

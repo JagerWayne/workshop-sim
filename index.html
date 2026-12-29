@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1020">
 <title>Precision Shop 3D</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -24,8 +26,9 @@
 <header id="top-bar">
   <span class="badge" id="brand">Precision Shop 3D</span>
   <div id="order" role="status"></div>
-  <span class="score">Score <b id="score">0</b></span>
-  <span class="cash">$<b id="cash">0</b></span>
+  <span class="wallet"><span class="score"><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/></svg><span class="sr">Score</span><b id="score">0</b></span><span class="sep" aria-hidden="true">•</span><span class="cash">$<b id="cash">0</b></span></span>
+  <button type="button" id="feed-stop" class="danger" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop feed</button>
+  <button type="button" id="submit" class="primary" aria-label="Submit part"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Submit</button>
   <button type="button" id="menu-btn" class="icon" aria-haspopup="dialog" aria-controls="menu" aria-label="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </header>
 
@@ -46,20 +49,25 @@
 
 <aside id="side-panel" aria-label="Machine controls">
   <div class="body" id="lathe-panel">
-    <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true">Cut</button><button type="button" id="tab-measure" aria-pressed="false">Measure</button><button type="button" id="tab-panel" aria-pressed="false">Panel</button></div>
+    <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>Cut</button><button type="button" id="hand-btn" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-3-3z"/><path d="m4 4 5 5M15 15l5 5"/></svg>Hand</button><button type="button" id="tab-measure" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21z"/><path d="m7.5 12.5 2 2M11 9l2 2M14.500 5.500l2 2"/></svg>Measure</button><button type="button" id="tab-panel" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>Panel</button></div>
     <div id="cut-tab">
-      <div class="row"><button type="button" id="hand-btn">Hand tools &amp; sanding</button></div>
       <div id="jog">
         <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+        <div class="jog-main">
+        <div class="utility">
+          <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span>Coolant: <span class="st">OFF</span></span><span class="dot" aria-hidden="true"></span></button>
+          <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
+        </div>
         <div id="pad">
-          <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span class="st">OFF</span></button>
-          <button type="button" data-jog="0,-1" aria-label="Jog X minus, up"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg><span class="lbl">X−</span></button>
-          <button type="button" data-jog="-1,0" aria-label="Jog Z minus, left"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span class="lbl">Z−</span></button>
-          <button type="button" data-jog="1,0" aria-label="Jog Z plus, right"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span class="lbl">Z+</span></button>
-          <button type="button" data-jog="0,1" aria-label="Jog X plus, down"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="lbl">X+</span></button>
+          <button type="button" data-jog="0,-1" aria-label="Jog X minus, up"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l8 12H4z"/></svg><span class="lbl">X−</span></button>
+          <button type="button" data-jog="-1,0" aria-label="Jog Z minus, left"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l12-8v16z"/></svg><span class="lbl">Z−</span></button>
+          <button type="button" data-jog="1,0" aria-label="Jog Z plus, right"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12 7 4v16z"/></svg><span class="lbl">Z+</span></button>
+          <button type="button" data-jog="0,1" aria-label="Jog X plus, down"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18 4 6h16z"/></svg><span class="lbl">X+</span></button>
+        </div>
         </div>
       </div>
 
+      <div class="dock">
       <section id="sheet" aria-labelledby="sheet-title" hidden>
         <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button type="button" id="sheet-close" class="icon" aria-label="Close setting"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
         <div data-part="tool" hidden><div id="tools" role="group" aria-label="Lathe tool"></div>
@@ -93,10 +101,11 @@
       </section>
 
       <div class="chips" role="group" aria-label="Current settings">
-        <button type="button" class="chip" data-sheet="tool" aria-expanded="false" aria-controls="sheet"><span class="k">Tool</span><span class="v" id="v-tool">–</span></button>
-        <button type="button" class="chip" data-sheet="angle" aria-expanded="false" aria-controls="sheet"><span class="k">Angle</span><span class="v" id="v-angle">0°</span></button>
-        <button type="button" class="chip" data-sheet="rpm" aria-expanded="false" aria-controls="sheet"><span class="k">RPM</span><span class="v" id="v-rpm">800</span></button>
-        <button type="button" class="chip" data-sheet="feed" aria-expanded="false" aria-controls="sheet"><span class="k">Feed</span><span class="v" id="v-feed">0.10</span></button>
+        <button type="button" class="chip" data-sheet="tool" aria-expanded="false" aria-controls="sheet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="7"/></svg><span class="k">Tool</span><span class="v" id="v-tool">–</span></button>
+        <button type="button" class="chip" data-sheet="angle" aria-expanded="false" aria-controls="sheet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4l16 16z"/><path d="M8 16v-3l3 3z"/></svg><span class="k">Angle</span><span class="v" id="v-angle">0°</span></button>
+        <button type="button" class="chip" data-sheet="rpm" aria-expanded="false" aria-controls="sheet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span class="k">RPM</span><span class="v" id="v-rpm">800</span></button>
+        <button type="button" class="chip" data-sheet="feed" aria-expanded="false" aria-controls="sheet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h13M12 7l5 5-5 5M21 5v14"/></svg><span class="k">Feed</span><span class="v" id="v-feed">0.10</span></button>
+      </div>
       </div>
     </div>
     <div id="panel-tab" hidden>
@@ -105,7 +114,6 @@
         <canvas id="lcd" role="img" aria-label="Control screen"></canvas>
         <div id="wheel" role="slider" tabindex="0" aria-label="Value wheel: drag or scroll up and down" aria-orientation="vertical" aria-valuenow="0" aria-valuetext="menu: turn to scroll"></div>
       </div>
-      <div class="row"><button type="button" id="hand-btn-p">Hand tools &amp; sanding</button></div>
     <div id="panel-grid">
         <div class="pg-axis" role="group" aria-label="Wheel and arrows drive">
           <button type="button" data-axis="z" aria-pressed="false" aria-label="Wheel drives Z, the position along the bar">Z</button>
@@ -180,11 +188,6 @@
       <button type="button" id="ch-done" class="primary" disabled>Done</button>
     </div>
   </div>
-  <footer id="actions">
-    <button type="button" id="feed-stop" class="danger" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>Stop feed</button>
-    <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
-    <button type="button" id="submit" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Submit Part</button>
-  </footer>
 </aside>
 
 <dialog id="menu" aria-labelledby="menu-title">

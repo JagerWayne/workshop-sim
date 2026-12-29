@@ -93,7 +93,7 @@ function ruleSVG(mm) {
 }
 const SCALES = { vernier: vernierSVG, micro: microSVG, rule: ruleSVG };
 
-export function createMeasure({ panel, group, surface, ready }) {
+export function createMeasure({ panel, group, surface, ready, onReady = () => {} }) {
   const st = { tool: 'cal', mode: 'od', pos: [20, 50], active: 0, valueOn: false };
   const kindOf = () => (st.tool === 'cal' ? `cal-${st.mode}` : st.tool);
 
@@ -116,9 +116,9 @@ export function createMeasure({ panel, group, surface, ready }) {
   const modeRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Caliper mode' });
   const markMode = chooser(modeRow, MODES, k => { st.mode = k; });
   const posRow = el('div', panel, { className: 'ms-row' });
+  const ptRow = el('div', posRow, { className: 'ms-row ms-pts' }, { role: 'group', 'aria-label': 'Point to move' });
   const slider = el('input', posRow, { type: 'range', min: 0, max: maxMM(), step: .1, oninput: () => setPos(+slider.value) }, { 'aria-label': 'Position in millimetres' });
   const out = el('output', posRow, { className: 'ms-pos', id: 'ms-pos' });
-  const ptRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Point to move' });
   const markPt = chooser(ptRow, [[0, 'A', 'Point A'], [1, 'B', 'Point B']], k => { st.active = k; });
   const fineRow = el('div', panel, { className: 'ms-row' }, { role: 'group', 'aria-label': 'Fine adjust' });
   [[-1, '−1', 'Minus 1 mm'], [-.1, '−0.1', 'Minus 0.1 mm'], [.1, '+0.1', 'Plus 0.1 mm'], [1, '+1', 'Plus 1 mm']]
@@ -160,6 +160,7 @@ export function createMeasure({ panel, group, surface, ready }) {
   }
   function update() {
     const why = ready(), kind = kindOf(), k = KIND[kind];
+    onReady(!why);
     gauge.visible = !why;
     if (why) {
       if (last !== why) { last = why; status.textContent = why; scroll.innerHTML = ''; big.textContent = small.textContent = ''; }
