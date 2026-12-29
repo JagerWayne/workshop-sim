@@ -2,9 +2,8 @@
 // surface(z) works in cm (1 unit = 1 cm = 10 mm); positions and readings here are mm.
 import * as THREE from 'three';
 import { buildGauges } from './gauges.js';
-import { LEN, K } from './config.js';
+import { LEN, K, PITCHES } from './config.js';
 
-const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3];
 const KNIFE = .03, ANVIL = .6, STEP = .005;   // cm: 0.3 mm knife jaw, 6 mm flat anvil, 0.05 mm sample spacing
 const maxMM = () => LEN * 10;                 // mm, bar length (free mode changes it)
 const KIND = {

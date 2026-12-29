@@ -1,7 +1,8 @@
 // Turns a user's SVG drawing into a lathe radius profile (cm), ready for a level's `profile`.
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import { DATA } from './data.js';
 
-const MAX_LEN = 100, MAX_DIA = 25, MIN_R = 0.25; // cm; stock limits, kept local so they can't drift from levels.js
+const { maxLen: MAX_LEN, maxDia: MAX_DIA } = DATA.stock.limits, MIN_R = DATA.stock.minRadius; // cm; data/stock.json, the same numbers the stock dialog uses
 const TOL = 0.005;  // cm of allowed simplification error (0.05 mm)
 const EPS = 1e-4;   // cm; vertices closer than this are the same station
 const MARGIN = 0.1; // cm; how far a frame must sit outside the shapes it surrounds

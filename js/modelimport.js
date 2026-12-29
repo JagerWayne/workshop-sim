@@ -1,10 +1,11 @@
 // A 3D model as lathe stock: for every slice along the spindle and every angle, the furthest surface from the axis.
 // The grid keeps any outline seen from the axis; hollows and undercuts behind that surface are filled in.
 import * as THREE from 'three';
+import { DATA } from './data.js';
 
 export const ANGLES = 120;            // matches createStock's default
-const MAX_LEN = 100, MAX_DIA = 25;    // cm, the free-stock limits
-const MAX_BYTES = 40e6;               // bigger files stall a phone
+const MAX_LEN = DATA.stock.limits.maxLen, MAX_DIA = DATA.stock.limits.maxDia; // cm, the free-stock limits (data/stock.json)
+const MAX_BYTES = DATA.stock.limits.maxFileBytes; // bigger files stall a phone
 const TAU = Math.PI * 2;
 
 // Triangle corners in cm, nine numbers per triangle.

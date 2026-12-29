@@ -1,0 +1,19 @@
+{
+  "$about": "How the stock behaves: wood turning and the sanding process. Read data/README.md for every field. Tone names (ash, oak, walnut) pick the grain look in js/wood.js.",
+  "wood": {
+    "$about": "Wood stock in free mode. Wood turns at a lower top speed, loads the tool less, heats less and throws no sparks. load and heat are multipliers (1 = steel).",
+    "rpm": 1000,
+    "load": 0.35,
+    "heat": 0.15,
+    "tone": "oak",
+    "seed": 7
+  },
+  "sanding": {
+    "$about": "Hand sanding. grits lists the papers in order, finest last. floor[i] is the roughest surface grits[i] leaves (0 = polished, 1 = raw) and must fall as the grit gets finer. stock is the roughness of new bar. cut = cm of material per second at 80 grit (finer grits cut less). rate = share of the roughness gap closed per second.",
+    "grits": [80, 120, 240, 400, 800, 1200],
+    "floor": [0.8, 0.62, 0.42, 0.28, 0.16, 0.08],
+    "stock": 0.9,
+    "cut": 0.0002,
+    "rate": 0.2
+  }
+}

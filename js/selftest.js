@@ -12,7 +12,7 @@ import { selfCheck as finishSelf, GRITS } from './finish.js';
 import { selfCheck as hollowSelf } from './hollow.js';
 import { selfCheck as handSelf, drillTip } from './handtools.js';
 import { DATA } from './data.js';
-import { checkFile, parseJSON } from './schema.js';
+import { SPECS, checkFile, checkAll, parseJSON } from './schema.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -52,6 +52,30 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     edit(d);
     const msg = dataErr('levels', d);
     check(msg.startsWith('data/levels.json: ') && msg.includes(field), `checker message for ${field}: ${msg || 'accepted'}`);
+  }
+  // every data file, and the rules that span files: one bad value in each is refused with the file and field named
+  const allErr = mutate => {
+    const all = structuredClone(DATA);
+    mutate(all);
+    try { for (const name of Object.keys(SPECS)) checkFile(name, all[name]); checkAll(all); return ''; } catch (e) { return e.message; }
+  };
+  check(allErr(() => {}) === '', 'checker refuses the shipped data');
+  const dataBad = [
+    [d => { d.game.penalties.crash = 2; }, 'game.json: penalties.crash'],
+    [d => { d.game.controls.jogSteps.push('x'); }, 'game.json: controls.jogSteps[6]'],
+    [d => { d.game.defaults.feed = .3; }, 'game.json: defaults.feed'],
+    [d => { d.game.defaults.jogStep = .5; }, 'game.json: defaults.jogStep'],
+    [d => { d.tools.lathe.rough.rpmm = 800; }, 'tools.json: lathe.rough.rpmm'],
+    [d => { d.tools.lathe.rough.color = 'orange'; }, 'tools.json: lathe.rough.color'],
+    [d => { d.materials.sanding.floor.reverse(); }, 'materials.json: sanding.floor'],
+    [d => { d.materials.wood.tone = 'pine'; }, 'materials.json: wood.tone'],
+    [d => { d.stock.default.radius = .1; }, 'stock.json: default.radius'],
+    [d => { d.machines.lathe.feeds.list = [.2]; }, 'lathe.feeds.list'],
+    [d => { d.machines.chucking.G = 'a'; }, 'machines.json: chucking.G'],
+  ];
+  for (const [edit, field] of dataBad) {
+    const msg = allErr(edit);
+    check(msg.startsWith('data/') && msg.includes(field), `checker message for ${field}: ${msg || 'accepted'}`);
   }
   let syntax = '';
   try { parseJSON('{"levels": [', 'levels'); } catch (e) { syntax = e.message; }

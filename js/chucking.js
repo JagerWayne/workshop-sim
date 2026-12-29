@@ -4,12 +4,14 @@
 import * as THREE from 'three';
 import { mesh, metal } from './scene.js';
 import { BAR_R, K, CHUCK_Z } from './config.js';
+import { DATA } from './data.js';
 
-export const G = .1;          // cm of stock travel per full turn of a jaw screw (4-jaw: opposite jaws add up)
-export const TAP = 1 / 48;    // one key tap: 7.5 degrees of screw, so centring can be reached to about 0.01 mm
-export const TIGHT = .5;      // a jaw at or past this screw position holds the stock
-export const RESID3 = .04;    // a self-centring 3-jaw chuck, fully tight, leaves this share of the runout
-export const SNAP = .005;     // cm: an offset below 0.05 mm is centred on Done
+const CH = DATA.machines.chucking; // data/machines.json (chucking): the key, the screws and the centring
+export const G = CH.G;            // cm of stock travel per full turn of a jaw screw (4-jaw: opposite jaws add up)
+export const TAP = CH.tap;        // one key tap: 7.5 degrees of screw, so centring can be reached to about 0.01 mm
+export const TIGHT = CH.tight;    // a jaw at or past this screw position holds the stock
+export const RESID3 = CH.resid3;  // a self-centring 3-jaw chuck, fully tight, leaves this share of the runout
+export const SNAP = CH.snap;      // cm: an offset below 0.05 mm is centred on Done
 const DIAL_X = -2.9, DIAL_TOP = 2.9, DIAL_FOOT = -3.2, DIAL_Z = -2.2; // dial stand in lathe group units (view)
 
 // the bar axis [y, z] (cm from the spindle axis) for the clamp state; e0 is the random starting runout

@@ -1,0 +1,29 @@
+{
+  "$about": "Start state, controls defaults, and the rules for pay and penalties. Read data/README.md for every field. Units: cm for lengths (1 cm = 10 mm), 0-1 shares for penalties, seconds for times.",
+  "start": {
+    "$about": "What the player sees when the page opens. ?test ignores these: it always starts with an order and Low graphics.",
+    "empty": true,
+    "mesh": false
+  },
+  "defaults": {
+    "$about": "Control values picked when the page opens. Each must appear in its list: jogStep in controls.jogSteps, feed in machines.json lathe.feeds.list, pitch in machines.json lathe.pitches.list.",
+    "jogStep": 0.1,
+    "feed": 0.1,
+    "pitch": 2
+  },
+  "controls": {
+    "$about": "Jog step choices in cm, in the order the chips show them. 0 = Hold (move while the button is held). The chips show each step in mm.",
+    "jogSteps": [0, 0.001, 0.01, 0.1, 1, 10]
+  },
+  "penalties": {
+    "$about": "Share of the payout taken away. crash: per crash on the lathe. maxCrash: the most that can be taken.",
+    "crash": 0.15,
+    "maxCrash": 0.6
+  },
+  "scoring": {
+    "$about": "millScale: accuracy is 100% at zero error and 0% at an average error of this many cm. The lathe uses 1 cm, so the mill's 0.8 is harsher. Lower it to make the mill harsher still.",
+    "millScale": 0.8
+  },
+  "freeTolerance": 0.05,
+  "heatBand": 0.05
+}

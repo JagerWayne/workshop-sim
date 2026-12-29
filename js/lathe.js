@@ -10,11 +10,12 @@ import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS } from './finish.js';
 import { carve, drillTip, HAND_TOOLS } from './handtools.js';
 import { shellGeometry } from './hollow.js';
+import { DATA, plain } from './data.js';
 
 const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0)
 
 // Wood stock: a turning wood runs at lower speed, loads the tool far less, heats little and throws no sparks.
-export const WOOD = { rpm: 1000, load: .35, heat: .15, tone: 'oak', seed: 7 };
+export const WOOD = plain(DATA.materials.wood); // data/materials.json: turning speed, load, heat and grain
 
 // Engine values are real cm. The machine is drawn at native size, so the stock is drawn at 1/K and every
 // position handed to the view is divided by K (see view() below). Collision outlines are native x K.

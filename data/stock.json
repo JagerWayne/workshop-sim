@@ -1,0 +1,25 @@
+{
+  "$about": "The bar in the chuck and the limits on free stock. Read data/README.md for every field. Lengths in cm (1 cm = 10 mm). The orders in levels.json always use the default bar.",
+  "default": {
+    "$about": "The bar at start, after leaving free mode, and for every order.",
+    "len": 8,
+    "radius": 1.5
+  },
+  "minRadius": 0.25,
+  "limits": {
+    "$about": "Largest free stock the Free stock dialog and imports accept. maxDia is the diameter; maxFileBytes caps a 3D model file.",
+    "maxLen": 100,
+    "maxDia": 25,
+    "maxFileBytes": 40000000
+  },
+  "desk": {
+    "$about": "Free stock that fits the small desk lathe, not the bench lathe. Both limits must hold: length no more than maxLen, radius no more than maxRadius.",
+    "maxLen": 10,
+    "maxRadius": 5
+  },
+  "tailSupport": {
+    "$about": "Stock longer than this gets a tailstock centre in its free end: bench = bench lathe, desk = desk lathe.",
+    "bench": 50,
+    "desk": 5
+  }
+}

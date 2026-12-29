@@ -2,13 +2,16 @@
 // Each grit can only work on a surface already within its reach, so skipping grades leaves scratches.
 import * as THREE from 'three';
 import { DZ } from './config.js';
+import { DATA } from './data.js';
 
-export const GRITS = [80, 120, 240, 400, 800, 1200];
-const FLOOR = { 80: .8, 120: .62, 240: .42, 400: .28, 800: .16, 1200: .08 }; // roughest surface each grit leaves
-const REACH = { 80: 1, 120: FLOOR[80], 240: FLOOR[120], 400: FLOOR[240], 800: FLOOR[400], 1200: FLOOR[800] }; // roughest surface it can start on
-const STOCK = .9;         // bar as bought
-const SAND_CUT = .0002;   // cm of material per second at 80 grit; finer grits cut less
-const SAND_RATE = .2;     // share of the roughness gap closed per second of sanding
+// grits, floors, stock and rates are data/materials.json (sanding)
+const SAND = DATA.materials.sanding;
+export const GRITS = SAND.grits;
+const FLOOR = Object.fromEntries(GRITS.map((g, i) => [g, SAND.floor[i]])); // roughest surface each grit leaves
+const REACH = Object.fromEntries(GRITS.map((g, i) => [g, i ? FLOOR[GRITS[i - 1]] : 1])); // roughest surface it can start on
+const STOCK = SAND.stock;         // bar as bought
+const SAND_CUT = SAND.cut;        // cm of material per second at 80 grit; finer grits cut less
+const SAND_RATE = SAND.rate;      // share of the roughness gap closed per second of sanding
 const MAX_TEX = 2048;     // finish texture width; longer stock is averaged into buckets
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 

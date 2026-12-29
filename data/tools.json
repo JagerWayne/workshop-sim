@@ -1,0 +1,38 @@
+{
+  "$about": "Every cutting tool: the lathe tools in the Tool chip, the mill cutters, and the hand tools. Read data/README.md for each field. Lengths in cm (1 cm = 10 mm), speeds in rpm, colours as #rrggbb.",
+  "lathe": {
+    "$about": "Lathe tools, in the order the Tool sheet lists them. Geometry: width = cutting edge across, reach = tip to holder, block = holder width, maxDoc = deepest cut per pass. rpm = speed picked with the tool; maxRpm = the fastest it is allowed.",
+    "rough": { "name": "ROUGH", "width": 0.68, "maxDoc": 0.45, "reach": 0.3, "block": 0.5, "rpm": 800, "maxRpm": 1200, "color": "#f59e0b", "desc": "CNMG-432 carbide" },
+    "finish": { "name": "FINISH", "width": 0.28, "maxDoc": 0.22, "reach": 0.3, "block": 0.26, "rpm": 1200, "maxRpm": 1600, "color": "#38bdf8", "desc": "VNMG-331 carbide" },
+    "groove": { "name": "GROOVE", "width": 0.2, "maxDoc": 0.35, "reach": 1.6, "block": 0.5, "rpm": 400, "maxRpm": 600, "color": "#10b981", "desc": "MGMN-200 parting blade" },
+    "flat": { "name": "FLAT", "width": 0.9, "maxDoc": 0.15, "reach": 0.3, "block": 0.5, "rpm": 900, "maxRpm": 1400, "color": "#f87171", "desc": "Square-nose finishing flat" },
+    "angled": {
+      "name": "ANGLED", "width": 0.6, "maxDoc": 0.3, "reach": 0.4, "block": 0.5, "rpm": 700, "maxRpm": 1000, "color": "#a3e635", "desc": "45 degree pointed tool",
+      "$edge": "Optional outline: a convex polygon of [across, along] points from the tip, in cm. Use it instead of the plain rectangle of width and reach.",
+      "edge": [[-0.03, 0], [0.03, 0], [0.3, 0.27], [0.3, 0.4], [-0.3, 0.4], [-0.3, 0.27]]
+    },
+    "round": {
+      "name": "ROUND", "width": 0.6, "maxDoc": 0.25, "reach": 0.4, "block": 0.5, "rpm": 1000, "maxRpm": 1500, "color": "#fde047", "desc": "R3 button insert",
+      "$noseRadius": "Optional: builds a round-nose outline of this radius (cm) from the tip, and the reach sets its height. Replaces edge.",
+      "noseRadius": 0.3
+    },
+    "thread": { "name": "THREAD", "width": 0.12, "maxDoc": 0.1, "reach": 0.9, "block": 0.5, "rpm": 300, "maxRpm": 500, "color": "#e879f9", "desc": "60 degree threading insert", "kind": "thread" },
+    "knurl": { "name": "KNURL", "width": 0.8, "maxDoc": 0.03, "reach": 0.6, "block": 0.5, "rpm": 200, "maxRpm": 400, "color": "#cbd5e1", "desc": "Diamond knurling wheel", "kind": "knurl" }
+  },
+  "mill": {
+    "$about": "Mill cutters by name (the G-code T1, T2, T3). r = cutter radius and maxDoc = deepest cut, both cm.",
+    "T1": { "r": 0.225, "maxDoc": 0.5, "color": "#38bdf8" },
+    "T2": { "r": 0.375, "maxDoc": 0.7, "color": "#f59e0b" },
+    "T3": { "r": 0.575, "maxDoc": 0.8, "color": "#10b981" }
+  },
+  "hand": {
+    "$about": "Hand tools in the Hand tools pad. side: out cuts the outside, in cuts the bore, drill goes on axis from the free end. tip.w = half width along the bar (drill: radius). rate = radial cut speed in cm/s while spinning; limit = deepest pass in cm before a catch. shank = bore reach (cm), only for tools that go inside.",
+    "gouge": { "key": "gouge", "label": "Gouge", "side": "out", "tip": { "w": 0.25, "shape": "round" }, "rate": { "wood": 0.5, "steel": 0.08 }, "limit": { "wood": 0.12, "steel": 0.03 }, "hint": "Roughing: rounds the bar down." },
+    "skew": { "key": "skew", "label": "Skew", "side": "out", "tip": { "w": 0.18, "shape": "bevel" }, "rate": { "wood": 0.35, "steel": 0.05 }, "limit": { "wood": 0.1, "steel": 0.025 }, "hint": "Clean cuts and shoulders." },
+    "parting": { "key": "parting", "label": "Parting", "side": "out", "tip": { "w": 0.04, "shape": "flat" }, "rate": { "wood": 0.3, "steel": 0.05 }, "limit": { "wood": 0.15, "steel": 0.03 }, "hint": "Narrow groove; cuts deep." },
+    "scraper": { "key": "scraper", "label": "Scraper", "side": "out", "tip": { "w": 0.4, "shape": "flat" }, "rate": { "wood": 0.15, "steel": 0.02 }, "limit": { "wood": 0.03, "steel": 0.008 }, "hint": "Light finishing." },
+    "drill": { "key": "drill", "label": "Drill", "side": "drill", "tip": { "w": 0.4, "shape": "round" }, "rate": { "wood": 1.2, "steel": 0.12 }, "limit": { "wood": 0.5, "steel": 0.05 }, "hint": "On axis, from the free end. Drill before hollowing." },
+    "hollow": { "key": "hollow", "label": "Hollowing", "side": "in", "tip": { "w": 0.2, "shape": "round" }, "shank": 0.3, "rate": { "wood": 0.4, "steel": 0.05 }, "limit": { "wood": 0.1, "steel": 0.025 }, "hint": "Needs a drilled pilot; reaches in from the free end." },
+    "inscrape": { "key": "inscrape", "label": "Inside scraper", "side": "in", "tip": { "w": 0.35, "shape": "flat" }, "shank": 0.3, "rate": { "wood": 0.15, "steel": 0.02 }, "limit": { "wood": 0.03, "steel": 0.008 }, "hint": "Finishes the inside of the bore." }
+  }
+}

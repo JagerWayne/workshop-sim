@@ -97,7 +97,132 @@ export const SPECS = {
     },
     opt: ['machines'],
   },
+  game: {
+    t: 'obj',
+    keys: {
+      start: { t: 'obj', keys: { empty: { t: 'bool' }, mesh: { t: 'bool' } } },
+      defaults: { t: 'obj', keys: { jogStep: num({ min: 0 }), feed: num({ gt: 0 }), pitch: num({ gt: 0 }) } },
+      controls: { t: 'obj', keys: { jogSteps: { t: 'arr', min: 1, of: num({ min: 0 }) } } },
+      penalties: { t: 'obj', keys: { crash: num({ min: 0, max: 1 }), maxCrash: num({ min: 0, max: 1 }) } },
+      scoring: { t: 'obj', keys: { millScale: num({ gt: 0 }) } },
+      freeTolerance: num({ gt: 0 }),
+      heatBand: num({ gt: 0 }),
+    },
+  },
+  tools: {
+    t: 'obj',
+    keys: {
+      lathe: {
+        t: 'map', of: {
+          t: 'obj',
+          keys: {
+            name: { t: 'str' }, desc: { t: 'str' }, color: { t: 'color' },
+            width: num({ gt: 0 }), maxDoc: num({ gt: 0 }), reach: num({ gt: 0 }), block: num({ gt: 0 }),
+            rpm: num({ gt: 0 }), maxRpm: num({ gt: 0 }),
+            edge: { t: 'arr', min: 3, of: { t: 'arr', min: 2, max: 2, of: num({}) } },
+            noseRadius: num({ gt: 0 }),
+            kind: { t: 'enum', values: ['thread', 'knurl'] },
+          },
+          opt: ['edge', 'noseRadius', 'kind'],
+        },
+      },
+      mill: { t: 'map', of: { t: 'obj', keys: { r: num({ gt: 0 }), maxDoc: num({ gt: 0 }), color: { t: 'color' } } } },
+      hand: {
+        t: 'map', of: {
+          t: 'obj',
+          keys: {
+            key: { t: 'str' }, label: { t: 'str' }, hint: { t: 'str' },
+            side: { t: 'enum', values: ['out', 'in', 'drill'] },
+            tip: { t: 'obj', keys: { w: num({ gt: 0 }), shape: { t: 'enum', values: ['round', 'bevel', 'flat'] } } },
+            shank: num({ gt: 0 }),
+            rate: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } },
+            limit: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } },
+          },
+          opt: ['shank'],
+        },
+      },
+    },
+  },
+  materials: {
+    t: 'obj',
+    keys: {
+      wood: { t: 'obj', keys: { rpm: num({ gt: 0 }), load: num({ gt: 0 }), heat: num({ gt: 0 }), tone: { t: 'enum', values: ['ash', 'oak', 'walnut'] }, seed: num({ int: true }) } },
+      sanding: {
+        t: 'obj',
+        keys: {
+          grits: { t: 'arr', min: 1, of: num({ int: true, gt: 0 }) },
+          floor: { t: 'arr', min: 1, of: num({ min: 0, max: 1 }) },
+          stock: num({ min: 0, max: 1 }), cut: num({ gt: 0 }), rate: num({ gt: 0 }),
+        },
+      },
+    },
+  },
+  stock: {
+    t: 'obj',
+    keys: {
+      default: { t: 'obj', keys: { len: num({ gt: 0 }), radius: num({ gt: 0 }) } },
+      minRadius: num({ gt: 0 }),
+      limits: { t: 'obj', keys: { maxLen: num({ gt: 0 }), maxDia: num({ gt: 0 }), maxFileBytes: num({ gt: 0, int: true }) } },
+      desk: { t: 'obj', keys: { maxLen: num({ gt: 0 }), maxRadius: num({ gt: 0 }) } },
+      tailSupport: { t: 'obj', keys: { bench: num({ min: 0 }), desk: num({ min: 0 }) } },
+    },
+  },
+  machines: {
+    t: 'obj',
+    keys: {
+      lathe: {
+        t: 'obj',
+        keys: {
+          post: num({ gt: 0 }),
+          angleMax: num({ gt: 0, max: 90 }),
+          centreR: num({ gt: 0 }),
+          chuck: { t: 'obj', keys: { z: num({}), r: num({ gt: 0 }), offR: num({ gt: 0 }), bodyR: num({ gt: 0 }), jawR: num({ gt: 0 }) } },
+          knurl: { t: 'obj', keys: { press: num({ gt: 0 }), rpm: num({ gt: 0 }) } },
+          thread: { t: 'obj', keys: { rpm: num({ gt: 0 }) } },
+          feeds: { t: 'obj', keys: { list: { t: 'arr', min: 1, of: num({ gt: 0 }) } } },
+          pitches: { t: 'obj', keys: { list: { t: 'arr', min: 1, of: num({ gt: 0 }) } } },
+        },
+      },
+      mill: { t: 'obj', keys: { size: num({ gt: 0 }), top: num({ gt: 0 }), safe: num({ gt: 0 }), floor: num({ min: 0 }) } },
+      chucking: { t: 'obj', keys: { G: num({ gt: 0 }), tap: num({ gt: 0, max: 1 }), tight: num({ gt: 0 }), resid3: num({ min: 0, max: 1 }), snap: num({ min: 0 }) } },
+    },
+  },
 };
+
+// Rules that look at more than one file (run by checkAll after every file passes its spec).
+// Each throws DataError naming the file and field, like the spec checks.
+export const RULES = [
+  all => {
+    const { jogStep } = all.game.defaults, { jogSteps } = all.game.controls;
+    if (!jogSteps.includes(jogStep)) throw new DataError(`data/game.json: defaults.jogStep must be one of controls.jogSteps ${show(jogSteps)}, got ${show(jogStep)}`);
+  },
+  all => {
+    const { feed } = all.game.defaults, { list } = all.machines.lathe.feeds;
+    if (!list.includes(feed)) throw new DataError(`data/game.json: defaults.feed must be one of data/machines.json lathe.feeds.list ${show(list)}, got ${show(feed)}`);
+  },
+  all => {
+    const { pitch } = all.game.defaults, { list } = all.machines.lathe.pitches;
+    if (!list.includes(pitch)) throw new DataError(`data/game.json: defaults.pitch must be one of data/machines.json lathe.pitches.list ${show(list)}, got ${show(pitch)}`);
+  },
+  all => {
+    const { grits, floor } = all.materials.sanding;
+    if (grits.length !== floor.length) throw new DataError(`data/materials.json: sanding.floor needs one value per grit (${grits.length}), got ${floor.length}`);
+    grits.forEach((g, i) => { if (i && g <= grits[i - 1]) throw new DataError(`data/materials.json: sanding.grits must rise (finest last), got ${show(grits)}`); });
+    floor.forEach((f, i) => { if (i && f > floor[i - 1]) throw new DataError(`data/materials.json: sanding.floor must not rise: each finer grit leaves a smoother surface, got ${show(floor)}`); });
+  },
+  all => {
+    const s = all.stock;
+    if (s.default.radius < s.minRadius) throw new DataError(`data/stock.json: default.radius must be minRadius (${s.minRadius}) or more, got ${show(s.default.radius)}`);
+  },
+  all => {
+    const m = all.machines.mill;
+    if (m.floor >= m.top) throw new DataError(`data/machines.json: mill.floor must be below mill.top (${m.top}), got ${show(m.floor)}`);
+  },
+];
+export function checkAll(all) {
+  for (const rule of RULES) rule(all);
+  return all;
+}
 
 // Checks one parsed data file. Throws DataError on the first bad value.
 export function checkFile(name, data) {

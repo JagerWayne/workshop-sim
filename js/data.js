@@ -1,9 +1,11 @@
-// Loads and checks every data/*.json file before the game starts. config.js awaits loadData() at its top level,
-// so nothing that imports config.js runs until the data is good. On a bad file the message goes on screen
+// Loads and checks every data/*.json file before the game starts. The top-level await below holds every module that
+// imports DATA (directly or through config.js) until the data is good, so no module reads an empty DATA. On a bad file the message goes on screen
 // (#fatal) and the page title becomes SELF-TEST FAIL, the same as the other start-up failures.
-import { SPECS, checkFile, parseJSON, DataError } from './schema.js';
+import { SPECS, checkFile, checkAll, parseJSON, DataError } from './schema.js';
 
 export const DATA = {};
+// drops the "$" comment keys of one data object, so the code gets only the values
+export const plain = o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('$')));
 
 export async function loadData() {
   try {
@@ -13,12 +15,15 @@ export async function loadData() {
       return [name, checkFile(name, parseJSON(await res.text(), name))];
     }));
     Object.assign(DATA, Object.fromEntries(files));
+    checkAll(DATA); // rules that span files, e.g. a default feed must be one of the lathe feeds
     return DATA;
   } catch (e) {
     showFatal(e.message);
     throw e;
   }
 }
+
+await loadData();
 
 function showFatal(message) {
   const box = document.querySelector('#fatal');

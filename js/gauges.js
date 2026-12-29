@@ -5,10 +5,10 @@
 // Meshes are transparent with depthTest off, sorted by renderOrder: the tools read over the part on a phone, and a
 // tool's back parts are drawn before its front parts. Built once; pose() only moves, scales and shows.
 import * as THREE from 'three';
+import { PITCHES } from './config.js';
 
 const FRONT = 2.1, YB = 2.2, YT = 3.1;             // cm: frame plane, length-beam height, top of A/B marks
 const MIC_REF = 1.3;                                // micrometer pad underside in its own frame; scaled to the anvil radius
-const PITCHES = [1, 1.25, 1.5, 2, 2.5, 3];
 
 // Few shared materials. The emissive term keeps the metal bright on a phone, the scene environment adds the highlights.
 const mat = (color, map = null) => new THREE.MeshStandardMaterial({

@@ -1,0 +1,49 @@
+{
+  "$about": "Machine geometry and rules for the bench lathe, the mill and the chucking. Read data/README.md for every field. Lengths in cm (1 cm = 10 mm), angles in degrees, speeds in rpm.",
+  "lathe": {
+    "$about": "Lathe limits and fixed values. post = tool tip to holder swivel axis. angleMax = holder angle limit either way. centreR = tailstock quill radius in view units.",
+    "post": 2.45,
+    "angleMax": 45,
+    "centreR": 0.45,
+    "chuck": {
+      "$about": "Chuck jaws and body. z = jaw tips' position along the bar axis. r = collision envelope (jaws at full reach). offR = the offset and contact limit. bodyR = chuck body radius. jawR = jaw radial length (chuck.js draws them).",
+      "z": -0.2,
+      "r": 2.5,
+      "offR": 1.95,
+      "bodyR": 2.2,
+      "jawR": 0.6
+    },
+    "knurl": {
+      "$about": "Knurling: press = how far the wheel bites in per pass (cm); rpm = spindle speed while knurling.",
+      "press": 0.03,
+      "rpm": 400
+    },
+    "thread": {
+      "$about": "Threading cycle: rpm = spindle speed while threading. The tooth depth is fixed in lathe code.",
+      "rpm": 500
+    },
+    "feeds": {
+      "$about": "Power feed rates in mm per revolution, in the order the Feed chips show them. defaults.feed in game.json must be one of these.",
+      "list": [0.05, 0.1, 0.2, 0.4]
+    },
+    "pitches": {
+      "$about": "Thread pitches in mm for the Thread pitch chips. defaults.pitch in game.json must be one of these.",
+      "list": [1, 1.25, 1.5, 2, 2.5, 3]
+    }
+  },
+  "mill": {
+    "$about": "The CNC mill stock and the safe height. size = square stock side (cm). top = stock top height. safe = clearance height for rapid moves. floor = lowest point a cut may reach.",
+    "size": 6,
+    "top": 1.5,
+    "safe": 2.5,
+    "floor": 0.15
+  },
+  "chucking": {
+    "$about": "Fitting stock in the chuck with the key. G = stock travel per full turn of a jaw screw (cm). tap = one key tap. tight = screw position at which a jaw holds. resid3 = runout left by a tight 3-jaw chuck (share). snap = an offset below this (cm) is centred on Done.",
+    "G": 0.1,
+    "tap": 0.020833333333333332,
+    "tight": 0.5,
+    "resid3": 0.04,
+    "snap": 0.005
+  }
+}

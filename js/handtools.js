@@ -2,25 +2,19 @@
 // carve() is pure (no DOM, runs under node). createHandPad() builds the touch pad inside a host element.
 // Stock: radii[i] outer and bore[i] inner radius of slice i (cm, 0 = solid); z = (i + .5) * dz; free end at z = len.
 import { DZ, mm } from './config.js';
+import { DATA } from './data.js';
 
 export const WALL_MIN = .1;                                   // thinnest wall (cm) left without the thin flag
 const WALL_KEEP = .03;                                        // cm: the bore never breaks through, so the part stays one piece
-export const GRITS = [80, 120, 240, 400, 800, 1200];
+export const GRITS = DATA.materials.sanding.grits;
 const OFF = 60, AXY = 14, PADL = 12, PADR = 12, PADB = 10;    // css px: finger offset below the tip; canvas margins
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const vol = (a, b, dz) => Math.PI * Math.abs(a * a - b * b) * dz;   // cm^3 of the ring between radii a and b
 
 // side: out = cuts radii; in = cuts bore; drill = on axis from the free end. tip.w = half width along z (drill: radius).
 // rate = radial cut speed (cm/s) while spinning; limit = deepest pass the tool can take (cm) before a catch.
-export const HAND_TOOLS = {
-  gouge:    { key: 'gouge', label: 'Gouge', side: 'out', tip: { w: .25, shape: 'round' }, rate: { wood: .5, steel: .08 }, limit: { wood: .12, steel: .03 }, hint: 'Roughing: rounds the bar down.' },
-  skew:     { key: 'skew', label: 'Skew', side: 'out', tip: { w: .18, shape: 'bevel' }, rate: { wood: .35, steel: .05 }, limit: { wood: .10, steel: .025 }, hint: 'Clean cuts and shoulders.' },
-  parting:  { key: 'parting', label: 'Parting', side: 'out', tip: { w: .04, shape: 'flat' }, rate: { wood: .3, steel: .05 }, limit: { wood: .15, steel: .03 }, hint: 'Narrow groove; cuts deep.' },
-  scraper:  { key: 'scraper', label: 'Scraper', side: 'out', tip: { w: .4, shape: 'flat' }, rate: { wood: .15, steel: .02 }, limit: { wood: .03, steel: .008 }, hint: 'Light finishing.' },
-  drill:    { key: 'drill', label: 'Drill', side: 'drill', tip: { w: .4, shape: 'round' }, rate: { wood: 1.2, steel: .12 }, limit: { wood: .5, steel: .05 }, hint: 'On axis, from the free end. Drill before hollowing.' },
-  hollow:   { key: 'hollow', label: 'Hollowing', side: 'in', tip: { w: .2, shape: 'round' }, shank: .3, rate: { wood: .4, steel: .05 }, limit: { wood: .10, steel: .025 }, hint: 'Needs a drilled pilot; reaches in from the free end.' },
-  inscrape: { key: 'inscrape', label: 'Inside scraper', side: 'in', tip: { w: .35, shape: 'flat' }, shank: .3, rate: { wood: .15, steel: .02 }, limit: { wood: .03, steel: .008 }, hint: 'Finishes the inside of the bore.' },
-};
+// Hand tools: the table is data/tools.json (hand). Gouge, skew, parting, scraper, drill, hollowing, inside scraper.
+export const HAND_TOOLS = Object.fromEntries(Object.entries(DATA.tools.hand).filter(([k]) => !k.startsWith('$')));
 
 const drillZs = new WeakMap();   // radii array -> live drill tip (cm); the bore array cannot hold it
 // Lowest point the drill has reached (cm). Carve and the pad both use it.

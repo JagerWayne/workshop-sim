@@ -17,6 +17,7 @@ import { createExportDialog } from './exportdialog.js';
 import { createWorkshop, setSceneryLevel } from './workshop.js';
 import { createTopView } from './topview.js';
 import { loadLevels, presetFor } from './levels.js';
+import { DATA } from './data.js';
 import { LatheEngine, WOOD } from './lathe.js';
 import { CncMillEngine, GCodeSimulator } from './mill.js';
 import { evaluate } from './scoring.js';
@@ -54,7 +55,7 @@ const paid = new Set(progress.paid);
 let index = 0, assisted = false;
 let free = null; // the free-mode part while it is on: not a level, nothing is paid or saved
 const level = () => free ?? levels[index];
-let empty = !testing; // the bare chuck: no stock yet (?test always starts with an order)
+let empty = !testing && DATA.game.start.empty; // the bare chuck: no stock yet (?test always starts with an order; game.json start)
 const isLathe = () => level().machine === 'lathe';
 
 const audio = createAudio();
@@ -139,14 +140,16 @@ $('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.
 
 // jog: 0 = hold to move continuously, otherwise one exact step per press. Values are cm (1 mm = .1); X is shown and
 // stepped as diameter. Default 1 mm. The panel's step switch clicks these same buttons, so both always agree.
-let stepSize = .1;
-chips($('#steps'), [[0, 'Hold'], [.001, '0.01'], [.01, '0.1'], [.1, '1'], [1, '10'], [10, '100']], v => { stepSize = v; held.clear(); }, 3);
+const JOG = DATA.game.controls.jogSteps;
+let stepSize = DATA.game.defaults.jogStep;
+const jogLabel = v => (v ? String(+(v * 10).toFixed(2)) : 'Hold'); // shown in mm: .1 cm is 1
+chips($('#steps'), JOG.map(v => [v, jogLabel(v)]), v => { stepSize = v; held.clear(); }, JOG.indexOf(stepSize));
 const stepJog = ([dz, dx], size) => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); };
 
 // power feed, threading, coolant
-let feedRate = .1, pitch = 2;
-chips($('#feeds'), FEEDS.map(f => [f, `${f}`]), f => { feedRate = f; }, 1);
-chips($('#pitches'), PITCHES.map(v => [v, `${v}`]), v => { pitch = v; }, 3);
+let feedRate = DATA.game.defaults.feed, pitch = DATA.game.defaults.pitch;
+chips($('#feeds'), FEEDS.map(f => [f, `${f}`]), f => { feedRate = f; }, FEEDS.indexOf(feedRate));
+chips($('#pitches'), PITCHES.map(v => [v, `${v}`]), v => { pitch = v; }, PITCHES.indexOf(pitch));
 $('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; };
 $('#feed-btn').onclick = () => held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(feedRate);
 $('#thread-btn').onclick = () => held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(pitch);
@@ -369,7 +372,7 @@ async function startFree({ len, r, part, model, name, wood = false }) {
     profile = [...(pad > 1e-6 ? [{ z0: 0, z1: pad, r0: r, r1: r }] : []), ...part.profile.map(s => ({ ...s, z0: s.z0 + pad, z1: s.z1 + pad }))];
     profile.at(-1).z1 = len;
   }
-  free = { id: 'free', name, machine: 'lathe', tolerance: .05, payout: 0, profile, features: [] };
+  free = { id: 'free', name, machine: 'lathe', tolerance: DATA.game.freeTolerance, payout: 0, profile, features: [] };
   lathe.setStock(len, r, { free: true, wood, model });
   rebuildMachine();
   setEmpty(false);
@@ -381,7 +384,7 @@ async function exitFree() {
   if (busyChucking()) return;
   if (hasCut() && !await ask('Leave free mode? The part you have cut here will be thrown away.', 'Leave free mode')) return;
   free = null;
-  lathe.setStock(8, 1.5);
+  lathe.setStock(DATA.stock.default.len, DATA.stock.default.radius);
   rebuildMachine();
   loadOrder();
 }
@@ -501,8 +504,8 @@ $('#blueprint-btn').onclick = () => {
   $('#bp').innerHTML = blueprintSVG(l);
   $('#modal').showModal();
 };
-let meshOn = false; // the wireframe is shown on request
-setPressed($('#mesh-btn'), false);
+let meshOn = !testing && DATA.game.start.mesh; // the wireframe is shown on request (game.json start.mesh)
+setPressed($('#mesh-btn'), meshOn);
 $('#mesh-btn').onclick = e => {
   meshOn = !meshOn;
   setPressed(e.currentTarget, meshOn);
@@ -606,7 +609,7 @@ for (const b of document.querySelectorAll('[data-jog]')) {
     held.set(b, d);
   };
   b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => held.delete(b);
-  b.onclick = e => { if (!e.detail) stepJog(d, stepSize || .1); }; // Enter/Space on a focused button
+  b.onclick = e => { if (!e.detail) stepJog(d, stepSize || DATA.game.defaults.jogStep); }; // Enter/Space on a focused button
   b.oncontextmenu = e => e.preventDefault(); // a long press on a phone must not open the menu
 }
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
