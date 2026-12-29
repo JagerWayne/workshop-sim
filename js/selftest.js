@@ -8,6 +8,28 @@ import { millTarget, presetFor } from './levels.js';
 import { makeMove } from './paths.js';
 import { evaluate } from './scoring.js';
 import { axis4, axis3, centredClamp, tightAll, randomRunout, SNAP } from './chucking.js';
+import { selfCheck as finishSelf, GRITS } from './finish.js';
+import { selfCheck as hollowSelf } from './hollow.js';
+import { selfCheck as handSelf, drillTip } from './handtools.js';
+
+// Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
+function watertight(geo) {
+  const p = geo.attributes.position.array, ix = geo.index.array, id = new Map(), ids = [], e = new Map();
+  for (let v = 0; v < p.length / 3; v++) {
+    const k = `${Math.round(p[3 * v] * 1e5)},${Math.round(p[3 * v + 1] * 1e5)},${Math.round(p[3 * v + 2] * 1e5)}`;
+    if (!id.has(k)) id.set(k, id.size);
+    ids.push(id.get(k));
+  }
+  for (let t = 0; t < ix.length; t += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = ids[ix[t + j]], b = ids[ix[t + (j + 1) % 3]];
+      if (a === b) return false;
+      e.set(`${a},${b}`, (e.get(`${a},${b}`) ?? 0) + 1);
+    }
+  }
+  for (const [key, n] of e) { const [a, b] = key.split(',').map(Number); if (n !== 1 || e.get(`${b},${a}`) !== 1) return false; }
+  return true;
+}
 
 export function selfTest({ levels, lathe, mill, sim, load }) {
   const failures = [], report = [];
@@ -326,6 +348,34 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   const sec = lathe.bar.minMax(300);
   check(Math.abs(sec[0] - 1.05) < 1e-3 && Math.abs(sec[1] - bar.radius) < .05, `rect section ${sec}`);
   lathe.setStock(8, 1.5); lathe.reset();
+  // hand tools, sandpaper and hollow parts: the module self-checks, then the engine on a bar
+  const finFails = finishSelf(), holFails = hollowSelf(), hand = handSelf();
+  check(finFails.length === 0, `finish: ${finFails.join('; ')}`);
+  check(holFails.length === 0, `hollow: ${holFails.join('; ')}`);
+  check(hand.ok, `hand tools: ${hand.failures.join('; ')}`);
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800;
+  const drillStock = () => ({ radii: lathe.radii, bore: lathe.bore, dz: .01 });
+  for (let k = 0; k < 400 && lathe.bore[400] < .4; k++) lathe.handStroke({ mode: 'tool', tool: 'drill', from: { z: drillTip(drillStock()), r: 0 }, to: { z: 3, r: 0 }, seconds: .3 });
+  check(lathe.bore[400] >= .4 && lathe.center === false, `drill from the free end: bore ${lathe.bore[400]}`);
+  check(lathe.bored() && lathe.shaped, 'bored part is not marked hollow');
+  check(watertight(lathe.partGeometry()), 'hollow part is not watertight');
+  // sanding: the grits in order take the roughness down; a rough surface does not take a fine grit
+  lathe.reset(); lathe.rpm = 800; lathe.finish.toolMarks(0, lathe.radii.length - 1, 1);
+  const ruff = () => lathe.finish.average();
+  lathe.handStroke({ mode: 'sand', grit: 1200, from: { z: 4, r: 0 }, to: { z: 4.4, r: 0 }, seconds: .5 });
+  check(ruff() > .9, 'fine grit cut a rough surface');
+  for (const g of GRITS) lathe.handStroke({ mode: 'sand', grit: g, from: { z: 0, r: 0 }, to: { z: 8, r: 0 }, seconds: 30 });
+  check(ruff() < .2, `sanding through the grits left roughness ${ruff().toFixed(3)}`);
+  // parting a bored bar: the cut-off falls away
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.bore.fill(.5);
+  lathe.selectTool('groove'); lathe.rpm = lathe.rpmCap(); lathe.toolZ = 4; lathe.toolX = 1.6;
+  for (let n = 0; n < 2000 && lathe.toolX > 0 && lathe.move(0, -.1 * K); n++) lathe.heat = 0;
+  check(lathe.rpm === 0 && lathe.toolX <= .5 + 1e-6, `bored bar did not part (x ${lathe.toolX})`);
+  lathe.offcut?.computeBoundingBox();
+  const cutOff = lathe.offcut?.boundingBox;
+  check(cutOff && cutOff.min.y > 4 - .5 && Math.abs(cutOff.max.y - 8) < .02, `bored cut-off piece ${cutOff && [cutOff.min.y, cutOff.max.y]}`);
+  lathe.reset();
+  check(!lathe.bored() && lathe.finish.average() > .85, 'Reset did not clear the bore and finish');
   load(0);
   console.log(report.join('\n'));
   if (failures.length) console.error('SELF-TEST FAIL\n' + failures.join('\n'));

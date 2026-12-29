@@ -1,5 +1,5 @@
 // App wiring: HUD, side panels, input and the frame loop.
-import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, CHUCK_Z, CHUCK_R, mm, machineFor } from './config.js';
+import { LATHE_TOOLS, SAFE, FEEDS, PITCHES, BAR_R, K, LEN, DZ, CHUCK_Z, CHUCK_R, mm, machineFor } from './config.js';
 import { createDeskLathe } from './deskLathe.js';
 import { createChips, BENCH } from './chips.js';
 import { renderer, scene, camera, controls, aim, updateSparks, clearSparks, lamp, keyLight, rimLight, view, frame } from './scene.js';
@@ -11,6 +11,7 @@ import { createOverheadCamera } from './render/overheadCamera.js';
 import { createMachine } from './machine.js';
 import { createPanel } from './panel.js';
 import { bakeWood } from './wood.js';
+import { bakeFinish } from './finish.js';
 import { bakePaint } from './modelimport.js';
 import { createExportDialog } from './exportdialog.js';
 import { createWorkshop, setSceneryLevel } from './workshop.js';
@@ -26,6 +27,7 @@ import { loadProgress, saveProgress } from './storage.js';
 import { initUI, openSheet, closeSheet, setChipValues, ask } from './ui.js';
 import { createFreeDialog } from './freemode.js';
 import { createChucking } from './chucking.js';
+import { createHandPad } from './handtools.js';
 
 const $ = s => document.querySelector(s);
 const testing = new URLSearchParams(location.search).has('test');
@@ -52,6 +54,7 @@ const paid = new Set(progress.paid);
 let index = 0, assisted = false;
 let free = null; // the free-mode part while it is on: not a level, nothing is paid or saved
 const level = () => free ?? levels[index];
+let empty = !testing; // the bare chuck: no stock yet (?test always starts with an order)
 const isLathe = () => level().machine === 'lathe';
 
 const audio = createAudio();
@@ -275,7 +278,16 @@ $('#run').onclick = () => {
 };
 
 /* ---------- orders ---------- */
+// The bare chuck: the stock is hidden, the cut controls are inert, and the two choices show
+function setEmpty(on) {
+  empty = on;
+  lathe.setEmpty(on);
+  for (const el of [$('#cut-tab'), $('#panel-tab'), $('#measure-tab'), $('#actions')]) el.inert = on;
+  $('#start').hidden = !on;
+  if (on) $('#order').textContent = 'No stock in the chuck';
+}
 function loadOrder() {
+  if (handOn) closeHand();
   const l = level();
   // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
   $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
@@ -299,13 +311,13 @@ function loadOrder() {
   engine().load(l);
   clearSparks();
   aim(isLathe() ? [benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
-  if (isLathe() && !testing) openPanel(); // the control screen is the normal way in
+  if (isLathe() && !testing && !empty) openPanel(); // the control screen is the normal way in
   panel.reset();
 }
 // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
 // .0001 cm: a 0.01 mm diameter step is a radius of .0005 cm, so it still counts as a cut
 const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .0001)
-  || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0) || lathe.shaped; // neither changes the radius
+  || lathe.knurl.includes(1) || lathe.threadDepth.some(d => d > 0) || lathe.shaped || lathe.touched; // neither changes the radius
 /* ---------- free mode ---------- */
 // Free stock: any length and diameter from the dialog, or an SVG part. Nothing is paid, saved or checked.
 // Leaving restores the 8 cm x 30 mm bar; the levels, paid list and save are never touched.
@@ -360,6 +372,7 @@ async function startFree({ len, r, part, model, name, wood = false }) {
   free = { id: 'free', name, machine: 'lathe', tolerance: .05, payout: 0, profile, features: [] };
   lathe.setStock(len, r, { free: true, wood, model });
   rebuildMachine();
+  setEmpty(false);
   loadOrder();
   toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, ${model?.section ? model.section.map(v => Math.round(v * 200) / 10).join(' × ') : `Ø${Math.round(r * 200) / 10}`} mm. Nothing is paid or saved.`);
   startChucking();
@@ -373,6 +386,51 @@ async function exitFree() {
   loadOrder();
 }
 const freeDialog = createFreeDialog({ onStart: startFree, toast });
+// Hand tools & sanding: free, centred, round stock only. The pad reports strokes; the engine does the cutting.
+let handOn = false;
+const handPad = createHandPad($('#hand-tab'), {
+  getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.wood }),
+  onStroke: s => handStroke(s),
+  onView: on => { lathe.cutaway = on; lathe.dirty = true; },
+  onExit: () => closeHand(),
+  onSpin: () => $('#p-spin').click(),
+});
+// why hand tools cannot be used on the stock, or null
+function handWhy() {
+  if (!free) return 'Hand tools are for free-mode stock. Pick Free stock first.';
+  if (lathe.bar || lathe.model || lathe.section || lathe.long || lathe.offsetCm) return 'Hand tools need round, centred stock up to 10 cm long. Not off-centre, rectangular, imported or longer stock.';
+  return null;
+}
+function handStroke(s) {
+  if (handWhy()) return {};
+  const before = lathe.center, res = lathe.handStroke(s);
+  if (lathe.center !== before) rebuildMachine(); // the tailstock centre backs off for inside work
+  if (res.catch) hooks.sound('crash');
+  return res;
+}
+function openHand() {
+  if (busyChucking()) return;
+  if (empty) return toast('Put stock in the chuck first.');
+  const why = handWhy();
+  if (why) return toast(why);
+  held.clear();
+  closeSheet();
+  lathe.stopCycle();
+  handOn = true;
+  $('#cut-tab').hidden = true;
+  $('#side-panel').classList.add('handing');
+  handPad.show();
+}
+function closeHand() {
+  if (!handOn) return;
+  handOn = false;
+  handPad.hide();
+  $('#side-panel').classList.remove('handing');
+  $('#cut-tab').hidden = false;
+}
+$('#hand-btn').onclick = openHand;
+$('#start-free').onclick = () => freeDialog.open();
+$('#start-order').onclick = () => { setEmpty(false); loadOrder(); };
 $('#free-btn').onclick = () => (busyChucking() || freeDialog.open());
 // from the menu, on free stock that has not been cut: chuck it again (a new random runout)
 $('#chuck-btn').onclick = () => {
@@ -387,6 +445,7 @@ $('#next-btn').onclick = async () => {
   if (free) return exitFree();
   if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order')) return;
   index = (index + 1) % levels.length;
+  setEmpty(false);
   loadOrder();
 };
 // The cut-off piece is saved or thrown away; the stock in the chuck stays as it is either way.
@@ -439,7 +498,8 @@ $('#blueprint-btn').onclick = () => {
   $('#bp').innerHTML = blueprintSVG(l);
   $('#modal').showModal();
 };
-let meshOn = true;
+let meshOn = false; // the wireframe is shown on request
+setPressed($('#mesh-btn'), false);
 $('#mesh-btn').onclick = e => {
   meshOn = !meshOn;
   setPressed(e.currentTarget, meshOn);
@@ -459,15 +519,15 @@ function makePart(format) {
   if (lathe.paint && format !== 'stl') {
     const baked = bakePaint(geometry, lathe.paint);
     geometry.dispose();
-    return { geometry: baked.geometry, textureCanvas: baked.canvas, name };
+    return { geometry: baked.geometry, textureCanvas: bakeFinish(baked.canvas, lathe.finish), name };
   }
   if (!lathe.wood || format === 'stl') return { geometry, name };
   const baked = bakeWood(geometry, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
   geometry.dispose();
-  return { geometry: baked.geometry, textureCanvas: baked.canvas, name };
+  return { geometry: baked.geometry, textureCanvas: bakeFinish(baked.canvas, lathe.finish), name };
 }
 const exportDialog = createExportDialog({ toast, makePart });
-$('#save-part').onclick = () => { savingOffcut = false; exportDialog.open(); };
+$('#save-part').onclick = () => { if (empty) return toast('Put stock in the chuck first.'); savingOffcut = false; exportDialog.open(); };
 $('#zoom-btn').onclick = () => topView.zoom();
 $('#top-btn').onclick = e => {
   const box = $('#topscreen');
@@ -549,7 +609,7 @@ for (const b of document.querySelectorAll('[data-jog]')) {
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
 // keys belong to sliders, selects, text and open dialogs while those have focus or are open
 // the control screen takes the arrows itself (panel.js), so the tool does not also jog
-const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden || chuck.active;
+const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden || chuck.active || handOn || empty;
 addEventListener('keydown', e => {
   fine = e.shiftKey;
   if (!KEYS[e.code] || keysBelongElsewhere(e) || !isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -666,6 +726,7 @@ renderer.setAnimationLoop(now => {
 
 showCash();
 loadOrder();
+if (empty) setEmpty(true); // the bare chuck is the start, not an order
 $('#loading').hidden = true;
 document.body.dataset.ready = '1'; // index.html's fallback checks this before showing a start-up error
 if (testing) {
@@ -673,3 +734,4 @@ if (testing) {
   const { selfTest } = await import('./selftest.js');
   selfTest({ levels, lathe, mill, sim, load: i => { index = i; loadOrder(); } });
 }
+

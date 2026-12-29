@@ -7,6 +7,9 @@ import { heatColor } from './scoring.js';
 import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
+import { createFinish, finishMaterial, GRITS } from './finish.js';
+import { carve, drillTip, HAND_TOOLS } from './handtools.js';
+import { shellGeometry } from './hollow.js';
 
 const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0)
 
@@ -183,6 +186,7 @@ export class LatheEngine {
   chuckAxis = null; // the chucked offset [y, z] cm, kept by reset() until the stock changes
   offDir = [-1, 0]; // direction the panel OFFSET row slides the bar axis in (the chucked direction once set)
   touched = false;  // the stock has been cut, pressed or threaded: free-mode chucking needs uncut stock
+  cutaway = false; // hollow parts: the see-inside wedge is drawn
   // hooks: { toast(msg), sound(name) }
   constructor(hooks) {
     this.hooks = hooks;
@@ -226,6 +230,8 @@ export class LatheEngine {
     this.pitch = new Float32Array(SLICES);
     this.threadDepth = new Float32Array(SLICES);
     this.knurl = new Uint8Array(SLICES);
+    this.bore = new Float32Array(SLICES);   // inner radius per slice (cm), 0 = solid: hand tools only
+    this.finish = createFinish(SLICES);     // roughness per slice, outside and inside
     this.stockScale.scale.setScalar(1 / K);
     // the gripped end runs from the drum face to the bar start, so it stays in the jaws at any scale (0.8 view cm)
     const sec = this.section; // the stub turns its local +y onto the axis, so x stays across the width
@@ -237,8 +243,16 @@ export class LatheEngine {
     if (this.wood) setWood(this.woodStub, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
     this.stockMaterial = this.wood ? this.woodStock : this.steelMaterial;
     this.stub.material = this.wood ? this.woodStub : this.steelMaterial;
+    // the finish shades the wood and steel stock (imported colours keep their own paint)
+    this.finSteel?.dispose(); this.finWood?.dispose();
+    this.finSteel = finishMaterial(this.steelMaterial, this.finish, LEN, 'y');
+    this.finWood = finishMaterial(this.woodStock, this.finish, LEN, 'y');
+    this.stockMaterial = this.wood ? this.finWood : this.finSteel; // setStock swaps in imported paint after this
     this.stockMesh.material = this.heated ? this.heatMat : this.stockMaterial;
   }
+  // the empty start: a bare chuck, no stock on it
+  setEmpty(on) { this.barGroup.visible = !on; }
+  bored() { for (let i = 0; i < this.bore.length; i++) if (this.bore[i] > 0) return true; return false; }
   // which grain axis the stock geometry runs along right now (round bar: Y; grid bar: X)
   woodAxis(axis) {
     if (this.wood) setWood(this.woodStock, { axis, radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
@@ -475,6 +489,7 @@ export class LatheEngine {
     this.stockMesh.rotation.z = -Math.PI / 2;
     this.radii.fill(BAR_R);
     this.pitch.fill(0); this.threadDepth.fill(0); this.knurl.fill(0);
+    this.bore.fill(0); this.finish.reset();
     this.toolZ = Math.max(LEN - .5 * K, LEN / 2); this.toolX = BAR_R + .5 * K; // short bars start mid-length, clear of the jaws
     this.crashes = 0; this.crashed = false;
     this.heat = 0; this.idle = 0;
@@ -530,10 +545,11 @@ export class LatheEngine {
       const hit = this.blocker(z, x);
       if (hit.why) { this.crash(hit.why); return false; }
       const dist = Math.hypot(z - this.toolZ, x - this.toolX);
-      const through = x === 0 && this.toolX > 0 && hit.depth > 0;
       this.toolZ = z; this.toolX = x;
       const marked = t.kind === 'knurl' && this.rpm > 50 && this.press(x);
       if (hit.depth && t.kind !== 'knurl') this.cut(x, t, hit.depth, dist);
+      // severed: under the edge there is no wall left (diameter 0, or the groove has reached the bore)
+      const through = hit.depth > 0 && t.kind !== 'knurl' && this.severedAt(z);
       if (dx > 0 || (!hit.depth && !marked)) this.crashed = false;
       if (through) { // cut to diameter 0: the spindle stops and the game offers to save the part
         this.rpm = 0; this.feed = null;
@@ -544,19 +560,26 @@ export class LatheEngine {
     }
     return true;
   }
+  // no wall under the edge at z: every slice there is at or inside its bore
+  severedAt(z) {
+    let any = false;
+    for (const [i] of under(this.shape.edge, z)) { any = true; if (this.radii[i] > this.bore[i] + 1e-3) return false; }
+    return any;
+  }
   // parted: everything beyond the cut falls away, and the centre that held it backs off
   dropFarPiece() {
     const [lo, hi] = span(this.toolZ, LATHE_TOOLS[this.toolKey].width * K);
+    const air = i => this.radii[i] <= this.bore[i] + 1e-3; // no wall left at this slice
     let from = lo;
-    while (from <= hi && this.radii[from] > 1e-3) from++;
+    while (from <= hi && !air(from)) from++;
     this.offcut?.dispose(); this.offcut = null;
     if (from > hi) return;
     let beyond = from;
-    while (beyond < SLICES && this.radii[beyond] <= 1e-3) beyond++;
+    while (beyond < SLICES && air(beyond)) beyond++;
     if (beyond < SLICES) this.offcut = beyondOf(this.partGeometry(), (from + beyond) / 2 * DZ); // the piece that falls off
     if (this.bar) this.bar.turn(from, SLICES, 1e-4);
     for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
-    this.radii.fill(0, from);
+    this.radii.fill(0, from); this.bore.fill(0, from);
     this.center = false;
     this.parted = true; // the ghost outline of the whole bar would look like the piece is still there
     this.dirty = true;
@@ -585,9 +608,10 @@ export class LatheEngine {
     let removed = 0; // side view area taken off in this substep
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
       if (this.radii[i] <= x + h) continue;
-      removed += (this.radii[i] - x - h) * DZ;
-      this.radii[i] = x + h;
+      removed += (this.radii[i] - Math.max(x + h, this.bore[i])) * DZ;
+      this.radii[i] = Math.max(x + h, this.bore[i]);
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
+      this.finish.toolMarks(i, i, depth / t.maxDoc);
     }
     // per unit of travel: the depth when turning, the width when plunging
     this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm) * (this.wood ? WOOD.load : 1));
@@ -606,6 +630,37 @@ export class LatheEngine {
       this.feed = null;
       this.crash('tool overheated. Turn coolant on, or slow down');
     }
+  }
+
+  /* ---------- hand tools and sandpaper (free, centred, round stock: main.js checks) ---------- */
+  // mode 'tool' (tool, from {z,r}, to {z,r}, seconds, wood) or 'sand' (grit, from, to, seconds). Returns what the pad shows.
+  handStroke({ mode, tool, grit, from, to, seconds = 0 }) {
+    if (mode === 'sand') {
+      if (!(this.rpm > 50)) return { stopped: true };   // sandpaper works on the turning part only
+      const lo = Math.min(from.z, to.z), hi = Math.max(from.z, to.z), width = .4;
+      for (let z = lo; ; z = Math.min(hi, z + width / 2)) {
+        const s = this.finish.sand({ z, width, grit, seconds, spinning: true, radii: this.radii, bore: this.bore, dz: DZ });
+        if (s.removed) { this.touched = true; this.dirty = true; }
+        if (z >= hi) break;
+      }
+      return {};
+    }
+    const T = HAND_TOOLS[tool], mat = this.wood ? 'wood' : 'steel';
+    // the tool walks no faster than it can cut: a fast finger drags the cut, it does not plunge
+    const step = T.rate[mat] * seconds;
+    // radial: half the cut rate, so the cut keeps up and the lead on the surface stays under the catch limit
+    const r = T.side === 'drill' ? 0 : Math.min(from.r + step / 2, Math.max(from.r - step / 2, to.r));
+    const z = T.side === 'drill' ? Math.max(to.z, from.z - step) : to.z; // the drill feeds no faster than it cuts
+    const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: this.wood });
+    if (out.removed > 0 || out.catch) {
+      this.touched = true; this.dirty = true;
+      if (out.lo <= out.hi) {
+        this.finish.toolMarks(out.lo, out.hi, out.load, out.inside);
+        if (!out.inside) for (let i = out.lo; i <= out.hi; i++) this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
+      }
+    }
+    if (out.inside && out.removed > 0) { this.center = false; this.shaped = true; } // the tailstock centre backs off; threads and knurls stop
+    return { removed: out.removed, catch: out.catch, thin: out.thin, blocked: out.blocked };
   }
 
   /* ---------- power feed and threading ---------- */
@@ -684,6 +739,7 @@ export class LatheEngine {
   // the bar as machined so far, with threads and knurl teeth as real surface
   partGeometry() {
     if (this.bar) return solidOnly(this.bar.geometry().clone().rotateZ(Math.PI / 2)); // exported along Y, like the round bar
+    if (this.bored()) return solidOnly(shellGeometry(this.radii, this.bore, { dz: DZ, segments: 192 })); // watertight, with its bore
     const segments = this.knurl.includes(1) ? 288 : 96; // about six points across each knurl tooth
     return solidOnly(barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments }));
   }
@@ -695,11 +751,20 @@ export class LatheEngine {
   }
 
   rebuild() {
+    this.finSteel.update(); this.finWood.update(); // the finish texture follows the cuts
     if (this.bar) { // grid mesh: axis along X, the offset is in barGroup
       this.stockMesh.geometry = this.bar.geometry();
       this.stockMesh.rotation.z = 0;
       this.woodAxis('x');
       for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
+      this.dirty = false;
+      return;
+    }
+    if (this.bored()) { // hollow: the shell, with the see-inside wedge when asked for
+      swapGeo(this.stockMesh, shellGeometry(this.radii, this.bore, { dz: DZ, segments: 96, cut: this.cutaway ? 1.2 : 0 }));
+      this.woodAxis('y');
+      for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
+      this.finSteel.update(); this.finWood.update();
       this.dirty = false;
       return;
     }
@@ -730,6 +795,7 @@ export class LatheEngine {
     const spin = this.rpm / 60 * Math.PI * 2 * dt * .25; // slowed so the spin reads on screen
     this.stockPivot.rotation.x += spin;
     this.chuckGroup.rotation.x += spin;
+    this.stockMesh.rotation.x = this.cutaway ? -this.stockPivot.rotation.x : 0; // the cut-away wedge faces the camera
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
       // furthest toward the chuck that the turned tool can go at this X
