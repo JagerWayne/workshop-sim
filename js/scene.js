@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createIBL } from './render/ibl.js';
 import './render/pbr.js'; // patches every MeshStandardMaterial; must load before anything compiles
+import { DATA } from './data.js';
+
+const S = DATA.scene; // camera, lights and background: data/scene.json
 
 export const view = document.querySelector('#view');
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -11,40 +14,40 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // r182+: PCF is the soft filter; PCFSoftShadowMap is removed
 view.append(renderer.domElement);
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1020);
-export const camera = new THREE.PerspectiveCamera(45, 1, .1, 200);
+scene.background = new THREE.Color(S.background);
+export const camera = new THREE.PerspectiveCamera(S.camera.fov, 1, S.camera.near, S.camera.far);
 camera.layers.enable(1); // the work lamp: seen here, hidden from the top-down screen
 export const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = .07;
-controls.minDistance = 5; // closer than this the camera ends up inside the part
-controls.maxDistance = 26;
+controls.dampingFactor = S.camera.damping;
+controls.minDistance = S.camera.minDistance; // closer than this the camera ends up inside the part
+controls.maxDistance = S.camera.maxDistance;
 // keep the camera out of the bench and the walls
-controls.minPolarAngle = .15;
-controls.maxPolarAngle = 1.5;
-controls.minAzimuthAngle = -1.2;
-controls.maxAzimuthAngle = 1.2;
-const key = new THREE.DirectionalLight(0xffffff, 1.2);
-key.position.set(4, 9, 6);
+controls.minPolarAngle = S.camera.minPolar;
+controls.maxPolarAngle = S.camera.maxPolar;
+controls.minAzimuthAngle = S.camera.minAzimuth;
+controls.maxAzimuthAngle = S.camera.maxAzimuth;
+const key = new THREE.DirectionalLight(S.key.colour, S.key.intensity);
+key.position.set(...S.key.position);
 key.castShadow = true;
 export const keyLight = key;
 scene.add(key.target); // the shadow box follows the target (see render/shadows.js)
 key.shadow.mapSize.set(2048, 2048);
 key.shadow.normalBias = .03; // stops the jagged self-shadow on curved faces
 Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 });
-const rim = new THREE.DirectionalLight(0x22d3ee, .35);
-rim.position.set(-6, 3, -5);
-scene.add(new THREE.AmbientLight(0xffffff, .25), key, rim);
+const rim = new THREE.DirectionalLight(S.rim.colour, S.rim.intensity);
+rim.position.set(...S.rim.position);
+scene.add(new THREE.AmbientLight(S.ambient.colour, S.ambient.intensity), key, rim);
 export const rimLight = rim; // the quality presets switch it off on Low
 
 // something for the metal to reflect
 // a room with a window onto a procedural sky (no HDRI file is shipped); prefiltered by PMREM
 export const ibl = createIBL(renderer);
 ibl.apply(scene);
-scene.environmentIntensity = .35;
+scene.environmentIntensity = S.environmentIntensity;
 // the machine's work lamp, aimed at wherever the tool is
-export const lamp = new THREE.SpotLight(0xffe2b0, 45, 20, .55, .5, 1.6);
-lamp.position.set(-.2, 4.2, -3.2);
+export const lamp = new THREE.SpotLight(S.lamp.colour, S.lamp.intensity.bench, S.lamp.distance, S.lamp.angle, S.lamp.penumbra, S.lamp.decay);
+lamp.position.set(...S.lamp.position);
 scene.add(lamp, lamp.target);
 
 export function frame() {

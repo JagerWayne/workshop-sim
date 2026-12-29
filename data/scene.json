@@ -1,0 +1,73 @@
+{
+  "$about": "The 3D set: background, camera limits, lights, the bench the lathe stands on, the bench mirror and the swarf. Read data/README.md for every field. Positions are in scene units (cm). Colours as #rrggbb. Meshes and shapes stay in code (js/workshop.js, js/lathe.js, js/chuck.js).",
+  "background": "#0b1020",
+  "camera": {
+    "$about": "fov in degrees. near and far clip planes. The orbit limits keep the camera out of the bench and walls: distance in cm, angles in radians.",
+    "fov": 45,
+    "near": 0.1,
+    "far": 200,
+    "damping": 0.07,
+    "minDistance": 5,
+    "maxDistance": 26,
+    "minPolar": 0.15,
+    "maxPolar": 1.5,
+    "minAzimuth": -1.2,
+    "maxAzimuth": 1.2
+  },
+  "ambient": {
+    "colour": "#ffffff",
+    "intensity": 0.25
+  },
+  "key": {
+    "$about": "The main directional light and its shadow.",
+    "colour": "#ffffff",
+    "intensity": 1.2,
+    "position": [4, 9, 6]
+  },
+  "rim": {
+    "$about": "The cool edge light. Switched off on the Low preset (graphics.json rim).",
+    "colour": "#22d3ee",
+    "intensity": 0.35,
+    "position": [-6, 3, -5]
+  },
+  "environmentIntensity": 0.35,
+  "lamp": {
+    "$about": "The work lamp, a spotlight over the bed. intensity: bench = bench lathe, desk = desk lathe (the desk lamp hangs lower, so it is dimmer). angle and penumbra are in radians and 0-1. distance = how far it reaches (cm). decay = falloff.",
+    "colour": "#ffe2b0",
+    "position": [-0.2, 4.2, -3.2],
+    "intensity": { "bench": 45, "desk": 22 },
+    "distance": 20,
+    "decay": 1.6,
+    "angle": 0.95,
+    "penumbra": 0.7
+  },
+  "bench": {
+    "$about": "The bench top where the bench lathe stands and where the swarf lands. x0-x1 and z0-z1 are the bench edges; top and floor are heights; tray is the chip tray at the front (its z range and height).",
+    "x0": -4.6,
+    "x1": 13.6,
+    "z0": -2.6,
+    "z1": 2.6,
+    "top": -3.16,
+    "floor": -4.18,
+    "tray": { "z0": 3.18, "z1": 4.18, "y": -4.02 }
+  },
+  "deskBench": {
+    "$about": "The bench under the desk lathe. x1 = the stock length plus lengthPad, so longer free stock gets a longer bench.",
+    "x0": -4.45,
+    "lengthPad": 5.3,
+    "z0": -1.7,
+    "z1": 1.7,
+    "top": -3.2,
+    "floor": -4.2
+  },
+  "reflection": {
+    "$about": "The mirror in the bench top: centre x,z, size x,z in cm, and strength 0-1.",
+    "center": [4.5, 0],
+    "size": [18, 5.2],
+    "strength": 0.3
+  },
+  "chips": {
+    "$about": "Swarf: count = how many chip pieces are kept per shape; the oldest are reused beyond this.",
+    "count": 400
+  }
+}

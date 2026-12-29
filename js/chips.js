@@ -1,11 +1,12 @@
 // Swarf: curled chips thrown off the cut that fall and pile up on the bed, tray and bench.
 import * as THREE from 'three';
 import { createInstanced, scatter } from './render/instancing.js';
+import { DATA, plain } from './data.js';
 
-const COUNT = 400; // per shape; oldest chips are reused beyond this
+const COUNT = DATA.scene.chips.count; // per shape; oldest chips are reused beyond this (data/scene.json)
 const spot = new THREE.Object3D(), color = new THREE.Color();
 // Where the swarf lands. The bench lathe and the desk lathe stand on different surfaces; setBench() switches them.
-const BENCH = { x0: -4.6, x1: 13.6, z0: -2.6, z1: 2.6, top: -3.16, floor: -4.18, tray: { z0: 3.18, z1: 4.18, y: -4.02 } };
+const BENCH = plain(DATA.scene.bench); // the bench top and the chip tray: data/scene.json
 let ext = BENCH;
 const onBench = (x, z) => x > ext.x0 && x < ext.x1 && z > ext.z0 && z < ext.z1;
 const floorAt = p => (onBench(p.x, p.z) ? ext.top : ext.tray && p.z > ext.tray.z0 && p.z < ext.tray.z1 ? ext.tray.y : ext.floor);

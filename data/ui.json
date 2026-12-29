@@ -1,0 +1,53 @@
+{
+  "$about": "Colours and small UI settings. Read data/README.md for every field. The page's own stylesheet (css/style.css :root) keeps the same colours as a fallback for the first paint; theme here is applied at start-up and wins. Text in index.html is static: edit it there.",
+  "theme": {
+    "$about": "Page colours and sizes, applied to the CSS variables of the same name (camelCase here, --kebab-case in CSS). Colours as #rrggbb; t is a CSS time; uiH and jog are CSS lengths.",
+    "bg": "#0b1020",
+    "panel": "#111a30",
+    "line": "#24314f",
+    "btn": "#1c2945",
+    "btnLine": "#324468",
+    "ink": "#e2e8f0",
+    "dim": "#94a3b8",
+    "acc": "#38bdf8",
+    "ok": "#4ade80",
+    "t": ".18s",
+    "uiH": "48px",
+    "jog": "48px"
+  },
+  "toast": {
+    "$about": "How long a message stays on screen, in milliseconds.",
+    "ms": 3200
+  },
+  "sheetTitles": {
+    "$about": "Titles of the setting sheets opened from the chips.",
+    "tool": "Tool",
+    "angle": "Holder angle",
+    "rpm": "Spindle speed",
+    "feed": "Feed and threading"
+  },
+  "blueprint": {
+    "$about": "Blueprint zoom. min and max are the zoom limits; start is the zoom when it opens on a wide screen, phoneStart on a screen up to phoneMaxWidth px wide; fit is the zoom of the Fit button; step is the zoom factor per + or - press.",
+    "min": 1,
+    "max": 4,
+    "start": 1,
+    "fit": 1,
+    "phoneStart": 1.8,
+    "phoneMaxWidth": 768,
+    "step": 1.5
+  },
+  "lcd": {
+    "$about": "The control screen (the green LCD in the Panel tab): ink = lit dots, off = unlit dots, bg = the panel. dotPx = CSS pixels per LCD dot (rounded down to whole device pixels).",
+    "ink": "#7dfc9a",
+    "off": "#0f2a1a",
+    "bg": "#061309",
+    "dotPx": 2
+  },
+  "freeMode": {
+    "$about": "Choices in the Free stock dialog as [value, label] pairs, in the order shown. Values are used by the code: do not rename them, only the labels.",
+    "shapes": [["round", "Round"], ["square", "Square"], ["rect", "Rectangle"]],
+    "axes": [["auto", "Auto"], ["centre", "Centre"], ["bottom", "Bottom"]],
+    "modelAxes": [["auto", "Auto"], ["x", "X"], ["y", "Y"], ["z", "Z"]],
+    "materials": [["steel", "Steel"], ["wood", "Wood"]]
+  }
+}

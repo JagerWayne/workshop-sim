@@ -77,6 +77,11 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     const msg = allErr(edit);
     check(msg.startsWith('data/') && msg.includes(field), `checker message for ${field}: ${msg || 'accepted'}`);
   }
+  // graphics, scene and ui: a missing effect switch or an out-of-range camera is refused with the field named
+  check(allErr(d => { delete d.graphics.presets.high.bloom; }).includes('data/graphics.json: presets.high.bloom'), 'graphics: missing effect switch accepted');
+  check(allErr(d => { d.scene.camera.fov = 200; }).includes('scene.json: camera.fov'), 'scene: fov out of range accepted');
+  check(allErr(d => { d.ui.theme.acc = 'blue'; }).includes('ui.json: theme.acc'), 'ui: bad colour accepted');
+  check(allErr(d => { d.ui.blueprint.step = 1; }).includes('ui.json: blueprint.step'), 'ui: zoom step of 1 accepted');
   let syntax = '';
   try { parseJSON('{"levels": [', 'levels'); } catch (e) { syntax = e.message; }
   check(syntax.startsWith('data/levels.json: not valid JSON'), `checker syntax message: ${syntax}`);

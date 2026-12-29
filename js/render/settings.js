@@ -3,14 +3,13 @@
 // window misses the budget for a sustained period. It never steps up on its own, so it cannot oscillate.
 // Storage uses its own key; the game save (workshop-sim:v1) is never touched.
 
+import { DATA, plain } from '../data.js';
+
+// The presets, level names and effect names are data/graphics.json (ids are saved in players' browsers: do not rename).
 // dpr caps the drawing resolution. shadow is the key-light map size. scenery 0..2 hides background props.
-export const PRESETS = {
-  low:    { dpr: 1,   shadow: 1024, scenery: 0, hdr: false, ssao: false, reflection: false, volumetrics: false, bloom: false, tonemap: false, rim: false },
-  medium: { dpr: 1.5, shadow: 1024, scenery: 1, hdr: true,  ssao: true,  reflection: false, volumetrics: false, bloom: true,  tonemap: true,  rim: true },
-  high:   { dpr: 2,   shadow: 2048, scenery: 2, hdr: true,  ssao: true,  reflection: true,  volumetrics: true,  bloom: true,  tonemap: true,  rim: true },
-};
-export const LEVELS = ['low', 'medium', 'high'];
-export const EFFECTS = ['ssao', 'reflection', 'volumetrics', 'bloom'];
+export const PRESETS = plain(DATA.graphics.presets);
+export const LEVELS = [...DATA.graphics.levels];
+export const EFFECTS = [...DATA.graphics.effects];
 
 const KEY = 'precision-shop:graphics:v1';
 export const isPhone = () => matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);

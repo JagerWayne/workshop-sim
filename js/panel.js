@@ -4,10 +4,11 @@
 import { glyph } from './font5x7.js';
 import { guideSteps } from './guide.js';
 import { LATHE_TOOLS, PITCHES, FEEDS } from './config.js';
+import { DATA } from './data.js';
 
 const COLS = 24, BODY = 4, W = COLS * 6 + 1, H = 56; // 6 rows (title, 4 of body, hint), in LCD dots
-const SIZE = 2; // CSS pixels per LCD dot; rounded down to whole device pixels so the dots stay crisp
-const INK = '#7dfc9a', OFF = '#0f2a1a', BG = '#061309';
+// the LCD's colours and dot size are data/ui.json lcd (dotPx = CSS pixels per dot, rounded down to whole device pixels)
+const { ink: INK, off: OFF, bg: BG, dotPx: SIZE } = DATA.ui.lcd;
 const $ = s => document.querySelector(s);
 const press = sel => $(sel).click();
 const choose = (list, i) => $(list).children[i].click();

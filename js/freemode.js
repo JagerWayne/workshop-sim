@@ -2,12 +2,11 @@
 // before it is cut. Only builds choices and previews; main.js owns the state and the engine.
 import { parseSVGProfile } from './svgprofile.js';
 import { readModel, modelStock, rectStock } from './modelimport.js';
+import { DATA } from './data.js';
 
 const $ = s => document.querySelector(s);
-const SHAPES = [['round', 'Round'], ['square', 'Square'], ['rect', 'Rectangle']];
-const AXES = [['auto', 'Auto'], ['centre', 'Centre'], ['bottom', 'Bottom']];
-const MODEL_AXES = [['auto', 'Auto'], ['x', 'X'], ['y', 'Y'], ['z', 'Z']];
-const MATERIALS = [['steel', 'Steel'], ['wood', 'Wood']];
+// the choices and their labels are data/ui.json freeMode
+const SHAPES = DATA.ui.freeMode.shapes, AXES = DATA.ui.freeMode.axes, MODEL_AXES = DATA.ui.freeMode.modelAxes, MATERIALS = DATA.ui.freeMode.materials;
 
 // one row of chips; onPick gets the value, and the row marks the chosen one
 function chipRow(sel, entries, current, onPick) {

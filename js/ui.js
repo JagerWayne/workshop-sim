@@ -1,11 +1,13 @@
 // Phone UI glue: setting sheets opened from the chips, the menu, the confirm dialog and blueprint zoom.
 // Machine logic stays in main.js; this file only shows and hides things.
+import { DATA, plain } from './data.js';
 
 const $ = s => document.querySelector(s);
-const SHEET_TITLES = { tool: 'Tool', angle: 'Holder angle', rpm: 'Spindle speed', feed: 'Feed and threading' };
+const SHEET_TITLES = plain(DATA.ui.sheetTitles);
+const BP = DATA.ui.blueprint; // zoom limits and steps: data/ui.json
 let openKey = null;
 let bpScale = 1;
-const bpLimits = [1, 4];
+const bpLimits = [BP.min, BP.max];
 
 export function openSheet(key) {
   openKey = key;
@@ -52,7 +54,15 @@ function setBlueprintScale(s) {
   $('#bp').style.setProperty('--s', bpScale);
 }
 
+// the page's colours: data/ui.json theme, written to the CSS variables (style.css :root keeps the same values as a fallback)
+function applyTheme() {
+  for (const [k, v] of Object.entries(plain(DATA.ui.theme))) {
+    document.documentElement.style.setProperty(`--${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}`, v);
+  }
+}
+
 export function initUI() {
+  applyTheme();
   for (const chip of document.querySelectorAll('.chip')) {
     chip.onclick = () => (openKey === chip.dataset.sheet ? closeSheet() : openSheet(chip.dataset.sheet));
   }
@@ -65,8 +75,8 @@ export function initUI() {
   for (const b of menu.querySelectorAll('[data-close]')) b.addEventListener('click', () => menu.close());
 
   // narrow screens start the blueprint larger, since the drawing text is tiny at fit size
-  setBlueprintScale(matchMedia('(max-width: 768px)').matches ? 1.8 : 1);
-  $('#bp-in').onclick = () => setBlueprintScale(bpScale * 1.5);
-  $('#bp-out').onclick = () => setBlueprintScale(bpScale / 1.5);
-  $('#bp-fit').onclick = () => setBlueprintScale(1);
+  setBlueprintScale(matchMedia(`(max-width: ${BP.phoneMaxWidth}px)`).matches ? BP.phoneStart : BP.start);
+  $('#bp-in').onclick = () => setBlueprintScale(bpScale * BP.step);
+  $('#bp-out').onclick = () => setBlueprintScale(bpScale / BP.step);
+  $('#bp-fit').onclick = () => setBlueprintScale(BP.fit);
 }

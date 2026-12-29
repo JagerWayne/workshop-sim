@@ -71,6 +71,7 @@ export function checkValue(spec, v, file, path = '') {
 }
 
 const num = o => ({ t: 'num', ...o });
+const PAIRS = { t: 'arr', min: 1, of: { t: 'arr', min: 2, max: 2, of: { t: 'str' } } };
 const pt = { t: 'obj', keys: { x: num({}), y: num({}), r: num({ gt: 0 }), cw: { t: 'bool' } }, opt: ['r', 'cw'] };
 
 // One spec per data file. data/levels.json is the level list; its semantic rules (reach, depth, arcs) are in levels.js.
@@ -187,6 +188,51 @@ export const SPECS = {
       chucking: { t: 'obj', keys: { G: num({ gt: 0 }), tap: num({ gt: 0, max: 1 }), tight: num({ gt: 0 }), resid3: num({ min: 0, max: 1 }), snap: num({ min: 0 }) } },
     },
   },
+  graphics: {
+    t: 'obj',
+    keys: {
+      levels: { t: 'arr', min: 1, of: { t: 'str' } },
+      effects: { t: 'arr', min: 1, of: { t: 'str' } },
+      presets: {
+        t: 'map',
+        of: {
+          t: 'obj',
+          keys: {
+            dpr: num({ gt: 0, max: 4 }), shadow: num({ int: true, gt: 0 }), scenery: num({ int: true, min: 0, max: 2 }),
+            hdr: { t: 'bool' }, ssao: { t: 'bool' }, reflection: { t: 'bool' }, volumetrics: { t: 'bool' },
+            bloom: { t: 'bool' }, tonemap: { t: 'bool' }, rim: { t: 'bool' },
+          },
+        },
+      },
+    },
+  },
+  scene: {
+    t: 'obj',
+    keys: {
+      background: { t: 'color' },
+      camera: { t: 'obj', keys: { fov: num({ gt: 0, max: 179 }), near: num({ gt: 0 }), far: num({ gt: 0 }), damping: num({ min: 0, max: 1 }), minDistance: num({ gt: 0 }), maxDistance: num({ gt: 0 }), minPolar: num({}), maxPolar: num({}), minAzimuth: num({}), maxAzimuth: num({}) } },
+      ambient: { t: 'obj', keys: { colour: { t: 'color' }, intensity: num({ min: 0 }) } },
+      key: { t: 'obj', keys: { colour: { t: 'color' }, intensity: num({ min: 0 }), position: { t: 'arr', min: 3, max: 3, of: num({}) } } },
+      rim: { t: 'obj', keys: { colour: { t: 'color' }, intensity: num({ min: 0 }), position: { t: 'arr', min: 3, max: 3, of: num({}) } } },
+      environmentIntensity: num({ min: 0 }),
+      lamp: { t: 'obj', keys: { colour: { t: 'color' }, position: { t: 'arr', min: 3, max: 3, of: num({}) }, intensity: { t: 'obj', keys: { bench: num({ gt: 0 }), desk: num({ gt: 0 }) } }, distance: num({ gt: 0 }), decay: num({ min: 0 }), angle: num({ gt: 0, max: 1.57 }), penumbra: num({ min: 0, max: 1 }) } },
+      bench: { t: 'obj', keys: { x0: num({}), x1: num({}), z0: num({}), z1: num({}), top: num({}), floor: num({}), tray: { t: 'obj', keys: { z0: num({}), z1: num({}), y: num({}) } } } },
+      deskBench: { t: 'obj', keys: { x0: num({}), lengthPad: num({}), z0: num({}), z1: num({}), top: num({}), floor: num({}) } },
+      reflection: { t: 'obj', keys: { center: { t: 'arr', min: 2, max: 2, of: num({}) }, size: { t: 'arr', min: 2, max: 2, of: num({ gt: 0 }) }, strength: num({ min: 0, max: 1 }) } },
+      chips: { t: 'obj', keys: { count: num({ int: true, gt: 0 }) } },
+    },
+  },
+  ui: {
+    t: 'obj',
+    keys: {
+      theme: { t: 'obj', keys: { bg: { t: 'color' }, panel: { t: 'color' }, line: { t: 'color' }, btn: { t: 'color' }, btnLine: { t: 'color' }, ink: { t: 'color' }, dim: { t: 'color' }, acc: { t: 'color' }, ok: { t: 'color' }, t: { t: 'str' }, uiH: { t: 'str' }, jog: { t: 'str' } } },
+      toast: { t: 'obj', keys: { ms: num({ gt: 0 }) } },
+      sheetTitles: { t: 'obj', keys: { tool: { t: 'str' }, angle: { t: 'str' }, rpm: { t: 'str' }, feed: { t: 'str' } } },
+      blueprint: { t: 'obj', keys: { min: num({ gt: 0 }), max: num({ gt: 0 }), start: num({ gt: 0 }), fit: num({ gt: 0 }), phoneStart: num({ gt: 0 }), phoneMaxWidth: num({ gt: 0 }), step: num({ gt: 1 }) } },
+      lcd: { t: 'obj', keys: { ink: { t: 'color' }, off: { t: 'color' }, bg: { t: 'color' }, dotPx: num({ gt: 0 }) } },
+      freeMode: { t: 'obj', keys: { shapes: PAIRS, axes: PAIRS, modelAxes: PAIRS, materials: PAIRS } },
+    },
+  },
 };
 
 // Rules that look at more than one file (run by checkAll after every file passes its spec).
@@ -213,6 +259,11 @@ export const RULES = [
   all => {
     const s = all.stock;
     if (s.default.radius < s.minRadius) throw new DataError(`data/stock.json: default.radius must be minRadius (${s.minRadius}) or more, got ${show(s.default.radius)}`);
+  },
+  all => {
+    const { levels, presets, effects } = all.graphics, names = Object.keys(presets).filter(k => !k.startsWith('$'));
+    if (JSON.stringify([...names].sort()) !== JSON.stringify([...levels].sort())) throw new DataError(`data/graphics.json: presets must have one entry per level ${show(levels)}, got ${show(names)}`);
+    for (const e of effects) for (const n of names) if (typeof presets[n][e] !== 'boolean') throw new DataError(`data/graphics.json: presets.${n}.${e} must be true or false (every effect needs a switch in every preset)`);
   },
   all => {
     const m = all.machines.mill;

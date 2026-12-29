@@ -64,7 +64,7 @@ function toast(msg) {
   if ($('#toast').textContent !== msg) $('#toast').textContent = msg; // repeats would flood screen readers
   $('#toast').classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, 3200);
+  toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').textContent = ''; }, DATA.ui.toast.ms);
 }
 let swarf;
 const hooks = { toast, sound: name => { audio[name](); if (name === 'crash') vibrate(60); }, chips: (...a) => swarf.emit(...a), clearChips: () => swarf?.clear(),
@@ -83,9 +83,9 @@ let machine = makeMachine();
 const placeLamp = () => {
   const [x, y, z] = machine.tubeCentre;
   lamp.position.set(lathe.group.position.x + x, y, z);
-  lamp.angle = .95; lamp.penumbra = .7; // a tube lights a wide area, not a spot
+  lamp.angle = DATA.scene.lamp.angle; lamp.penumbra = DATA.scene.lamp.penumbra; // a tube lights a wide area, not a spot
   // the desk lathe's lamp hangs lower, so its spot is brighter on the tool: scale it down to match the bench lathe's
-  lamp.intensity = machineKind === 'desk' ? 22 : 45;
+  lamp.intensity = machineKind === 'desk' ? DATA.scene.lamp.intensity.desk : DATA.scene.lamp.intensity.bench;
   machine.setLamp(lamp.visible);
 };
 placeLamp();
@@ -93,7 +93,7 @@ createOverheadCamera(lathe.carriage); // moves with the tool; on layer 1, so the
 swarf = createChips(lathe.group);
 const shop = createWorkshop(scene);
 // the bench top (chips.js puts it at y -3.16); the mirror is skipped when the bench is off-screen
-const reflection = createPlanarReflection(renderer, { scene, camera, y: BENCH.top, center: [4.5, 0], size: [18, 5.2], strength: .3 }); // the lathe bed
+const reflection = createPlanarReflection(renderer, { scene, camera, y: BENCH.top, center: DATA.scene.reflection.center, size: DATA.scene.reflection.size, strength: DATA.scene.reflection.strength }); // the lathe bed (data/scene.json reflection)
 // Low (and ?test) is the direct path; the HDR path and its passes are switched on for Medium/High in the settings step
 const graphics = { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing, tonemap: !testing };
 const pipeline = createPipeline({ renderer, scene, camera, view, reflection, lamp, settings: graphics });
@@ -331,7 +331,7 @@ function rebuildMachine() {
   applyBench();
 }
 // The desk lathe stands on its own bench: the swarf, the bench mirror and the camera follow it; the bench lathe gets its values back.
-const deskBench = () => { const L = LEN / K; return { x0: -4.45, x1: L + 5.3, z0: -1.7, z1: 1.7, top: -3.2, floor: -4.2, tray: null }; };
+const deskBench = () => { const D = DATA.scene.deskBench, L = LEN / K; return { x0: D.x0, x1: L + D.lengthPad, z0: D.z0, z1: D.z1, top: D.top, floor: D.floor, tray: null }; };
 function applyBench() {
   if (machineKind === 'desk') {
     const e = deskBench();
@@ -339,7 +339,7 @@ function applyBench() {
     reflection.place(e.top, [(e.x0 + e.x1) / 2, 0], [e.x1 - e.x0, e.z1 - e.z0]);
   } else {
     swarf.setBench(BENCH);
-    reflection.place(BENCH.top, [4.5, 0], [18, 5.2]);
+    reflection.place(BENCH.top, DATA.scene.reflection.center, DATA.scene.reflection.size);
   }
 }
 // the bed centre of the bench lathe (its old offsets) or of the desk lathe

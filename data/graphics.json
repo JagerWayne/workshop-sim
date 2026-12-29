@@ -1,0 +1,11 @@
+{
+  "$about": "Graphics quality presets. Read data/README.md for every field. DO NOT RENAME the level or effect ids (low, medium, high, ssao, reflection, volumetrics, bloom): players' saved choices in the browser use them. The saved choice itself lives in js/render/settings.js.",
+  "levels": ["low", "medium", "high"],
+  "effects": ["ssao", "reflection", "volumetrics", "bloom"],
+  "presets": {
+    "$about": "One preset per level, in the same order as levels. dpr = the highest drawing resolution (device pixels per CSS pixel). shadow = key-light shadow map size in pixels. scenery 0-2 = how much background props are shown (0 hides them). The rest are on/off switches: hdr, ssao (ambient occlusion), reflection (bench mirror), volumetrics, bloom (glow), tonemap, rim (rim light).",
+    "low": { "dpr": 1, "shadow": 1024, "scenery": 0, "hdr": false, "ssao": false, "reflection": false, "volumetrics": false, "bloom": false, "tonemap": false, "rim": false },
+    "medium": { "dpr": 1.5, "shadow": 1024, "scenery": 1, "hdr": true, "ssao": true, "reflection": false, "volumetrics": false, "bloom": true, "tonemap": true, "rim": true },
+    "high": { "dpr": 2, "shadow": 2048, "scenery": 2, "hdr": true, "ssao": true, "reflection": true, "volumetrics": true, "bloom": true, "tonemap": true, "rim": true }
+  }
+}
