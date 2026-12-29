@@ -437,12 +437,14 @@ export class LatheEngine {
   // cm, signed: + is one side of the spindle, - the other. The jaws must still hold the bar.
   // the panel's OFFSET row: slides along the chucked direction (the y axis when nothing is chucked)
   setOffset(cm) {
+    if (this.bored() && cm) return this.hooks.toast('A hollow part stays centred: the bore cannot follow an offset.');
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
     const d = this.offDir;
     return this.setAxis(cm * d[0], cm * d[1], true);
   }
   // spindle held: the part turns to a whole angle. Degrees; the part must be centred and the spindle stopped.
   indexTo(deg) {
+    if (this.bored()) return (this.hooks.toast('A hollow part cannot be indexed: the bore would be lost.'), false);
     if (this.rpm > 0) return (this.hooks.toast('Stop the spindle before indexing the part.'), false);
     if (this.offsetCm) return (this.hooks.toast('Centre the part before indexing it.'), false);
     this.ensureBar();
@@ -548,8 +550,8 @@ export class LatheEngine {
       this.toolZ = z; this.toolX = x;
       const marked = t.kind === 'knurl' && this.rpm > 50 && this.press(x);
       if (hit.depth && t.kind !== 'knurl') this.cut(x, t, hit.depth, dist);
-      // severed: under the edge there is no wall left (diameter 0, or the groove has reached the bore)
-      const through = hit.depth > 0 && t.kind !== 'knurl' && this.severedAt(z);
+      // severed: diameter 0, or (bored) the groove has reached the bore under the edge
+      const through = hit.depth > 0 && t.kind !== 'knurl' && (x === 0 || (this.bored() && this.severedAt(z)));
       if (dx > 0 || (!hit.depth && !marked)) this.crashed = false;
       if (through) { // cut to diameter 0: the spindle stops and the game offers to save the part
         this.rpm = 0; this.feed = null;
@@ -560,11 +562,10 @@ export class LatheEngine {
     }
     return true;
   }
-  // no wall under the edge at z: every slice there is at or inside its bore
+  // some slice under the lathe's edge at z has no wall left (at or inside its bore)
   severedAt(z) {
-    let any = false;
-    for (const [i] of under(this.shape.edge, z)) { any = true; if (this.radii[i] > this.bore[i] + 1e-3) return false; }
-    return any;
+    for (const [i] of under(this.shape.edge, z)) if (this.radii[i] <= this.bore[i] + 1e-3) return true;
+    return false;
   }
   // parted: everything beyond the cut falls away, and the centre that held it backs off
   dropFarPiece() {
@@ -576,6 +577,7 @@ export class LatheEngine {
     if (from > hi) return;
     let beyond = from;
     while (beyond < SLICES && air(beyond)) beyond++;
+    this.radii.fill(0, from, beyond); this.bore.fill(0, from, beyond); // the gap has no membrane: the shell would draw one
     if (beyond < SLICES) this.offcut = beyondOf(this.partGeometry(), (from + beyond) / 2 * DZ); // the piece that falls off
     if (this.bar) this.bar.turn(from, SLICES, 1e-4);
     for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
@@ -660,6 +662,12 @@ export class LatheEngine {
       }
     }
     if (out.inside && out.removed > 0) { this.center = false; this.shaped = true; } // the tailstock centre backs off; threads and knurls stop
+    // hand parting: once no wall is left under the blade, the far piece falls away, as with the lathe's parting tool
+    if (tool === 'parting' && out.removed > 0 && out.lo <= out.hi && this.severedAt(to.z)) {
+      this.toolZ = to.z; this.toolX = 0; this.rpm = 0; this.feed = null;
+      this.dropFarPiece();
+      this.hooks.severed?.();
+    }
     return { removed: out.removed, catch: out.catch, thin: out.thin, blocked: out.blocked };
   }
 

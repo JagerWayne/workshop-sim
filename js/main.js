@@ -284,7 +284,7 @@ function setEmpty(on) {
   lathe.setEmpty(on);
   for (const el of [$('#cut-tab'), $('#panel-tab'), $('#measure-tab'), $('#actions')]) el.inert = on;
   $('#start').hidden = !on;
-  if (on) $('#order').textContent = 'No stock in the chuck';
+  if (on) { setRpm(0); $('#order').textContent = 'No stock in the chuck'; }
 }
 function loadOrder() {
   if (handOn) closeHand();
@@ -418,6 +418,8 @@ function openHand() {
   lathe.stopCycle();
   handOn = true;
   $('#cut-tab').hidden = true;
+  $('#panel-tab').hidden = true;
+  $('#measure-tab').hidden = true;
   $('#side-panel').classList.add('handing');
   handPad.show();
 }
@@ -426,9 +428,10 @@ function closeHand() {
   handOn = false;
   handPad.hide();
   $('#side-panel').classList.remove('handing');
-  $('#cut-tab').hidden = false;
+  showTab(false); // back to the Cut tab
 }
 $('#hand-btn').onclick = openHand;
+$('#hand-btn-p').onclick = openHand;
 $('#start-free').onclick = () => freeDialog.open();
 $('#start-order').onclick = () => { setEmpty(false); loadOrder(); };
 $('#free-btn').onclick = () => (busyChucking() || freeDialog.open());
