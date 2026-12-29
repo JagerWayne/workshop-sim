@@ -67,6 +67,6 @@
     "shapes": [["round", "Round"], ["square", "Square"], ["rect", "Rectangle"]],
     "axes": [["auto", "Auto"], ["centre", "Centre"], ["bottom", "Bottom"]],
     "modelAxes": [["auto", "Auto"], ["x", "X"], ["y", "Y"], ["z", "Z"]],
-    "materials": [["steel", "Steel"], ["wood", "Wood"]]
+    "materials": [["steel", "Steel"], ["wood", "Wood"], ["aluminium", "Aluminium"], ["brass", "Brass"]]
   }
 }

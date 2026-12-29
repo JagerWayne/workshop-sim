@@ -18,6 +18,8 @@ import { ENGINE_SAVED, ENGINE_UNSAVED } from './lathe.js';
 import { historySelf, sameSnapshot } from './history.js';
 import { partSelf } from './partstore.js';
 import { holesSelf } from './holes.js';
+import { selfCheck as realismSelf, setRealism, materialIds, materialFor, wearOf, sharpen } from './realism.js';
+import { selfCheck as wheelsSelf } from './handwheels.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -80,6 +82,10 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     [d => { d.tools.lathe.rough.color = 'orange'; }, 'tools.json: lathe.rough.color'],
     [d => { d.materials.sanding.floor.reverse(); }, 'materials.json: sanding.floor'],
     [d => { d.materials.wood.tone = 'pine'; }, 'materials.json: wood.tone'],
+    [d => { d.materials.stock.brass.color = 'gold'; }, 'materials.json: stock.brass.color'],
+    [d => { d.materials.stock.brass.vPref = 0; }, 'materials.json: stock.brass.vPref'],
+    [d => { d.materials.stock.wood.rpm = 900; }, 'materials.json: stock.wood.rpm'],
+    [d => { d.ui.freeMode.materials.push(['nylon', 'Nylon']); }, 'freeMode.materials'],
     [d => { d.stock.default.radius = .1; }, 'stock.json: default.radius'],
     [d => { d.machines.lathe.feeds.list = [.2]; }, 'lathe.feeds.list'],
     [d => { d.machines.chucking.G = 'a'; }, 'machines.json: chucking.G'],
@@ -374,7 +380,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(stepBtn(.1).getAttribute('aria-pressed') === 'true', 'default step is not 1 mm');
   // menu switches: role=switch with aria-checked (never aria-pressed), and the on class follows the state
   const switches = [...document.querySelectorAll('#menu [role=switch]')];
-  check(switches.length === 9 && switches.every(b => !b.hasAttribute('aria-pressed') && (b.getAttribute('aria-checked') === 'true') === b.classList.contains('on')), `menu switches: ${switches.length}`);
+  check(switches.length === 10 && switches.every(b => !b.hasAttribute('aria-pressed') && (b.getAttribute('aria-checked') === 'true') === b.classList.contains('on')), `menu switches: ${switches.length}`);
   check(['0.01', '0.1', '1', '10'].every((t, i) => document.querySelectorAll('[data-step]')[i]?.textContent === t), 'panel step switch labels');
   lathe.rpm = 0; lathe.reset(); lathe.toolZ = 4; lathe.toolX = 2; // outside the bar: nothing to cut
   stepBtn(.001).click();
@@ -515,6 +521,41 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(cutOff && cutOff.min.y > 4 - .5 && Math.abs(cutOff.max.y - 8) < .02, `bored cut-off piece ${cutOff && [cutOff.min.y, cutOff.max.y]}`);
   lathe.reset();
   check(!lathe.bored() && lathe.finish.average() > .85, 'Reset did not clear the bore and finish');
+  // realism and the stock materials. Off: steel and wood keep today's cut (no wear, no chatter), and each material's load
+  // shows in the strain. On: the edge wears with the cut, Sharpen clears it, and the worn edge comes back with Undo.
+  const rs = realismSelf(DATA.materials.stock, DATA.materials.wood);
+  check(rs.ok, `realism maths: ${rs.failures.join('; ')}`);
+  const hw = wheelsSelf();
+  check(hw.length === 0, `handwheel maths: ${hw.join('; ')}`);
+  const cutOnce = (material, on) => {
+    setRealism(on);
+    lathe.setStock(8, 1.5, { free: true, material }); lathe.reset(); lathe.rpm = 800; lathe.strain = 0; lathe.heat = 0;
+    lathe.toolZ = 5; lathe.toolX = 1.7; lathe.move(0, -.3);
+    return lathe;
+  };
+  // cutOnce returns the one engine, so each result is copied before the next cut
+  const pick = e => ({ material: e.material, wood: e.wood, sparks: e.sparks, wear: { ...e.wear }, ring: e.ring });
+  const offSteel = pick(cutOnce('steel', false)), offWood = pick(cutOnce('wood', false));
+  check(Object.keys(offSteel.wear).length === 0 && offSteel.ring === 0 && Object.keys(offWood.wear).length === 0, 'realism off: wear or chatter was recorded');
+  check(offSteel.material === 'steel' && offSteel.wood === false && offSteel.sparks, 'steel stock flags changed');
+  check(offWood.material === 'wood' && offWood.wood === true && !offWood.sparks, 'wood stock flags changed');
+  for (const m of materialIds()) {
+    const e = cutOnce(m, false);
+    check(e.material === m && e.mat.label === materialFor(m).label && e.mat.color, `stock ${m} did not take its row`);
+  }
+  const softer = cutOnce('brass', false).strain, steelStrain = cutOnce('steel', false).strain;
+  check(softer < steelStrain, `brass should load the tool less than steel: ${softer} vs ${steelStrain}`);
+  const on = cutOnce('brass', true);
+  const worn = wearOf(on.wear, on.toolKey);
+  check(worn > 0 && worn < 1, `realism on: brass cut wore the edge ${worn}`);
+  const withEdge = on.snapshot();
+  check(withEdge.material === 'brass' && withEdge.wear[on.toolKey] > 0, 'snapshot lacks the material or the wear');
+  sharpen(on.wear, on.toolKey);
+  check(wearOf(on.wear, on.toolKey) === 0, 'Sharpen did not clear the edge');
+  check(on.restore(withEdge) && wearOf(on.wear, on.toolKey) === worn, 'Undo did not bring back the worn edge');
+  setRealism(false);
+  lathe.reset();
+
   // undo and save: every engine field is saved by snapshot() or listed in ENGINE_UNSAVED with its reason (a new field
   // that is in neither fails here), and a snapshot brings a cut bar back exactly, grid included
   const engineFields = Object.keys(lathe);
@@ -525,7 +566,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(!ENGINE_SAVED.some(k => Object.hasOwn(ENGINE_UNSAVED, k)), 'a field is listed both as saved and as not saved');
   const histFails = historySelf();
   check(histFails.length === 0, `undo history: ${histFails.join('; ')}`);
-  const partFails = partSelf({ dz: DZ, orderIds: levels.map(l => l.id) });
+  const partFails = partSelf({ dz: DZ, orderIds: levels.map(l => l.id), materials: materialIds() });
   check(partFails.length === 0, `saved part checks: ${partFails.join('; ')}`);
   lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.setAxis(.2, 0); // off-centre: a grid bar
   const saved = lathe.snapshot();

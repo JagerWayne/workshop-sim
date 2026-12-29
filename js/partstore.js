@@ -1,13 +1,15 @@
 // The saved part: the part on the lathe (an order or free stock) as one record in IndexedDB, so it can be continued
 // after the page is closed. Separate from the progress save (storage.js, localStorage). validatePart is pure and is
 // checked by partSelf() in js/selftest.js; the storage calls never throw (a blocked store just means nothing is kept).
+// Older records (before stock materials and tool wear) keep working: they carry the wood flag, and no material or wear.
 const DB = 'precision-shop-parts', STORE = 'parts', KEY = 'current', DB_VERSION = 1, RECORD = 1;
 const ARRAYS = ['radii', 'bore', 'pitch', 'threadDepth', 'knurl', 'finOuter', 'finInner'];
 const isArr = (v, n) => ArrayBuffer.isView(v) && v.length === n;
 const finite = v => typeof v === 'number' && Number.isFinite(v);
 
-// '' when the record fits this game's data and its stock, else the reason it cannot be restored
-export function validatePart(rec, { dz, orderIds }) {
+// '' when the record fits this game's data and its stock, else the reason it cannot be restored.
+// materials: the stock material ids of data/materials.json
+export function validatePart(rec, { dz, orderIds, materials }) {
   if (!rec || typeof rec !== 'object' || rec.v !== RECORD) return 'not a record of this version';
   if (rec.kind === 'order') {
     if (!Number.isInteger(rec.index) || rec.index < 0 || rec.index >= orderIds.length || orderIds[rec.index] !== rec.orderId) return 'its order is not in levels.json';
@@ -22,7 +24,9 @@ export function validatePart(rec, { dz, orderIds }) {
   for (const k of ARRAYS) if (!isArr(e[k], n)) return `${k} is not ${n} slices`;
   if (e.bar !== null && !(Array.isArray(e.bar) && e.bar.length === n)) return `bar grid is not ${n} slices`;
   if (!finite(e.toolZ) || !finite(e.toolX) || !finite(e.angle) || !finite(e.heat) || !finite(e.offsetCm)) return 'tool position missing';
-  if (typeof e.tool !== 'string' || typeof e.wood !== 'boolean' || e.free !== (rec.kind === 'free')) return 'stock type missing';
+  const material = e.material !== undefined ? e.material : e.wood ? 'wood' : 'steel'; // an older record has only the wood flag
+  if (typeof e.tool !== 'string' || !materials.includes(material) || e.free !== (rec.kind === 'free')) return 'stock type missing';
+  if (e.wear !== undefined && (e.wear === null || typeof e.wear !== 'object' || Object.values(e.wear).some(v => !finite(v)))) return 'tool wear missing';
   if (!Array.isArray(e.offDir) || e.offDir.length !== 2 || !Array.isArray(e.axis) || e.axis.length !== 2) return 'offset state missing';
   if (!(e.jawN === 3 || e.jawN === 4) || (e.clamp !== null && !(Array.isArray(e.clamp) && e.clamp.length === e.jawN))) return 'chuck state missing';
   if (e.chuckAxis !== null && !(Array.isArray(e.chuckAxis) && e.chuckAxis.length === 2)) return 'chuck axis missing';
@@ -32,21 +36,22 @@ export function validatePart(rec, { dz, orderIds }) {
 }
 
 // Asserts for js/selftest.js: a good record passes, each bad one is refused. Returns the failures.
-export function partSelf({ dz, orderIds }) {
+export function partSelf({ dz, orderIds, materials }) {
   const fails = [];
   const ok = (c, m) => c || fails.push(m);
+  const opts = { dz, orderIds, materials };
   const n = 1000;
   const good = {
     v: RECORD, kind: 'order', orderId: orderIds[0], index: 0, assisted: false, crashes: 1, free: null,
     engine: {
-      len: n * dz, r: 1.5, wood: false, free: false, tool: 'rough', angle: 0, toolZ: 1, toolX: 1, sizes: { lathe: {}, hand: {} },
+      len: n * dz, r: 1.5, material: 'steel', wear: { rough: .25 }, free: false, tool: 'rough', angle: 0, toolZ: 1, toolX: 1, sizes: { lathe: {}, hand: {} },
       radii: new Float32Array(n), bore: new Float32Array(n), pitch: new Float32Array(n), threadDepth: new Float32Array(n),
       knurl: new Uint8Array(n), finOuter: new Float32Array(n), finInner: new Float32Array(n), bar: null, drill: null,
       offsetCm: 0, off: { e: 0, dir: 0 }, offDir: [-1, 0], axis: [0, 0], indexed: false, indexRad: 0, clamp: null,
       chuckAxis: null, jawN: 3, center: true, parted: false, shaped: false, touched: false, heat: 0,
     },
   };
-  ok(validatePart(good, { dz, orderIds }) === '', `good part refused: ${validatePart(good, { dz, orderIds })}`);
+  ok(validatePart(good, opts) === '', `good part refused: ${validatePart(good, opts)}`);
   const bad = [
     [r => { r.v = 2; }, 'another record version'],
     [r => { r.index = orderIds.length; }, 'an order index past the list'],
@@ -59,15 +64,22 @@ export function partSelf({ dz, orderIds }) {
     [r => { r.engine.toolX = NaN; }, 'a NaN tool position'],
     [r => { r.crashes = -1; }, 'a negative crash count'],
     [r => { r.engine.free = true; }, 'a free flag that does not match the kind'],
+    [r => { r.engine.material = 'nylon'; }, 'a stock material that is not in materials.json'],
+    [r => { r.engine.wear = { rough: NaN }; }, 'a NaN tool wear'],
+    [r => { r.engine.wear = null; }, 'tool wear that is not an object'],
   ];
   for (const [edit, what] of bad) {
     const r = structuredClone(good);
     edit(r);
-    ok(validatePart(r, { dz, orderIds }) !== '', `${what} was accepted`);
+    ok(validatePart(r, opts) !== '', `${what} was accepted`);
   }
+  // a record saved before materials and wear existed: the wood flag still says what it is cut from
+  const old = structuredClone(good);
+  delete old.engine.material; delete old.engine.wear; old.engine.wood = true;
+  ok(validatePart(old, opts) === '', `older wood part refused: ${validatePart(old, opts)}`);
   const free = structuredClone(good);
   free.kind = 'free'; free.orderId = 'free'; free.index = -1; free.free = { name: 'Bar', profile: [] }; free.engine.free = true;
-  ok(validatePart(free, { dz, orderIds }) === '', `free part refused: ${validatePart(free, { dz, orderIds })}`);
+  ok(validatePart(free, opts) === '', `free part refused: ${validatePart(free, opts)}`);
   return fails;
 }
 

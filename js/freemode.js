@@ -49,6 +49,7 @@ export function createFreeDialog({ onStart, toast }) {
     $('#free-flip').parentElement.hidden = !hasPart;
     $('#free-remove').hidden = !hasPart;
     chipRow('#free-mat', st.model?.coloured ? [['own', 'Model colours'], ...MATERIALS] : MATERIALS, st.mat, v => { st.mat = v; refresh(); });
+    for (const b of $('#free-mat').children) { const m = DATA.materials.stock[b.dataset.v]; if (m) b.style.borderLeft = `6px solid ${m.color}`; } // each material's colour
     $('#free-flip').setAttribute('aria-pressed', st.flip);
     $('#free-flip').classList.toggle('on', st.flip);
     checkFit();
@@ -150,7 +151,7 @@ export function createFreeDialog({ onStart, toast }) {
     let m = st.model;
     if (m) m.own = st.mat === 'own';
     else if (!st.part && st.shape !== 'round') m = rectStock(Math.round(st.len * 10) / 100, st.dia / 10, (st.shape === 'square' ? st.dia : st.h) / 10);
-    onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : 'Free stock', wood: st.mat === 'wood' });
+    onStart({ len: m ? m.length : Math.round(st.len * 10) / 100, r: m ? m.radius : st.dia / 20, part: st.part, model: m, name: st.part || st.model ? st.name : 'Free stock', material: st.mat === 'own' ? 'steel' : st.mat });
   };
   $('#free-cancel').onclick = () => dlg.close();
   // Remove: drops the imported file; the focus moves to the import buttons, since Remove hides itself

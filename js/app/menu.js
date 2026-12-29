@@ -1,5 +1,7 @@
 // The on/off buttons of the menu and the top bar: wireframe, sound, work lamp, top view and its zoom.
 import { lamp } from '../scene.js';
+import { setRealism, realismOn } from '../realism.js';
+import { loadRealism, saveRealism } from '../storage.js';
 import { $, setPressed } from './dom.js';
 
 export function installMenu(app) {
@@ -27,6 +29,11 @@ export function installMenu(app) {
     app.audio.setMuted(s.muted);
     setPressed(e.currentTarget, !s.muted);
   };
+  // Realism: chatter, tool wear and feed finish on the bench lathe. Off unless the player turns it on; the self-test never reads it.
+  const realism = $('#realism-btn');
+  const showRealism = on => { setRealism(on); setPressed(realism, on); app.syncWear?.(); };
+  showRealism(!app.testing && loadRealism());
+  realism.onclick = () => { const on = !realismOn(); if (!app.testing) saveRealism(on); showRealism(on); };
 }
 
 // Phones play full screen. A browser only allows it from a touch, so the first tap asks, and so does the next one after

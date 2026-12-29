@@ -46,7 +46,7 @@ export function installLoop(app) {
     const dro = isLathe()
       ? `<span class="axis"><b>Z:</b> <em>${mm(lathe.toolZ)}</em> <u>mm</u><small>${lathe.toolZ.toFixed(3)} cm</small></span><span class="axis"><b>Ø:</b> <em>${mm(lathe.toolX * 2)}</em> <u>mm</u></span>`
       : `X${p.x.toFixed(2)} Y${p.y.toFixed(2)} Z${p.z.toFixed(2)} ${mill.toolId}`;
-    if (dro !== s.drawnDro) $('#dro-panel').innerHTML = s.drawnDro = dro;
+    if (dro !== s.drawnDro) { $('#dro-panel').innerHTML = s.drawnDro = dro; app.wheelsUpdate?.(); app.syncWear?.(); } // the wheels' readout follows the tool
     $('#feed-stop').hidden = !(isLathe() && (lathe.feed || lathe.cycle || app.lever.engaged)); // also off on a mill order
     if (isLathe()) {
       $('#heat').value = lathe.heat;

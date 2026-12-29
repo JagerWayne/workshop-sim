@@ -29,7 +29,7 @@ Adding a new lathe tool, hand tool, mill cutter, order or graphics level only ne
 ## Do not change
 
 - **Saved ids.** Players' browsers store the paid order ids (`levels.json` `id`), the graphics level and effect ids (`graphics.json`), and the hand tool and free-mode values (`ui.json` `freeMode`, `tools.json` `hand.<tool>.key`). Renaming one breaks saved progress. Change labels, not ids.
-- **Storage keys:** `workshop-sim:v1` and `precision-shop:graphics:v1`, in code.
+- **Storage keys:** `workshop-sim:v1`, `precision-shop:graphics:v1` and `precision-shop:realism:v1`, in code.
 - **Values that stay in code, on purpose:** `DZ` (slice size), `RES` (mill height map), `THREAD_DEPTH`, `WALL_MIN`, the chuck jaw and body geometry, and the collision and shader code. Changing one of these alone breaks the game. These are listed in `data/README.md`.
 - **Do not commit** `.claude/` or `exports/`.
 

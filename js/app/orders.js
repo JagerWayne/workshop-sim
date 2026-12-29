@@ -43,6 +43,7 @@ export function installOrders(app) {
     s.assisted = false;
     app.restart();
     app.clearUndo(); // a new order, stock or restart: its steps are not kept
+    app.resetWheelZero?.(); // the handwheels' readout zero is a display setting: a new order clears it
     app.engine().load(l);
     clearSparks();
     aim(isLathe() ? [app.benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle

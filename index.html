@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/chuck.css">
 <link rel="stylesheet" href="css/handtools.css">
 <link rel="stylesheet" href="css/toolbox.css">
+<link rel="stylesheet" href="css/handwheels.css">
 </head>
 <body>
 <!-- Icons are inline SVG paths from Lucide (ISC licence, https://lucide.dev). -->
@@ -52,13 +53,17 @@
     <div class="seg" role="group" aria-label="Lathe view"><button type="button" id="tab-cut" class="on" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>Cut</button><button type="button" id="hand-btn" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-3-3z"/><path d="m4 4 5 5M15 15l5 5"/></svg>Hand</button><button type="button" id="tab-measure" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21z"/><path d="m7.5 12.5 2 2M11 9l2 2M14.500 5.500l2 2"/></svg>Measure</button><button type="button" id="tab-panel" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>Panel</button></div>
     <div id="cut-tab">
       <div id="jog">
-        <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+        <div class="jog-head">
+          <div class="row" id="steps" role="group" aria-label="Jog step"></div>
+          <button type="button" id="hw-toggle" aria-pressed="false" title="Use the touch handwheels in place of the jog pad">Wheels</button>
+        </div>
         <div class="jog-main">
         <div class="utility">
           <button type="button" id="cut-undo" data-undo disabled aria-label="Undo the last step"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
           <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span>Coolant: <span class="st">OFF</span></span><span class="dot" aria-hidden="true"></span></button>
           <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
         </div>
+        <div id="hw" hidden></div>
         <div id="pad">
           <button type="button" data-jog="0,-1" aria-label="Jog X minus, up"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l8 12H4z"/></svg><span class="lbl">X−</span></button>
           <button type="button" data-jog="-1,0" aria-label="Jog Z minus, left"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l12-8v16z"/></svg><span class="lbl">Z−</span></button>
@@ -74,6 +79,7 @@
         <div data-part="tool" hidden><div id="tools" role="group" aria-label="Lathe tool"></div>
           <h2 id="size-title">Cutting width (mm)</h2>
           <div class="row sizes" id="tool-sizes" role="group" aria-labelledby="size-title"></div>
+          <div id="wear-row" hidden><span class="wear-out" id="wear-out" aria-live="polite"></span><button type="button" id="sharpen-btn" title="Put a sharp edge on this tool (Realism)">Sharpen tool</button></div>
           <div id="knurl-opts" hidden>
             <h2>Knurl design</h2>
             <div class="row sizes" id="knurl-designs" role="group" aria-label="Knurl design"></div>
@@ -222,6 +228,7 @@
   <section class="menu-sec" aria-labelledby="menu-sec-set">
     <h2 id="menu-sec-set">Settings</h2>
     <div class="menu-list">
+    <button type="button" id="realism-btn" role="switch" aria-checked="false" title="Chatter, tool wear and feed finish on the bench lathe. Off unless you turn it on.">Realism</button>
     <button type="button" id="mute-btn" role="switch" aria-checked="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
     <button type="button" id="lamp-btn" role="switch" aria-checked="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
     </div>

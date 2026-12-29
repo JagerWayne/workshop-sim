@@ -7,12 +7,13 @@ import { heatColor } from './scoring.js';
 import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
-import { createFinish, finishMaterial, GRITS } from './finish.js';
+import { createFinish, finishMaterial, GRITS, markFor } from './finish.js';
 import { carve, feedLimit, drillTip, drillState, setDrillState, HAND_TOOLS, WALL_MIN } from './handtools.js';
 import { drillCheck, drillCut, drillCutting, boreCheck, boreCut, topOf } from './holes.js';
 import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
 import { DATA, plain } from './data.js';
+import { setMaterials, materialFor, materialOf, isMaterial, rpmCap as materialRpmCap, surfaceRoughness, chatter as ringing, addWear, loadFactor, wearOf, newWear } from './realism.js';
 
 const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0)
 // Tool kinds: outside (turning, facing, threads, knurls), drill (on the axis, from the free end) and boring (in the bore).
@@ -20,13 +21,15 @@ const kindOf = t => (t.kind === 'drill' || t.kind === 'boring' ? t.kind : 'outsi
 const isInside = t => kindOf(t) !== 'outside';
 
 // Wood stock: a turning wood runs at lower speed, loads the tool far less, heats little and throws no sparks.
-export const WOOD = plain(DATA.materials.wood); // data/materials.json: turning speed, load, heat and grain
+// The numbers of each stock material (steel, wood, aluminium, brass) come from data/materials.json through realism.js.
+export const WOOD = plain(DATA.materials.wood); // data/materials.json: wood grain look (tone, seed); its speed, load and heat are in stock
+setMaterials(DATA.materials.stock, DATA.materials.wood);
 
 // Undo and save (snapshot/restore below). Every engine field is either saved here or listed in ENGINE_UNSAVED with the
 // reason; selftest.js fails on a field in neither list, so a new field cannot silently miss undo.
 export const ENGINE_SAVED = ['radii', 'bore', 'pitch', 'threadDepth', 'knurl', 'finish', 'bar', 'toolKey', 'angle', 'toolZ', 'toolX',
   'offsetCm', 'off', 'offDir', 'indexed', 'indexRad', 'clamp', 'chuckAxis', 'jawN', 'barGroup', 'center', 'parted', 'shaped',
-  'touched', 'heat', 'free', 'wood'];
+  'touched', 'heat', 'free', 'material', 'wear'];
 const SCENE = 'drawn by the engine: rebuilt from the saved numbers';
 export const ENGINE_UNSAVED = {
   targetRadii: 'the order\'s target, set by load()', targetBore: 'the order\'s bore target, set by load()', tolerance: 'the order\'s tolerance, set by load()',
@@ -36,10 +39,11 @@ export const ENGINE_UNSAVED = {
   rpm: 'the spindle is a machine setting, not a cut', coolant: 'a machine setting, not a cut', stopZ: 'the feed stop, a setting',
   crashes: 'kept on purpose: undo never erases the pay penalty (the save record keeps it)', crashed: 'the crash flag, reset by each move',
   strain: 'a reading that decays', idle: 'a timer', buildWait: 'a timer for rebuilds', dirty: 'a redraw flag (restore sets it)',
+  ring: 'the chatter of the last cut: a reading, set again by each cut',
   heated: 'the heat map, turned off by restore', cutaway: 'the see-inside view, a view setting',
   offcut: 'the cut-off piece: undo asks first, then drops it', cycle: 'stopped before a restore', feed: 'stopped before a restore',
-  shape: 'the tool outline, built by buildTool()', faces: 'the jaw faces, built by updateJaws()', liner: SCENE, finSteel: SCENE, finWood: SCENE,
-  woodStub: SCENE, woodStock: SCENE, steelMaterial: SCENE, stockMaterial: SCENE, heatMat: SCENE, linerMat: SCENE, knurlMats: SCENE,
+  shape: 'the tool outline, built by buildTool()', faces: 'the jaw faces, built by updateJaws()', liner: SCENE, fin: SCENE, metalMats: SCENE,
+  woodStub: SCENE, woodStock: SCENE, stockMaterial: SCENE, heatMat: SCENE, linerMat: SCENE, knurlMats: SCENE,
   group: SCENE, chuckGroup: 'spin and jaws: the spin is visual, the jaws follow the saved clamp', stockScale: SCENE, stockPivot: 'spin, a visual turn',
   stub: SCENE, stockMesh: SCENE, knurls: SCENE, targetMesh: SCENE, carriage: SCENE, toolParts: SCENE, chuck: 'the chuck model, set by setChuck()',
   hooks: 'the callbacks from the app',
@@ -192,9 +196,9 @@ function barGeo(radii, { depth, pitch, knurl, offset = 0, segments = 96, key = (
 }
 
 // one tile of the knurl look on screen, repeated over the bar: the grooves of each design
-function knurlTexture(design) {
+function knurlTexture(design, fill = "#cbd5e1") {
   const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
-  g.fillStyle = '#cbd5e1'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = fill; g.fillRect(0, 0, 64, 64);
   g.strokeStyle = '#1e293b'; g.lineWidth = 11;
   g.beginPath();
   if (design === 'straight') { g.moveTo(32, 0); g.lineTo(32, 64); } // along the bar
@@ -230,7 +234,10 @@ export class LatheEngine {
   coolant = false;
   buildWait = 0;  // seconds until the stock mesh may be rebuilt again
   long = false;   // long free bar: cut as the chunked grid, so threads and knurls are not offered on it
-  wood = false;   // free-mode wood stock: see WOOD
+  material = 'steel'; // free-mode stock material id (data/materials.json stock); wood is 'wood'
+  wear = newWear();   // tool wear per tool key, 0..1 (realism only, see realism.js)
+  ring = 0;       // chatter of the last cut, 0..1 (realism only)
+  metalMats = new Map(); // one plain metal per stock material (its colour), made when first used
   free = false;   // free mode: nothing is paid, so the crash text leaves the pay out
   chuck = null;   // chuck.js model: 3-jaw self-centring or 4-jaw independent
   jawN = 0;
@@ -257,8 +264,7 @@ export class LatheEngine {
     this.stockScale.add(this.stockPivot);
     this.barGroup = new THREE.Group(); // the bar's own axis: offset from the spindle when the part is off-centre
     this.stockPivot.add(this.barGroup);
-    this.steelMaterial = metal(0xcbd5e1);
-    this.stockMaterial = this.steelMaterial;
+    this.stockMaterial = this.metalFor('steel');
     this.heatMat = heatMaterial();
     this.linerMat = new THREE.MeshBasicMaterial({ color: 0x1b120a, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false });
     this.knurlMats = new Map(); // screen material per knurl code, made when first cut
@@ -295,19 +301,27 @@ export class LatheEngine {
     const sec = this.section; // the stub turns its local +y onto the axis, so x stays across the width
     swapGeo(this.stub, sec ? new THREE.BoxGeometry(2 * sec[0], .8 * K, 2 * sec[1]) : new THREE.CylinderGeometry(BAR_R, BAR_R, .8 * K, 96));
     this.stub.position.x = -.4 * K;
-    // steel, or wood grain (wood.js). The grain axis follows each geometry: barGeo runs along Y, the grid along X
+    // the material's look: wood grain (wood.js), or the metal of its colour. The grain axis follows each geometry: barGeo runs along Y, the grid along X
     this.woodStub ??= woodMaterial();
     this.woodStock ??= woodMaterial();
     if (this.wood) setWood(this.woodStub, { axis: 'y', radius: BAR_R, tone: WOOD.tone, seed: WOOD.seed });
-    this.stockMaterial = this.wood ? this.woodStock : this.steelMaterial;
-    this.stub.material = this.wood ? this.woodStub : this.steelMaterial;
-    // the finish shades the wood and steel stock (imported colours keep their own paint)
-    this.finSteel?.dispose(); this.finWood?.dispose();
-    this.finSteel = finishMaterial(this.steelMaterial, this.finish, LEN, 'y');
-    this.finWood = finishMaterial(this.woodStock, this.finish, LEN, 'y');
-    this.stockMaterial = this.wood ? this.finWood : this.finSteel; // setStock swaps in imported paint after this
+    const base = this.wood ? this.woodStock : this.metalFor(this.material);
+    this.stub.material = this.wood ? this.woodStub : base;
+    // the finish shades the stock (imported colours keep their own paint)
+    this.fin?.dispose();
+    this.fin = finishMaterial(base, this.finish, LEN, 'y');
+    this.stockMaterial = this.fin; // setStock swaps in imported paint after this
     this.stockMesh.material = this.heated ? this.heatMat : this.stockMaterial;
   }
+  // a plain metal in the colour of a stock material (cached per material)
+  metalFor(id) {
+    if (!this.metalMats.has(id)) this.metalMats.set(id, metal(materialFor(id).color));
+    return this.metalMats.get(id);
+  }
+  // the material's row in realism.js: its speeds, loads and whether it sparks
+  get mat() { return materialFor(this.material); }
+  get wood() { return this.material === 'wood'; } // wood grain, and the wood look of the chips
+  get sparks() { return this.mat.sparks; }
   // the empty start: a bare chuck, no stock on it
   setEmpty(on) { this.barGroup.visible = !on; }
   bored() { for (let i = 0; i < this.bore.length; i++) if (this.bore[i] > 0) return true; return false; }
@@ -376,7 +390,10 @@ export class LatheEngine {
     return true;
   }
   // free mode: any length and diameter, then the bar starts round and uncut
-  setStock(len, r, { free = false, wood = false, model = null } = {}) {
+  // material: a stock material id (realism.js); wood: true means 'wood' when no material is given (the older callers)
+  setStock(len, r, { free = false, material, wood = false, model = null } = {}) {
+    const id = material ?? (wood ? 'wood' : 'steel');
+    if (!isMaterial(id)) throw new RangeError(`stock material must be one of data/materials.json stock, got ${id}`);
     this.stopCycle();
     setStock(len, r);
     this.free = free;
@@ -384,7 +401,7 @@ export class LatheEngine {
     this.section = model?.section ?? null; // square and rectangular bar: only the 4-jaw can hold it on its flats
     this.setChuck(this.section ? 4 : 3);
     this.supported = tailSupport({ free, len, r });
-    this.wood = wood;
+    this.material = id;
     // a long free bar has thousands of slices: the round mesh would be rebuilt whole on every cut, so it uses the chunked grid
     this.long = free && SLICES > 1000;
     this.allocate();
@@ -400,10 +417,7 @@ export class LatheEngine {
     this.dirty = true;
   }
   // spindle limit: big bars run slower, so the surface speed stays sensible. Never below 100 rpm.
-  rpmCap() {
-    const top = Math.min(LATHE_TOOLS[this.toolKey].maxRpm, this.wood ? WOOD.rpm : Infinity);
-    return Math.max(100, Math.round(top * Math.min(1, 1.5 / BAR_R)));
-  }
+  rpmCap() { return materialRpmCap(this.material, LATHE_TOOLS[this.toolKey].maxRpm, BAR_R); }
   get insideTool() { return isInside(LATHE_TOOLS[this.toolKey]); }
   // where the fitted tool waits when it is not cutting: outside tools clear of the bar; inside tools past the free end
   park() {
@@ -580,12 +594,14 @@ export class LatheEngine {
   }
   // a shape with its cuts: the tool cuts the grid (turned about the spindle, or driven flats when indexed)
   cutShape(x, t, depth, dist) {
-    let removed = 0;
+    let removed = 0, worn = 0; // side view area taken off, and its volume in cm3 (for tool wear)
     const phi = Math.PI / 2 - this.indexRad; // the tool sits at +Z; the flat's normal in the part's frame
+    this.ring = this.ringing(t);
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
       const r = x + h;
       if (this.radii[i] <= r + 1e-6) continue;
       removed += (this.radii[i] - r) * DZ;
+      worn += Math.PI * (this.radii[i] ** 2 - r * r) * DZ;
       if (this.indexed) this.bar.flat(i, i + 1, r, phi, {});
       else if (r < 1e-6) this.bar.turn(i, i + 1, 1e-4); // diameter 0: parted; a sliver on the bar axis, as after a parting
       else this.bar.turn(i, i + 1, Math.max(r, this.off.e + 1e-4), this.off); // inside the offset it stops just outside the spindle axis
@@ -594,15 +610,22 @@ export class LatheEngine {
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
     }
     this.shaped = true;
-    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm) * (this.wood ? WOOD.load : 1));
+    addWear(this.wear, this.toolKey, worn / K, { material: this.material, rpm: this.rpm, diameter: 2 * BAR_R }); // K: see cut()
+    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm) * this.mat.load * loadFactor(this.wear, this.toolKey) + .5 * this.ring);
     const [vz, vx] = this.view(this.toolZ, this.toolX);
     this.hooks.chips(vz, vx, depth, dist, !this.coolant, this.wood);
     this.dirty = true;
     this.idle = 0;
-    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * (this.wood ? WOOD.heat : 1);
+    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * this.mat.heat;
     this.hooks.sound('cut');
-    if (!this.wood) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
+    if (this.sparks) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
     if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
+  }
+  // realism: the chatter of a cut under way (0..1); 0 while realism is off
+  ringing(t) { return ringing({ length: this.toolZ, diameter: 2 * BAR_R, width: t.width * K, rpm: this.rpm, material: this.material, supported: this.center }); }
+  // realism: the roughness a cut leaves at this depth share, from feed, speed, nose, tool wear and chatter (today's mark when off)
+  roughness(load, t) {
+    return surfaceRoughness({ base: markFor(load), feed: this.feed?.rate ?? 0, noseRadius: (t.noseRadius ?? 0) * K, rpm: this.rpm, diameter: 2 * BAR_R, material: this.material, wear: wearOf(this.wear, this.toolKey), chatter: this.ring });
   }
   reset() {
     this.offcut?.dispose(); this.offcut = null;
@@ -630,7 +653,7 @@ export class LatheEngine {
   // The part as it is cut, as plain data (typed arrays are copied). The grid's slices are shared: they are never changed in place.
   snapshot() {
     return {
-      len: LEN, r: BAR_R, wood: this.wood, free: this.free,
+      len: LEN, r: BAR_R, material: this.material, wear: { ...this.wear }, free: this.free,
       tool: this.toolKey, angle: this.angle, toolZ: this.toolZ, toolX: this.toolX,
       sizes: { lathe: Object.fromEntries(Object.keys(LATHE_TOOLS).map(k => [k, sizeOf('lathe', k)])), hand: Object.fromEntries(Object.keys(HAND_TOOLS).map(k => [k, sizeOf('hand', k)])) },
       radii: this.radii.slice(), bore: this.bore.slice(), pitch: this.pitch.slice(), threadDepth: this.threadDepth.slice(), knurl: this.knurl.slice(),
@@ -647,7 +670,7 @@ export class LatheEngine {
   // The order's target stays as load() left it, so the caller loads the order before restoring.
   restore(snap) {
     const n = Math.round(snap.len / DZ);
-    if (snap.wood !== this.wood || snap.free !== this.free || snap.radii.length !== n) return false;
+    if (materialOf(snap) !== this.material || snap.free !== this.free || snap.radii.length !== n) return false;
     this.stopCycle(); this.feed = null;
     this.offcut?.dispose(); this.offcut = null;
     if (snap.len !== LEN || snap.r !== BAR_R) { setStock(snap.len, snap.r); this.allocate(); }
@@ -666,7 +689,7 @@ export class LatheEngine {
     this.updateJaws();
     if (this.indexed) this.stockPivot.rotation.x = this.chuckGroup.rotation.x = this.indexRad;
     this.stockMesh.rotation.z = this.bar ? 0 : -Math.PI / 2;
-    this.center = snap.center; this.parted = snap.parted; this.shaped = snap.shaped; this.touched = snap.touched; this.heat = snap.heat;
+    this.center = snap.center; this.parted = snap.parted; this.shaped = snap.shaped; this.touched = snap.touched; this.heat = snap.heat; this.wear = { ...snap.wear };
     this.toolZ = snap.toolZ; this.toolX = snap.toolX;
     this.showHeat(false); // also marks the mesh for a rebuild
     return true;
@@ -682,7 +705,7 @@ export class LatheEngine {
     this.crashed = true;
     this.crashes++;
     this.hooks.sound('crash');
-    if (!this.wood) emitSparks(this.group.position.x + this.toolZ / K, 0, this.toolX / K, 20, 0xef4444);
+    if (this.sparks) emitSparks(this.group.position.x + this.toolZ / K, 0, this.toolX / K, 20, 0xef4444);
     this.hooks.toast(`Crash ${this.crashes}: ${msg}. ${this.free ? '' : 'Pay is reduced; '}Reset Stock clears it.`);
   }
   // Why the tool may not be at (z, x), or null. A blocked move never happens, so the tool cannot clip the part.
@@ -740,12 +763,15 @@ export class LatheEngine {
     this.touched = true; this.shaped = true; this.dirty = true;
     if (this.heated) this.showHeat(false);
     this.finish.toolMarks(r.lo, r.hi, load, true);
-    this.strainTo(load * Math.max(1, this.rpm / t.maxRpm));
+    addWear(this.wear, this.toolKey, r.removed / K, { material: this.material, rpm: this.rpm, diameter: 2 * BAR_R }); // the hole's volume, see cut()
+    this.ring = this.ringing(t);
+    // the material's load, but wood keeps the load it had (1) so realism-off wood drills as before
+    this.strainTo(load * Math.max(1, this.rpm / t.maxRpm) * (this.wood ? 1 : this.mat.load) * loadFactor(this.wear, this.toolKey) + .5 * this.ring);
     this.hooks.sound('cut');
     const [vz, vx] = this.view(this.toolZ, this.toolX);
     this.hooks.chips(vz, vx, Math.max(hit.depth ?? 0, .02), dist, !this.coolant, this.wood);
-    if (!this.wood) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
-    this.heat += dist * (this.rpm / 1000) * (.2 + load) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * (this.wood ? WOOD.heat : 1);
+    if (this.sparks) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
+    this.heat += dist * (this.rpm / 1000) * (.2 + load) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * this.mat.heat;
     if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
   }
   // Sweeps in small substeps. Returns false if something stopped the tool short.
@@ -805,8 +831,9 @@ export class LatheEngine {
     return true;
   }
   knurlMaterial(code) {
-    if (!this.knurlMats.has(code)) this.knurlMats.set(code, new THREE.MeshStandardMaterial({ map: knurlTexture(knurlSpec(code).design), metalness: .4, roughness: .5 }));
-    return this.knurlMats.get(code);
+    const key = `${this.material}:${code}`; // a knurl in brass is brass-coloured, not steel-grey
+    if (!this.knurlMats.has(key)) this.knurlMats.set(key, new THREE.MeshStandardMaterial({ map: knurlTexture(knurlSpec(code).design, this.wood ? undefined : this.mat.color), metalness: .4, roughness: .5 }));
+    return this.knurlMats.get(key);
   }
   press(x) {
     if (this.shaped || this.bar) return false;
@@ -829,25 +856,31 @@ export class LatheEngine {
   cut(x, t, depth, dist) {
     this.touched = true;
     if (this.bar) return this.cutShape(x, t, depth, dist);
-    let removed = 0; // side view area taken off in this substep
+    let removed = 0, worn = 0; // side view area taken off in this substep, and its volume in cm3 (for tool wear)
+    this.ring = this.ringing(t);
+    const rough = this.roughness(depth / t.maxDoc, t);
     for (const [i, h] of under(this.shape.edge, this.toolZ)) {
       if (this.radii[i] <= x + h) continue;
-      removed += (this.radii[i] - Math.max(x + h, this.bore[i])) * DZ;
-      this.radii[i] = Math.max(x + h, this.bore[i]);
+      const to = Math.max(x + h, this.bore[i]);
+      removed += (this.radii[i] - to) * DZ;
+      worn += Math.PI * (this.radii[i] ** 2 - to * to) * DZ;
+      this.radii[i] = to;
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
-      this.finish.toolMarks(i, i, depth / t.maxDoc);
+      this.finish.toolMarks(i, i, depth / t.maxDoc, false, rough);
     }
+    // wear: the volume is a bar's ring, and K scales the engine's cm on big bars, so it is divided back to the 3 cm bar's scale
+    addWear(this.wear, this.toolKey, worn / K, { material: this.material, rpm: this.rpm, diameter: 2 * BAR_R });
     // per unit of travel: the depth when turning, the width when plunging
-    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm) * (this.wood ? WOOD.load : 1));
+    this.strainTo(removed / Math.max(dist, DZ) / t.maxDoc * Math.max(1, this.rpm / t.maxRpm) * this.mat.load * loadFactor(this.wear, this.toolKey) + .5 * this.ring);
     const [vz, vx] = this.view(this.toolZ, this.toolX);
     this.hooks.chips(vz, vx, depth, dist, !this.coolant, this.wood);
     if (this.heated) this.showHeat(false);
     this.dirty = true;
     this.idle = 0;
     // a long bar takes longer to heat up, so each cm of cut heats less (a 1 m pass costs as much as an 8 cm one)
-    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * (this.wood ? WOOD.heat : 1);
+    this.heat += dist * (this.rpm / 1000) * (.2 + depth / t.maxDoc) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * this.mat.heat;
     this.hooks.sound('cut');
-    if (!this.wood) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
+    if (this.sparks) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
     if (this.heat >= 1) {
       this.heat = .6;
       this.crashed = false;
@@ -869,13 +902,13 @@ export class LatheEngine {
       }
       return {};
     }
-    const T = HAND_TOOLS[tool], mat = this.wood ? 'wood' : 'steel';
+    const T = HAND_TOOLS[tool], hand = this.mat.hand; // the hand tables know only wood and steel: the material's fallback
     // the tool walks no faster than it can cut: a fast finger drags the cut, it does not plunge
-    const step = T.rate[mat] * seconds;
+    const step = T.rate[hand] * seconds;
     // feeding in: half the cut rate, so the lead on the surface stays under the catch limit; pulling back is free
     const r = feedLimit(tool, from.r, to.r, step);
     const z = T.side === 'drill' ? Math.max(to.z, from.z - step) : to.z; // the drill feeds no faster than it cuts
-    const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: this.wood, angle });
+    const out = carve({ radii: this.radii, bore: this.bore, dz: DZ }, tool, from, { z, r }, { seconds, wood: hand === 'wood', angle });
     if (out.removed > 0 || out.catch) {
       this.touched = true; this.dirty = true;
       if (out.lo <= out.hi) {
@@ -951,7 +984,7 @@ export class LatheEngine {
       if (this.heated) this.showHeat(false);
       this.dirty = true;
       this.hooks.sound('cut');
-      if (!this.wood) emitSparks(this.group.position.x + to / K, 0, this.toolX / K, 2, 0xfbbf24);
+      if (this.sparks) emitSparks(this.group.position.x + to / K, 0, this.toolX / K, 2, 0xfbbf24);
       this.hooks.chips(to / K, this.toolX / K, depth * .3, from - to, !this.coolant, this.wood);
     }
     if (to > c.z0) return;
@@ -1009,7 +1042,7 @@ export class LatheEngine {
   }
   rebuild() {
     this.lineBore();
-    this.finSteel.update(); this.finWood.update(); // the finish texture follows the cuts
+    this.fin.update(); // the finish texture follows the cuts
     if (this.bar) { // grid mesh: axis along X, the offset is in barGroup
       this.stockMesh.geometry = this.bar.geometry();
       this.stockMesh.rotation.z = 0;
@@ -1023,7 +1056,7 @@ export class LatheEngine {
       if (this.heated) { const p = this.stockMesh.geometry.attributes.position; paint(this.stockMesh.geometry, v => this.shellHeat(p.getX(v), p.getY(v), p.getZ(v))); }
       this.woodAxis('y');
       for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
-      this.finSteel.update(); this.finWood.update();
+      this.fin.update();
       this.dirty = false;
       return;
     }

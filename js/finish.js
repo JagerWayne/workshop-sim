@@ -14,6 +14,8 @@ const SAND_CUT = SAND.cut;        // cm of material per second at 80 grit; finer
 const SAND_RATE = SAND.rate;      // share of the roughness gap closed per second of sanding
 const MAX_TEX = 2048;     // finish texture width; longer stock is averaged into buckets
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// the roughness a tool mark leaves at this depth share (0..1)
+export const markFor = load => .1 + .85 * clamp(load, 0, 1);
 
 export function createFinish(slices) {
   const outer = new Float32Array(slices), inner = new Float32Array(slices);
@@ -21,8 +23,9 @@ export function createFinish(slices) {
     outer, inner,
     reset() { outer.fill(STOCK); inner.fill(STOCK); },
     // a cut sets the surface its tool leaves: heavy load tears it (rough), a light pass is fine
-    toolMarks(lo, hi, load, inside = false) {
-      const a = inside ? inner : outer, mark = .1 + .85 * clamp(load, 0, 1);
+    // mark: the roughness the tool leaves (realism may adjust it, see lathe.js cut); default is today's mark for this depth share
+    toolMarks(lo, hi, load, inside = false, mark = markFor(load)) {
+      const a = inside ? inner : outer;
       for (let i = Math.max(0, lo); i <= Math.min(slices - 1, hi); i++) a[i] = mark;
     },
     // removes a little material from the slices under the belt (z ± width/2, cm) and eases roughness toward the grit's floor

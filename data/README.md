@@ -19,7 +19,7 @@ Dynamic keys: some objects are keyed by a name (a tool, a cutter, a graphics lev
 
 Do-not-rename ids: the saved progress in the player's browser refers to some ids. Renaming them breaks saved progress. The ids are: the order `id` values in `levels.json` (saved as "paid"), the graphics level and effect ids (`low`, `medium`, `high`, `ssao`, `reflection`, `volumetrics`, `bloom`), and the `key` values of the hand tools and the free-mode choice values. You may change their labels freely.
 
-Values that stay in code, on purpose: changing one of these alone would break the game, so they are not in JSON. They are `DZ` (the slice size, `js/config.js`), `RES` (the mill height map resolution), `THREAD_DEPTH` (the tooth depth of a thread), `WALL_MIN` (the thinnest wall the hand tools allow), the chuck jaw and body geometry that the chuck draws, and the geometry, collision and shader code. The same is true of the storage keys (`workshop-sim:v1` and `precision-shop:graphics:v1`).
+Values that stay in code, on purpose: changing one of these alone would break the game, so they are not in JSON. They are `DZ` (the slice size, `js/config.js`), `RES` (the mill height map resolution), `THREAD_DEPTH` (the tooth depth of a thread), `WALL_MIN` (the thinnest wall the hand tools allow), the chuck jaw and body geometry that the chuck draws, and the geometry, collision and shader code. The same is true of the storage keys (`workshop-sim:v1`, `precision-shop:graphics:v1` and `precision-shop:realism:v1`).
 
 ---
 
@@ -178,7 +178,7 @@ Example:
 
 ## `materials.json`
 
-How the stock behaves: wood turning and the hand-sanding process.
+How the stock behaves: the turning materials (steel, wood, aluminium, brass), wood turning and the hand-sanding process.
 
 | Field | Unit / type | Allowed | Meaning |
 |---|---|---|---|
@@ -187,6 +187,18 @@ How the stock behaves: wood turning and the hand-sanding process.
 | `wood.heat` | multiplier | more than 0 | How much the cut heats the tool when cutting wood. `1` = steel. |
 | `wood.tone` | word | `ash`, `oak` or `walnut` | The grain look (picked in `js/wood.js`). |
 | `wood.seed` | whole number | any | Seed for the grain pattern. Change it to get a different grain. |
+| `stock.<material>.label` | text | any | The name of the material in the Free stock dialog and the export toast. Ids: `steel`, `wood`, `aluminium`, `brass`; they are saved in progress, so do not rename them. |
+| `stock.<material>.color` | colour | `#rrggbb` | The colour of the stock in the 3D view, in the GLB export (STL, OBJ and 3MF keep their default grey), and the stripe on its chip. Wood is drawn with its grain. |
+| `stock.<material>.hand` | word | `steel` or `wood` | The rate and limit row of `tools.json` the hand tools use on this material. Aluminium and brass use the steel row. |
+| `stock.<material>.sparks` | true or false | true or false | Whether cutting throws sparks. |
+| `stock.<material>.load` | multiplier | more than 0 | How hard the tool is loaded cutting this material. Steel is 1 and is left out. Not for `wood`: wood uses `wood.load`. |
+| `stock.<material>.heat` | multiplier | more than 0 | How much the cut heats the tool. Steel is 1 and is left out. Not for `wood`: wood uses `wood.heat`. |
+| `stock.<material>.rpm` | rpm | more than 0, optional | The top spindle speed for this material. Left out = no limit. Not for `wood`: wood uses `wood.rpm`. |
+| `stock.<material>.vMax` | m/min | more than 0, optional | The top surface speed (spindle speed scaled to the bar). Left out = no limit. |
+| `stock.<material>.vPref` | m/min | more than 0 | Realism: the surface speed at which the tool wears at its normal rate. Faster cutting wears it faster. |
+| `stock.<material>.bueBelow` | m/min | 0 or more | Realism: below this surface speed a built-up edge drags on the finish, on aluminium and steel. `0` = never. |
+| `stock.<material>.abrasion` | share (steel = 1) | more than 0 | Realism: tool wear per cubic centimetre removed. |
+| `stock.<material>.damp` | share (steel = 1) | more than 0 | Realism: resistance to chatter. A bigger number needs a longer, thinner bar to ring. |
 | `sanding.grits` | list of whole numbers | at least one, each more than 0 | The sanding papers in order, coarsest first and finest last. |
 | `sanding.floor` | list of shares, 0 to 1 | at least one; one entry per grit | `floor[i]` is the roughest surface `grits[i]` leaves (0 = polished, 1 = raw). It must fall as the grit gets finer. |
 | `sanding.stock` | share, 0 to 1 | 0 to 1 | Roughness of new bar. |
@@ -500,7 +512,7 @@ Colours and small UI settings. Every `theme` colour is also the fallback value i
 | `freeMode.shapes` | list of `[value, label]` pairs | at least one | Shape choices in the Free stock dialog, in order. |
 | `freeMode.axes` | list of `[value, label]` pairs | at least one | Options in the Axis row of the Free stock dialog for a drawn shape. |
 | `freeMode.modelAxes` | list of `[value, label]` pairs | at least one | Options in the Axis row of the Free stock dialog for an imported model. |
-| `freeMode.materials` | list of `[value, label]` pairs | at least one | Material choices (`steel`, `wood`). |
+| `freeMode.materials` | list of `[value, label]` pairs | at least one; each value must be a `stock` row in `materials.json` | Material choices, in the Free stock dialog (`steel`, `wood`, `aluminium`, `brass`). Each shows its colour from `materials.json`. |
 
 The values in `freeMode` are used by the code. Do not rename them; change only the labels.
 

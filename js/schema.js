@@ -160,6 +160,19 @@ export const SPECS = {
     t: 'obj',
     keys: {
       wood: { t: 'obj', keys: { rpm: num({ gt: 0 }), load: num({ gt: 0 }), heat: num({ gt: 0 }), tone: { t: 'enum', values: ['ash', 'oak', 'walnut'] }, seed: num({ int: true }) } },
+      // one row per free-stock material; the keys are the material ids (steel, wood, aluminium, brass)
+      stock: {
+        t: 'map',
+        of: {
+          t: 'obj',
+          keys: {
+            label: { t: 'str' }, color: { t: 'color' }, hand: { t: 'enum', values: ['steel', 'wood'] }, sparks: { t: 'bool' },
+            vPref: num({ gt: 0 }), bueBelow: num({ min: 0 }), abrasion: num({ gt: 0 }), damp: num({ gt: 0 }),
+            load: num({ gt: 0 }), heat: num({ gt: 0 }), rpm: num({ gt: 0 }), vMax: num({ gt: 0 }),
+          },
+          opt: ['load', 'heat', 'rpm', 'vMax'],
+        },
+      },
       sanding: {
         t: 'obj',
         keys: {
@@ -267,6 +280,16 @@ export const RULES = [
     if (grits.length !== floor.length) throw new DataError(`data/materials.json: sanding.floor needs one value per grit (${grits.length}), got ${floor.length}`);
     grits.forEach((g, i) => { if (i && g <= grits[i - 1]) throw new DataError(`data/materials.json: sanding.grits must rise (finest last), got ${show(grits)}`); });
     floor.forEach((f, i) => { if (i && f > floor[i - 1]) throw new DataError(`data/materials.json: sanding.floor must not rise: each finer grit leaves a smoother surface, got ${show(floor)}`); });
+  },
+  all => {
+    const { stock } = all.materials;
+    if (!stock.steel || !stock.wood) throw new DataError('data/materials.json: stock must have a steel and a wood row');
+    for (const k of ['load', 'heat', 'rpm']) if (stock.wood[k] !== undefined) throw new DataError(`data/materials.json: stock.wood.${k} is set in the wood block (wood.${k}), not here`);
+  },
+  all => {
+    for (const [value] of all.ui.freeMode.materials) {
+      if (!all.materials.stock[value]) throw new DataError(`data/ui.json: freeMode.materials has "${value}", which is not a row in data/materials.json stock`);
+    }
   },
   all => {
     const s = all.stock;

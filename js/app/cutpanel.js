@@ -6,6 +6,7 @@ import { createToolBox } from '../toolbox.js';
 import { createMeasure } from '../measure.js';
 import { createPanel } from '../panel.js';
 import { createLever } from '../lever.js';
+import { realismOn, wearOf, sharpen } from '../realism.js';
 import { closeSheet } from '../ui.js';
 import { $, button, chips, select, setPressed } from './dom.js';
 
@@ -47,6 +48,7 @@ export function installCutPanel(app) {
     for (const id of ids) button($('#tool-sizes'), sizeText(key, id), () => app.pickSize(key, id)).dataset.v = id;
     select($('#tool-sizes'), $('#tool-sizes').querySelector(`[data-v="${sizeOf('lathe', key)}"]`));
     $('#knurl-opts').hidden = LATHE_TOOLS[key].kind !== 'knurl';
+    app.syncWear?.();
   }
   app.pickSize = (key, id) => { const ok = lathe.selectSize(key, id); showSizes(); return ok; };
   chips($('#knurl-designs'), KNURL_DESIGNS.map(d => [d.id, d.label]), v => lathe.setKnurl(v, lathe.knurlPitch), KNURL_DESIGNS.findIndex(d => d.id === lathe.knurlDesign));
@@ -61,8 +63,8 @@ export function installCutPanel(app) {
   $('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; };
   // a power feed or a thread cycle is one undo step from its start until it has stopped (undo.js keeps the step open while
   // lathe.feed or lathe.cycle runs, so a Stop click ends that same step rather than adding one)
-  $('#feed-btn').onclick = () => { app.beginUndo(); return app.held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(s.feedRate); };
-  $('#thread-btn').onclick = () => { app.beginUndo(); return app.held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(s.pitch); };
+  $('#feed-btn').onclick = () => { app.wheelsCancel?.(); app.beginUndo(); return app.held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(s.feedRate); };
+  $('#thread-btn').onclick = () => { app.wheelsCancel?.(); app.beginUndo(); return app.held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(s.pitch); };
   const showCoolant = () => {
     $('#coolant-btn .st').textContent = lathe.coolant ? 'ON' : 'OFF';
     setPressed($('#coolant-btn'), lathe.coolant);
@@ -102,6 +104,19 @@ export function installCutPanel(app) {
   }
   // seen from the tailstock side and closer, the gauge frames show their shape
   const lookAtLathe = m => aim([app.benchAim(.8), 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
+
+  /* ---------- realism: the edge wear of the fitted tool, and Sharpen (one undo step). Hidden while realism is off. ---------- */
+  app.syncWear = () => {
+    $('#wear-row').hidden = !realismOn() || !app.isLathe();
+    const text = `Edge ${Math.round((1 - wearOf(lathe.wear, lathe.toolKey)) * 100)}% sharp`;
+    if ($('#wear-out').textContent !== text) $('#wear-out').textContent = text;
+  };
+  $('#sharpen-btn').onclick = () => {
+    if (wearOf(lathe.wear, lathe.toolKey) === 0) return app.toast('This edge is already sharp.');
+    app.undoable(() => sharpen(lathe.wear, lathe.toolKey)); // the wear is part of the saved cut, so Undo brings it back
+    app.syncWear();
+    app.toast('Tool sharpened.', 'ok');
+  };
 
   /* ---------- tool box: every tool in every size, in 3D ---------- */
   const toolBox = createToolBox({

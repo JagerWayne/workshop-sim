@@ -42,7 +42,7 @@ export function createExportDialog({ toast, makePart, saved = () => {} }) {
     try {
       await tick();
       part = makePart(format);
-      const { blob, filename } = await exportPart(part.geometry, format, { name: part.name, textureCanvas: part.textureCanvas });
+      const { blob, filename } = await exportPart(part.geometry, format, { name: part.name, textureCanvas: part.textureCanvas, color: part.color });
       if (id !== job) return; // cancelled while building: nothing is downloaded
       download(blob, filename);
       saved();

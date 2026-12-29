@@ -31,7 +31,7 @@ export function installFreeStock(app) {
     app.openPanel(); // back to the control screen and its view of the lathe
     app.toast(`Chucked on the ${lathe.jawN}-jaw chuck: ${offset > 0 ? `offset ${offset.toFixed(2)} mm` : 'centred'}.`);
   }
-  async function startFree({ len, r, part, model, name, wood = false }) {
+  async function startFree({ len, r, part, model, name, material = 'steel' }) {
     if (busyChucking()) return;
     if (app.hasCut() && !await ask('Start free mode? The part you have cut here will be thrown away.', 'Free mode', 'Cancel', { destructive: true })) return;
     if (!app.hasCut() && !await app.mayReplaceSaved()) return; // a kept part is thrown away only when the player agrees
@@ -44,11 +44,11 @@ export function installFreeStock(app) {
     }
     app.forgetPart(); // a new stock: the old part and its steps go
     s.free = { id: 'free', name, machine: 'lathe', tolerance: DATA.game.freeTolerance, payout: 0, profile, features: [] };
-    lathe.setStock(len, r, { free: true, wood, model });
+    lathe.setStock(len, r, { free: true, material, model });
     app.rebuildMachine();
     app.setEmpty(false);
     app.loadOrder();
-    app.toast(`${wood ? 'Wood' : 'Steel'} stock: ${Math.round(len * 100) / 10} mm long, ${model?.section ? model.section.map(v => Math.round(v * 200) / 10).join(' × ') : `Ø${Math.round(r * 200) / 10}`} mm. Nothing is paid.${model ? ' Imported models and square bars are not kept between visits.' : ' The part is kept on this device.'}`);
+    app.toast(`${DATA.materials.stock[material].label} stock: ${Math.round(len * 100) / 10} mm long, ${model?.section ? model.section.map(v => Math.round(v * 200) / 10).join(' × ') : `Ø${Math.round(r * 200) / 10}`} mm. Nothing is paid.${model ? ' Imported models and square bars are not kept between visits.' : ' The part is kept on this device.'}`);
     startChucking();
   }
   async function exitFree() {

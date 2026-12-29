@@ -12,11 +12,12 @@ const CONTENT_TYPES = '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="htt
 const ROOT_RELS = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>';
 const MODEL_RELS = '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/Textures/texture.png" Id="rel1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture"/></Relationships>';
 
-export async function exportPart(geometry, format, { name = 'part', textureCanvas } = {}) {
+// color: the stock's colour (aluminium, brass), as a number; steel and wood keep the default grey and the grain
+export async function exportPart(geometry, format, { name = 'part', textureCanvas, color } = {}) {
   if (!Object.hasOwn(TYPES, format)) throw new Error(`Unsupported export format: ${format}`);
   const base = String(name).replace(/[^\w.-]+/g, '_') || 'part';
   const canvas = textureCanvas && geometry.attributes.uv ? textureCanvas : null;
-  if (format === 'glb') return { blob: await glb(geometry, canvas), filename: `${base}.glb` };
+  if (format === 'glb') return { blob: await glb(geometry, canvas, color), filename: `${base}.glb` };
   const mesh = printMesh(geometry);
   if (format === 'stl') return { blob: stl(mesh), filename: `${base}.stl` };
   if (format === '3mf') return { blob: await threeMf(mesh, canvas), filename: `${base}.3mf` };
@@ -97,7 +98,7 @@ function blocks(count, line, per = 4096) {
   return out;
 }
 
-async function glb(geometry, canvas) {
+async function glb(geometry, canvas, color) {
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(floats(geometry.attributes.position, 3, 0.01), 3)); // cm -> m, Y stays up
@@ -105,7 +106,7 @@ async function glb(geometry, canvas) {
   if (canvas) g.setAttribute('uv', new THREE.BufferAttribute(floats(geometry.attributes.uv, 2), 2));
   if (geometry.index) g.setIndex(new THREE.BufferAttribute(new Uint32Array(geometry.index.array), 1));
   const map = canvas ? Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }) : null;
-  const material = new THREE.MeshStandardMaterial({ color: canvas ? 0xffffff : 0xcfd6de, map, metalness: .35, roughness: .5 });
+  const material = new THREE.MeshStandardMaterial({ color: canvas ? 0xffffff : color ?? 0xcfd6de, map, metalness: .35, roughness: .5 });
   const mesh = new THREE.Mesh(g, material);
   mesh.name = 'part';
   const buf = await new GLTFExporter().parseAsync(mesh, { binary: true });

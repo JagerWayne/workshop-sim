@@ -1,12 +1,19 @@
 {
-  "$about": "How the stock behaves: wood turning and the sanding process. Read data/README.md for every field. Tone names (ash, oak, walnut) pick the grain look in js/wood.js.",
+  "$about": "How the stock behaves: the turning materials, wood turning and the hand-sanding process. Read data/README.md for every field. Tone names (ash, oak, walnut) pick the grain look in js/wood.js.",
   "wood": {
-    "$about": "Wood stock in free mode. Wood turns at a lower top speed, loads the tool less, heats less and throws no sparks. load and heat are multipliers (1 = steel).",
+    "$about": "Wood stock in free mode. Wood turns at a lower top speed, loads the tool less, heats less and throws no sparks. load and heat are multipliers (1 = steel). These three numbers are also the wood row's load, heat and rpm in stock.",
     "rpm": 1000,
     "load": 0.35,
     "heat": 0.15,
     "tone": "oak",
     "seed": 7
+  },
+  "stock": {
+    "$about": "Materials the free-stock dialog can cut on the bench lathe. Each has a colour (drawn and exported). steel and wood are today's stock: steel has load and heat 1 and no speed limit, wood takes its load, heat and rpm from the wood block above. hand picks the rate and limit row the hand tools use (steel or wood). vPref is the surface speed (m/min) where the tool wears at its normal rate; faster wears faster. bueBelow is the surface speed (m/min) below which a built-up edge drags on aluminium and steel (0 = never). vMax is the top surface speed (m/min). abrasion is wear per cm3 removed (steel = 1). damp is chatter resistance (steel = 1). These numbers only change the cut while Realism is on, except load, heat, rpm and vMax, which always apply.",
+    "steel": { "label": "Steel", "color": "#cbd5e1", "hand": "steel", "vPref": 150, "bueBelow": 10, "abrasion": 1, "damp": 1, "sparks": true },
+    "wood": { "label": "Wood", "color": "#9a5b2e", "hand": "wood", "vPref": 100, "bueBelow": 0, "abrasion": 0.3, "damp": 0.7, "sparks": false },
+    "aluminium": { "label": "Aluminium", "color": "#d1d5db", "hand": "steel", "vMax": 600, "vPref": 300, "bueBelow": 60, "load": 0.6, "heat": 0.5, "abrasion": 0.4, "damp": 0.8, "sparks": false },
+    "brass": { "label": "Brass", "color": "#c8973f", "hand": "steel", "vMax": 400, "vPref": 200, "bueBelow": 0, "load": 0.7, "heat": 0.6, "abrasion": 0.6, "damp": 0.9, "sparks": false }
   },
   "sanding": {
     "$about": "Hand sanding. grits lists the papers in order, finest last. floor[i] is the roughest surface grits[i] leaves (0 = polished, 1 = raw) and must fall as the grit gets finer. stock is the roughness of new bar. cut = cm of material per second at 80 grit (finer grits cut less). rate = share of the roughness gap closed per second.",

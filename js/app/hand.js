@@ -43,7 +43,7 @@ export function installHand(app) {
     camera.position.set(0, .85, .53).multiplyScalar(Math.min(controls.maxDistance, Math.max(8, dist))).add(controls.target);
   }
   const handPad = createHandPad($('#hand-tab'), host, {
-    getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.wood }),
+    getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.mat.hand === 'wood' }),
     toScreen,
     onStroke: stroke => handStroke(stroke),
     onView: on => { lathe.cutaway = on; lathe.dirty = true; },

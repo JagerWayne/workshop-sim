@@ -6,6 +6,7 @@ import { DZ } from '../config.js';
 import { createHistory, sameSnapshot } from '../history.js';
 import { savePart, loadPart, clearPart } from '../partstore.js';
 import { ask } from '../ui.js';
+import { materialOf, materialIds } from '../realism.js';
 import { $ } from './dom.js';
 
 const SAVE_DELAY = 1500; // ms after the last change before the part is written
@@ -18,12 +19,13 @@ export function installUndo(app) {
   let open = null;       // { snap, crashes }: the state before the action now under way
   let handDown = false;  // a finger, the mouse or an arrow key is moving the hand tool
   let dirty = false, timer = 0;
+  let holds = 0;         // handwheel drags in hand: each keeps its step open until it lets go (wheels.js)
   let offered = null;    // the saved part the Continue button restores
   let saved = false;     // a part is kept on this device
 
   const refresh = () => { const on = history.size > 0; document.querySelectorAll('[data-undo]').forEach(b => { b.disabled = !on; }); };
   // the engine is moving: a held jog, a hand stroke, a feed, a thread cycle or the lever
-  const busy = () => app.held.size > 0 || handDown || !!lathe.feed || !!lathe.cycle || app.lever.engaged;
+  const busy = () => app.held.size > 0 || holds > 0 || handDown || !!lathe.feed || !!lathe.cycle || app.lever.engaged;
 
   // the step is taken before the first change; a second call while the action runs keeps the first
   function begin() {
@@ -134,7 +136,7 @@ export function installUndo(app) {
     offered = null; $('#start-continue').hidden = true;
     if (rec.kind === 'free') {
       s.free = rec.free;
-      lathe.setStock(rec.engine.len, rec.engine.r, { free: true, wood: rec.engine.wood }); // stock first: the live bindings
+      lathe.setStock(rec.engine.len, rec.engine.r, { free: true, material: materialOf(rec.engine) }); // stock first: the live bindings
       app.rebuildMachine();
     } else { s.index = rec.index; s.assisted = rec.assisted; }
     app.setEmpty(false);
@@ -149,10 +151,10 @@ export function installUndo(app) {
     app.toast(`Part restored${rec.kind === 'free' ? `: ${rec.free.name}` : ''}. Undo goes back from here.`);
   }
   $('#start-continue').onclick = continuePart;
-  if (!testing) loadPart({ dz: DZ, orderIds: app.levels.map(l => l.id) }).then(rec => { offered = rec; saved = !!rec; $('#start-continue').hidden = !rec; });
+  if (!testing) loadPart({ dz: DZ, orderIds: app.levels.map(l => l.id), materials: materialIds() }).then(rec => { offered = rec; saved = !!rec; $('#start-continue').hidden = !rec; });
 
   Object.assign(app, {
-    beginUndo: begin, undoable, undoTick: tick, undo, requestSave, forgetPart, mayReplaceSaved,
+    beginUndo: begin, endUndo: end, holdUndo: d => { holds += d; }, undoable, undoTick: tick, undo, requestSave, forgetPart, mayReplaceSaved,
     clearUndo: () => { open = null; history.clear(); refresh(); },
   });
   refresh();

@@ -19,6 +19,7 @@ const KEYED = {
     [/^hand\.[^.]+\./, 'hand.<tool>.'],
   ],
   'graphics.json': [[/^presets\.[^.]+\./, 'presets.<level>.']],
+  'materials.json': [[/^stock\.[^.]+\./, 'stock.<material>.']],
 };
 
 // Every leaf path in a value. Arrays of objects add "[]" and are walked; any other array is a leaf.
