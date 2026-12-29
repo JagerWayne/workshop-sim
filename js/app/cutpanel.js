@@ -1,7 +1,8 @@
 // The Cut tab of the lathe: the tool, holder angle, spindle speed, power feed and threading, coolant, the Measure and
 // Panel tabs, and the control screen's buttons (they run the Cut tab's own controls, so both always agree).
-import { LATHE_TOOLS, FEEDS, PITCHES, BAR_R, K, mm } from '../config.js';
-import { aim, frame } from '../scene.js';
+import { LATHE_TOOLS, FEEDS, PITCHES, BAR_R, K, mm, sizeIds, sizeOf, toolAt, KNURL_DESIGNS, KNURL_PITCHES } from '../config.js';
+import { aim, frame, scene, camera, controls, renderer, view } from '../scene.js';
+import { createToolBox } from '../toolbox.js';
 import { createMeasure } from '../measure.js';
 import { createPanel } from '../panel.js';
 import { closeSheet } from '../ui.js';
@@ -19,15 +20,34 @@ export function installCutPanel(app) {
   $('#angle').oninput = e => turnHolder(Number(e.target.value));
   $('#angle-down').onclick = () => turnHolder(lathe.angle - 5);
   $('#angle-up').onclick = () => turnHolder(lathe.angle + 5);
-  for (const [k, t] of Object.entries(LATHE_TOOLS)) {
-    const b = button($('#tools'), t.name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); closeSheet(); toolSpeed(); } });
+  const toolKeys = Object.keys(LATHE_TOOLS);
+  for (const k of toolKeys) {
+    const b = button($('#tools'), LATHE_TOOLS[k].name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); showSizes(); toolSpeed(); } });
+    b.append(document.createElement('small'));
   }
   select($('#tools'), $('#tools').firstChild);
-  [...$('#tools').children].forEach((b, i) => {
-    const t = Object.values(LATHE_TOOLS)[i];
-    b.title = `${t.desc}: ${mm(t.width)} mm wide, max depth ${mm(t.maxDoc)} mm`;
-    b.append(Object.assign(document.createElement('small'), { textContent: `${+mm(t.maxDoc, 1)} mm` }));
-  });
+  // what a size really cuts on the bar in the chuck: the machine's tools are drawn, and cut, K times larger on big bars
+  const sizeText = (key, id) => { const t = toolAt('lathe', key, id); return t.noseRadius ? `R${+mm(t.noseRadius * K, 1)}` : `${+mm(t.width * K, 1)}`; };
+  // the sizes of the fitted tool, under the tool buttons; thread is chosen by pitch (Feed sheet)
+  function showSizes() {
+    const key = lathe.toolKey, ids = sizeIds('lathe', key);
+    [...$('#tools').children].forEach((b, i) => {
+      const t = LATHE_TOOLS[toolKeys[i]];
+      b.title = `${t.desc}: ${mm(t.width * K)} mm wide, max depth ${mm(t.maxDoc)} mm`;
+      b.lastChild.textContent = `${+mm(t.maxDoc, 1)} mm`;
+    });
+    $('#size-title').hidden = !ids.length;
+    $('#size-title').textContent = LATHE_TOOLS[key].noseRadius ? 'Nose radius (mm)' : K > 1 ? 'Cutting width on this bar (mm)' : 'Cutting width (mm)';
+    $('#tool-sizes').textContent = '';
+    for (const id of ids) button($('#tool-sizes'), sizeText(key, id), () => app.pickSize(key, id)).dataset.v = id;
+    select($('#tool-sizes'), $('#tool-sizes').querySelector(`[data-v="${sizeOf('lathe', key)}"]`));
+    $('#knurl-opts').hidden = LATHE_TOOLS[key].kind !== 'knurl';
+  }
+  app.pickSize = (key, id) => { const ok = lathe.selectSize(key, id); showSizes(); return ok; };
+  chips($('#knurl-designs'), KNURL_DESIGNS.map(d => [d.id, d.label]), v => lathe.setKnurl(v, lathe.knurlPitch), KNURL_DESIGNS.findIndex(d => d.id === lathe.knurlDesign));
+  chips($('#knurl-pitches'), KNURL_PITCHES.map(v => [v, `${v}`]), v => lathe.setKnurl(lathe.knurlDesign, v), KNURL_PITCHES.indexOf(lathe.knurlPitch));
+  $('[data-sheet="tool"]').addEventListener('click', showSizes); // the bar (and so K) may have changed since last time
+  showSizes();
   $('#rpm').oninput = e => { lathe.rpm = +e.target.value; $('#rpm-out').value = e.target.value; };
 
   // power feed, threading, coolant
@@ -73,6 +93,33 @@ export function installCutPanel(app) {
   }
   // seen from the tailstock side and closer, the gauge frames show their shape
   const lookAtLathe = m => aim([app.benchAim(.8), 0, 0], m ? [6.5, 4, 9] : [1, 4.5, 10]);
+
+  /* ---------- tool box: every tool in every size, in 3D ---------- */
+  const toolBox = createToolBox({
+    scene, camera, controls, renderer, view,
+    onPick(kind, key, id) {
+      toolBox.close(); // first, so the camera is back before the pick moves it again
+      if (kind === 'hand') {
+        app.handPad.choose(key, id);
+        if (!s.handOn) app.openHand();
+        return;
+      }
+      app.closeHand();
+      $('#tools').children[toolKeys.indexOf(key)].click();
+      if (id && lathe.toolKey === key) app.pickSize(key, id);
+    },
+    isCurrent: (kind, key, id) => (kind === 'hand' ? app.handPad.isCurrent(key, id) : lathe.toolKey === key && (!id || sizeOf('lathe', key) === id)),
+  });
+  app.openToolBox = kind => {
+    if (app.busyChucking() || !app.isLathe()) return;
+    app.held.clear();
+    lathe.stopCycle();
+    if (s.measuring) showTab(false);
+    closeSheet();
+    toolBox.open(kind);
+  };
+  $('#toolbox-btn').onclick = () => app.openToolBox('lathe');
+  app.toolBox = toolBox;
 
   /* ---------- control screen ---------- */
   const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level: app.level });

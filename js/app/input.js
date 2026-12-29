@@ -31,7 +31,7 @@ export function installInput(app) {
   const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
   // keys belong to sliders, selects, text and open dialogs while those have focus or are open
   // the control screen takes the arrows itself (panel.js), so the tool does not also jog
-  const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden || app.chuck.active || s.handOn || s.empty;
+  const keysBelongElsewhere = e => e.target.closest?.('input, select, textarea, [contenteditable], dialog') || document.querySelector('dialog[open]') || !$('#panel-tab').hidden || app.chuck.active || app.toolBox.active || s.handOn || s.empty;
   addEventListener('keydown', e => {
     s.fine = e.shiftKey;
     if (!KEYS[e.code] || keysBelongElsewhere(e) || !app.isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;

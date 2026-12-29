@@ -9,9 +9,11 @@
 .hp .hp-spin{min-width:64px;min-height:44px}
 .hp-hint{min-height:32px;color:var(--dim);font-size:12px;line-height:1.3}
 .hp-tools,.hp-view{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.hp-view{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hp-view{grid-template-columns:repeat(3,minmax(0,1fr))}
 .hp-grits{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .hp-grits[hidden]{display:none}
+.hp-sizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.hp-sizes[hidden]{display:none}
 .hp button{min-height:44px;min-width:44px;padding:4px 2px;font-size:12px;line-height:1.15;white-space:normal}
 .hp button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (max-width:360px){.hp{font-size:12px}.hp button{font-size:11px}}

@@ -1,7 +1,8 @@
 // Hand tools on the bar: outside (gouge, skew, parting, scraper), inside (drill, hollowing, inside scraper), plus sandpaper.
 // carve() is pure (no DOM, runs under node). createHandPad() drives a tool by dragging on the 3D view.
 // Stock: radii[i] outer and bore[i] inner radius of slice i (cm, 0 = solid); z = (i + .5) * dz; free end at z = len.
-import { DZ, mm, K } from './config.js';
+import { DZ, mm, K, HAND_TOOLS, setToolSize, sizeIds, sizeOf } from './config.js';
+export { HAND_TOOLS };
 import { DATA } from './data.js';
 
 export const WALL_MIN = .1;                                   // thinnest wall (cm) left without the thin flag
@@ -13,16 +14,19 @@ const vol = (a, b, dz) => Math.PI * Math.abs(a * a - b * b) * dz;   // cm^3 of t
 
 // side: out = cuts radii; in = cuts bore; drill = on axis from the free end. tip.w = half width along z (drill: radius).
 // rate = radial cut speed (cm/s) while spinning; limit = deepest pass the tool can take (cm) before a catch.
-// Hand tools: the table is data/tools.json (hand). Gouge, skew, parting, scraper, drill, hollowing, inside scraper.
-export const HAND_TOOLS = Object.fromEntries(Object.entries(DATA.tools.hand).filter(([k]) => !k.startsWith('$')));
-
 const drillZs = new WeakMap();   // radii array -> live drill tip (cm); the bore array cannot hold it
 // Lowest point the drill has reached (cm). Carve and the pad both use it.
-export function drillTip(stock) {
-  const { radii, bore, dz } = stock, top = topOf(radii), len = top * dz;
-  let b = top; while (b > 0 && bore[b - 1] > 0) b--;
-  if (b === top) return len;
-  return Math.min(drillZs.get(radii) ?? len, (b + 1) * dz);
+export function drillTip(stock, w = HAND_TOOLS.drill.tip.w) {
+  const { radii, dz } = stock, top = topOf(radii), len = top * dz, b = drilled(stock, w);
+  const last = drillZs.get(radii), part = last?.w === w ? last.z : len; // the sub-slice position holds for one drill size
+  if (b === top) return part;
+  return Math.min(part, (b + 1) * dz);
+}
+// lowest slice already as wide as this drill (or as wide as the bar allows), counted from the free end
+function drilled({ radii, bore }, w) {
+  let b = topOf(radii);
+  while (b > 0 && bore[b - 1] > 0 && bore[b - 1] >= Math.min(w, radii[b - 1] - WALL_KEEP) - 1e-4) b--;
+  return b;
 }
 // slices up to the top of the material (a parted bar has none above the cut)
 function topOf(radii) { let t = radii.length; while (t > 0 && !(radii[t - 1] > 1e-4)) t--; return t; }
@@ -42,14 +46,14 @@ function drillCut(stock, tool, mat, sec, to, out, touch) {
   out.load = d / tool.limit[mat];
   if (out.load > 1) { out.catch = true; return out; }
   const zn = zt - Math.min(d, tool.rate[mat] * sec);
-  let b = top; while (b > 0 && bore[b - 1] > 0) b--;
+  const b = drilled(stock, tool.tip.w);
   // Slices whose top is above the new tip get opened; the tip keeps its sub-slice position between calls.
   for (let i = b - 1; i >= 0 && (i + 1) * dz > zn + 1e-12; i--) {
     const S = bore[i], nb = Math.min(Math.max(S, tool.tip.w), radii[i] - WALL_KEEP);
     if (nb <= S) continue;
     bore[i] = nb; out.removed += vol(nb, S, dz); touch(i);
   }
-  drillZs.set(radii, zn);
+  drillZs.set(radii, { z: zn, w: tool.tip.w });
   return out;
 }
 
@@ -162,6 +166,13 @@ export function selfCheck() {
   for (let i = 0; i < F.radii.length; i++) if (!(F.bore[i] >= 0 && F.radii[i] >= F.bore[i] - 1e-6)) { inv = false; break; }
   ok(inv, 'radii fell below bore');
 
+  // a bigger drill widens a smaller hole, starting at the free end
+  const G = bar(), deep = z => { for (let k = 0; k < 60; k++) { const zt = drillTip(G); carve(G, 'drill', { z: zt, r: 0 }, { z: Math.max(z, zt - .2), r: 0 }, { seconds: .5 }); } };
+  setToolSize('hand', 'drill', '6'); deep(5);
+  ok(bore_ok(G, 6, .29), 'small drill did not open the hole');
+  setToolSize('hand', 'drill', '12'); deep(6.5);
+  ok(bore_ok(G, 7.5, .59) && bore_ok(G, 6, .29) && G.bore[idx(6)] < .31, 'a bigger drill did not widen the hole from the free end');
+  setToolSize('hand', 'drill', '8');
   // dragging: a finger movement comes back as the bar movement that made it, and an edge-on view gives nothing
   const ez = { x: 40, y: 2 }, er = { x: -3, y: 30 };
   const d = dragToBar(ez.x * .5 + er.x * -.2, ez.y * .5 + er.y * -.2, ez, er);
@@ -214,7 +225,7 @@ export function skipAir(stock, key, from, to) {
 // covers the cut. The panel (root) has the tool, grit and view buttons. The pad never carves: it reports strokes to
 // onStroke({mode, tool, grit, from, to, seconds}); the caller carves and may return {catch, thin}.
 // toScreen(z, r) gives the css px of that point of the bar. The caller calls tick(dt) every frame.
-export function createHandPad(root, host, { getState, toScreen, onStroke = () => {}, onView = () => {}, onExit = () => {}, onSpin = () => {}, onReframe = () => {} }) {
+export function createHandPad(root, host, { getState, toScreen, onStroke = () => {}, onView = () => {}, onExit = () => {}, onSpin = () => {}, onReframe = () => {}, onBox = () => {}, blocked = () => false }) {
   root.classList.add('hp');
   root.hidden = true;
   root.innerHTML = `
@@ -235,10 +246,12 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       <button type="button" data-tool="inscrape">Inside scraper</button>
       <button type="button" data-sand aria-pressed="false">Sandpaper</button>
     </div>
+    <div class="hp-sizes" role="group" aria-label="Size"></div>
     <div class="hp-grits" role="group" aria-label="Grit" hidden>${GRITS.map(g => `<button type="button" data-grit="${g}" aria-pressed="false">${g}</button>`).join('')}</div>
     <div class="hp-view" role="group" aria-label="View">
       <button type="button" data-act="frame">Reset view</button>
       <button type="button" data-act="cut" aria-pressed="false">See inside</button>
+      <button type="button" data-act="box">Tool box</button>
     </div>`;
   const $ = s => root.querySelector(s);
   const readEl = $('.hp-read'), hintEl = $('.hp-hint');
@@ -261,7 +274,18 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     else if (T?.side === 'in') tip = { z: st.len, r: Math.max(T.shank, st.bore[st.radii.length - 1] - .05) };
     else tip = { z, r: st.radii[ic] + .15 };
   }
+  const sizeRow = $('.hp-sizes');
+  let sized = '';
+  function syncSizes() {
+    sizeRow.hidden = mode === 'sand';
+    if (sized !== tool) {
+      sized = tool;
+      sizeRow.innerHTML = sizeIds('hand', tool).map(id => `<button type="button" data-size="${id}">${tool === 'drill' ? 'Ø' : ''}${id} mm</button>`).join('');
+    }
+    for (const b of sizeRow.children) { const on = b.dataset.size === sizeOf('hand', tool); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  }
   function sync() {
+    syncSizes();
     for (const b of toolBtns) { const on = mode === 'tool' && b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     const sand = mode === 'sand';
     sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand));
@@ -311,7 +335,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   const endStroke = () => { pid = null; at = target = null; caught = false; thinNote = false; };
 
   host.addEventListener('pointerdown', e => {
-    if (!shown) return;
+    if (!shown || blocked()) return;
     if (e.pointerType === 'touch') fingers.add(e.pointerId);
     if (pid !== null || fingers.size > 1) return endStroke();
     if (e.button > 0) return;
@@ -338,7 +362,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
 
   const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function onKey(e) {
-    if (!shown) return;
+    if (!shown || blocked()) return;
     if (e.key === 'Escape') { e.stopPropagation(); onExit(); return; }
     if (e.key === 'Enter' && e.target === host) { e.preventDefault(); onSpin(); return; } // Enter on the view: Run or Stop
     const d = STEP[e.key];
@@ -363,6 +387,8 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       tool = b.dataset.tool; mode = 'tool';
       park();
     }
+    else if (b.dataset.size) { setToolSize('hand', tool, b.dataset.size); park(); }
+    else if (b.dataset.act === 'box') { onBox(); return; }
     else if (b.hasAttribute('data-sand')) { mode = 'sand'; park(); }
     else if (b.dataset.grit) { grit = +b.dataset.grit; mode = 'sand'; }
     else if (b.classList.contains('hp-done')) { onExit(); return; }
@@ -379,7 +405,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       root.hidden = false; shown = true;
       fingers.clear(); endStroke();
       tip = { z: getState().len / 2, r: 0 };
-      park(); onView(cutaway); sync(); show_(getState());
+      cutaway = inside(); park(); onView(cutaway); sync(); show_(getState());
     },
     hide() {
       endStroke();
@@ -387,5 +413,13 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       onView(false);
     },
     tick, inside,
+    // picked in the tool box
+    choose(key, id) {
+      tool = key; mode = 'tool';
+      if (id) setToolSize('hand', key, id);
+      if (!shown) return;
+      park(); setCutaway(inside()); sync(); onReframe(inside());
+    },
+    isCurrent: (key, id) => tool === key && mode === 'tool' && (!id || sizeOf('hand', key) === id),
   };
 }

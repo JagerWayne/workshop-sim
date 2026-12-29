@@ -1,6 +1,6 @@
 import { paintMaterial, rectRadius } from './modelimport.js';
 import * as THREE from 'three';
-import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_BODY_R, CHUCK_JAW_R, CHUCK_OFF_R, KNURL_PRESS, KNURL_RPM, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm } from './config.js';
+import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_BODY_R, CHUCK_JAW_R, CHUCK_OFF_R, KNURL_PRESS, KNURL_RPM, KNURL_DESIGNS, KNURL_PITCHES, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm, setToolSize, sizeOf } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
 import { latheTarget } from './levels.js';
 import { heatColor } from './scoring.js';
@@ -9,6 +9,7 @@ import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS } from './finish.js';
 import { carve, drillTip, HAND_TOOLS } from './handtools.js';
+import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
 import { DATA, plain } from './data.js';
 
@@ -85,34 +86,52 @@ function* under(poly, z) {
 
 // Surface of revolution from the slice data. Shoulders get doubled rings (hard edge); tapers share rings (smooth).
 // Threaded slices are displaced by angle as well as z, which makes a true helix.
-// diamond knurl for exports, cm: tooth height and spacing. On screen it is only a texture.
-const KNURL_DEPTH = .025, KNURL_STEP = .2;
+// knurl teeth for exports, cm deep. Each slice stores 0 (none) or a code for its design and pitch (see knurlCode).
+// On screen the knurl is only a texture (knurlTexture), scaled from the same pitch.
+const KNURL_DEPTH = .025;
 const tri = t => Math.abs(2 * (t - Math.floor(t)) - 1);
+const knurlCode = (design, pitch) => {
+  const d = KNURL_DESIGNS.findIndex(x => x.id === design), p = KNURL_PITCHES.indexOf(pitch);
+  return d < 0 || p < 0 ? 0 : 1 + d * KNURL_PITCHES.length + p;
+};
+const knurlSpec = code => { // { design, pitch in cm } or null
+  if (!code) return null;
+  const c = code - 1, n = KNURL_PITCHES.length;
+  return { design: KNURL_DESIGNS[Math.floor(c / n)].id, pitch: KNURL_PITCHES[c % n] / 10 };
+};
+// groove depth 0..1 at y = along the bar in pitches, x = round the bar in teeth (both spirals for the diamond)
+const knurlProfile = (design, y, x) => {
+  if (design === 'straight') return tri(x);
+  if (design === 'left') return tri(y + x);
+  if (design === 'right') return tri(y - x);
+  return Math.max(tri(y + x), tri(y - x));
+};
 
 function barGeo(radii, { depth, pitch, knurl, offset = 0, segments = 96, key = () => 0, slices = [] } = {}) {
   const rows = [];
   const add = (z, i, r = radii[i] + offset) => {
-    const teeth = knurl?.[i] && !depth?.[i] ? Math.round(2 * Math.PI * r / KNURL_STEP) : 0; // teeth round the bar
-    rows.push([z, r, depth?.[i] || 0, pitch?.[i] / 10 || 0, teeth]);
+    const kn = knurlSpec(knurl?.[i]), teeth = kn && !depth?.[i] ? Math.round(2 * Math.PI * r / kn.pitch) : 0; // teeth round the bar
+    rows.push([z, r, depth?.[i] || 0, pitch?.[i] / 10 || 0, teeth, kn]);
     slices.push(i);
   };
   const corner = (z, i, r) => { add(z, i, r); add(z, i, r); };
   corner(0, 0, 0);
   for (let i = 0, from = 0; i < SLICES; i++) {
     const threaded = depth?.[from] > 0;
-    // knurled slices go two to a row, fine enough for the teeth
-    const knurled = !threaded && knurl?.[from];
-    const same = i + 1 < SLICES && knurl?.[i + 1] === knurl?.[from] && Math.abs(radii[i + 1] - radii[from]) < 1e-4;
-    if (knurled && i === from && same) continue;
-    if (!threaded && !knurled && i + 1 < SLICES && knurl?.[i + 1] === knurl?.[from] && !(depth?.[i + 1] > 0) && Math.abs(radii[i + 1] - radii[from]) < 1e-4 && key(i + 1) === key(from)) continue;
+    if (knurl?.[from] && !threaded) { // a knurl run: a row every eighth of a pitch so the teeth are real, then on to its end
+      let end = from;
+      while (end + 1 < SLICES && knurl[end + 1] === knurl[from] && Math.abs(radii[end + 1] - radii[from]) < 1e-4) end++;
+      const step = knurlSpec(knurl[from]).pitch / 8;
+      for (let z = from * DZ; z < (end + 1) * DZ - 1e-9; z += step) add(z, from);
+      add((end + 1) * DZ, from);
+      i = end; from = end + 1;
+      continue;
+    }
+    if (!threaded && i + 1 < SLICES && knurl?.[i + 1] === knurl?.[from] && !(depth?.[i + 1] > 0) && Math.abs(radii[i + 1] - radii[from]) < 1e-4 && key(i + 1) === key(from)) continue;
     const hard = j => j < 0 || j >= SLICES || Math.abs(radii[j] - radii[from]) > .02 || key(j) !== key(from);
     if (threaded) {
       add(from * DZ, from);
       if (!(depth[i + 1] > 0) || Math.abs(radii[i + 1] - radii[i]) > 1e-4 || key(i + 1) !== key(i)) add((i + 1) * DZ, from);
-    }
-    else if (knurled) {
-      add(from * DZ, from);
-      if (!same) add((i + 1) * DZ, from);
     }
     else if (i === from && !hard(from - 1) && !hard(i + 1)) add(sliceZ(from), from);
     else { corner(from * DZ, from); corner((i + 1) * DZ, from); }
@@ -126,10 +145,9 @@ function barGeo(radii, { depth, pitch, knurl, offset = 0, segments = 96, key = (
   const sinA = Float64Array.from({ length: cols }, (_, s) => Math.sin(s / segments * Math.PI * 2));
   const cosA = Float64Array.from({ length: cols }, (_, s) => Math.cos(s / segments * Math.PI * 2));
   let t = 0;
-  rows.forEach(([z, r, d, p, teeth], k) => {
+  rows.forEach(([z, r, d, p, teeth, kn], k) => {
     for (let s = 0; s < cols; s++) {
-      const u = z / KNURL_STEP, v = s / segments * teeth; // two opposed spirals of grooves leave diamonds
-      const rr = !r ? r : d ? r - d * tri(z / p - s / segments) : teeth ? r - KNURL_DEPTH * Math.max(tri(u + v), tri(u - v)) : r;
+      const rr = !r ? r : d ? r - d * tri(z / p - s / segments) : teeth ? r - KNURL_DEPTH * knurlProfile(kn.design, z / kn.pitch, s / segments * teeth) : r;
       const o = (k * cols + s) * 3;
       pos[o] = rr * sinA[s]; pos[o + 1] = z; pos[o + 2] = rr * cosA[s];
       if (k && s) {
@@ -146,13 +164,18 @@ function barGeo(radii, { depth, pitch, knurl, offset = 0, segments = 96, key = (
   return geo;
 }
 
-function knurlTexture() {
+// one tile of the knurl look on screen, repeated over the bar: the grooves of each design
+function knurlTexture(design) {
   const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d');
   g.fillStyle = '#cbd5e1'; g.fillRect(0, 0, 64, 64);
   g.strokeStyle = '#1e293b'; g.lineWidth = 11;
-  for (let x = -64; x <= 128; x += 32) {
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 64, 64); g.moveTo(x, 64); g.lineTo(x + 64, 0); g.stroke();
+  g.beginPath();
+  if (design === 'straight') { g.moveTo(32, 0); g.lineTo(32, 64); } // along the bar
+  else for (let x = -64; x <= 128; x += 32) {
+    if (design !== 'right') { g.moveTo(x, 0); g.lineTo(x + 64, 64); }
+    if (design !== 'left') { g.moveTo(x, 64); g.lineTo(x + 64, 0); }
   }
+  g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -164,7 +187,9 @@ export class LatheEngine {
   targetRadii = new Float32Array(SLICES);
   pitch = new Float32Array(SLICES);       // thread pitch in mm, 0 = no thread
   threadDepth = new Float32Array(SLICES); // cm
-  knurl = new Uint8Array(SLICES);
+  knurl = new Uint8Array(SLICES); // per slice: 0 = none, else knurlCode(design, pitch)
+  knurlDesign = 'diamond';        // the look and tooth pitch (mm) the wheel cuts from now on
+  knurlPitch = 2;
   toolKey = 'rough';
   bar = null;          // stockshape grid once the part is off-centre, indexed or cut that way
   shaped = false;     // true once the grid has taken a cut: threads and knurls stop, and the part cannot be cleared by hand
@@ -206,7 +231,7 @@ export class LatheEngine {
     this.stockMaterial = this.steelMaterial;
     this.heatMat = heatMaterial();
     this.linerMat = new THREE.MeshBasicMaterial({ color: 0x1b120a, transparent: true, opacity: .62, side: THREE.DoubleSide, depthWrite: false });
-    this.knurlMat = new THREE.MeshStandardMaterial({ map: knurlTexture(), metalness: .4, roughness: .5 });
+    this.knurlMats = new Map(); // screen material per knurl code, made when first cut
     this.stub = mesh(new THREE.BufferGeometry(), this.stockMaterial, this.barGroup);
     this.stub.rotation.z = Math.PI / 2;
     this.stub.position.x = -.4; // the gripped end; never cut
@@ -356,24 +381,27 @@ export class LatheEngine {
     this.shape = shapeOf(t, this.angle);
     this.toolParts.rotation.y = this.angle * Math.PI / 180;
     this.toolParts.position.z = this.shape.shift / K;
-    for (const m of [...this.toolParts.children]) { m.geometry.dispose(); m.material.dispose(); this.toolParts.remove(m); }
-    const box = (w, h, from, to, color) => { mesh(new THREE.BoxGeometry(w, h, to - from), metal(color), this.toolParts).position.z = (from + to) / 2; };
-    if (t.kind === 'knurl') {
-      const wheel = mesh(new THREE.CylinderGeometry(.2, .2, t.width, 24), metal(t.color), this.toolParts);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.z = .2;
-      box(.2, .2, .2, t.reach, 0x64748b);
-    } else if (t.kind === 'thread') {
-      const tip = mesh(new THREE.ConeGeometry(t.width / 2, .25, 4), metal(t.color), this.toolParts);
-      tip.rotation.x = -Math.PI / 2;
-      tip.position.z = .125;
-      box(t.width, .14, .25, t.reach, 0x94a3b8);
-    } else { // the insert is the collision outline, extruded
-      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(edgeOf(t).map(([z, x]) => new THREE.Vector2(z, x))), { depth: .12, bevelEnabled: false });
-      mesh(geo.rotateX(Math.PI / 2).translate(0, .06, 0), metal(t.color), this.toolParts);
+    // the tool's own materials are shared between tools (lathemodels.js), so only the nozzle's is let go
+    for (const m of [...this.toolParts.children]) { m.traverse(o => o.geometry?.dispose()); if (m.userData.own) m.material.dispose(); this.toolParts.remove(m); }
+    this.toolParts.add(buildLatheTool(this.toolKey, t));
+    const nozzle = mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts); // coolant nozzle
+    nozzle.position.set(0, .55, .45);
+    nozzle.userData.own = true;
+  }
+  // another size of a tool; the fitted one must still be clear of the part
+  selectSize(key, id) {
+    const old = sizeOf('lathe', key);
+    if (id === old) return true;
+    this.stopCycle();
+    setToolSize('lathe', key, id);
+    if (key !== this.toolKey) return true;
+    if (this.overlaps(shapeOf(LATHE_TOOLS[key], this.angle), this.toolZ, this.toolX)) {
+      setToolSize('lathe', key, old);
+      this.hooks.toast('Back the tool away from the part before changing its size.');
+      return false;
     }
-    box(t.block, .35, t.reach, 2.6, 0x334155); // shank runs back into the tool post, which starts 1.75 behind the tip
-    mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts).position.set(0, .55, .45); // coolant nozzle
+    this.buildTool();
+    return true;
   }
   selectTool(k) {
     this.stopCycle();
@@ -610,15 +638,25 @@ export class LatheEngine {
     this.parted = true; // the ghost outline of the whole bar would look like the piece is still there
     this.dirty = true;
   }
+  // the knurl the wheel cuts from now on: both ids and the pitch are checked; false and no change if not
+  setKnurl(design, pitch) {
+    if (!KNURL_DESIGNS.some(d => d.id === design) || !KNURL_PITCHES.includes(pitch)) return false;
+    this.knurlDesign = design; this.knurlPitch = pitch;
+    return true;
+  }
+  knurlMaterial(code) {
+    if (!this.knurlMats.has(code)) this.knurlMats.set(code, new THREE.MeshStandardMaterial({ map: knurlTexture(knurlSpec(code).design), metalness: .4, roughness: .5 }));
+    return this.knurlMats.get(code);
+  }
   press(x) {
     if (this.shaped || this.bar) return false;
-    const [lo, hi] = span(this.toolZ, LATHE_TOOLS.knurl.width * K / 2);
+    const [lo, hi] = span(this.toolZ, LATHE_TOOLS.knurl.width * K / 2), code = knurlCode(this.knurlDesign, this.knurlPitch);
     let touched = false;
     for (let i = lo; i <= hi; i++) {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
       this.touched = true;
-      if (!this.knurl[i]) { if (this.heated) this.showHeat(false); this.knurl[i] = 1; this.dirty = true; }
+      if (this.knurl[i] !== code) { if (this.heated) this.showHeat(false); this.knurl[i] = code; this.dirty = true; } // a slice knurled another way is re-knurled
       this.strain = .5 + .4 * this.rpm / KNURL_RPM; this.idle = 0;
     }
     return touched;
@@ -769,7 +807,7 @@ export class LatheEngine {
     let ok = 0;
     for (let i = lo; i <= hi; i++) {
       if (Math.abs(this.radii[i] - this.targetRadii[i]) > this.tolerance) continue;
-      ok += f.type === 'knurl' ? this.knurl[i] : this.pitch[i] === f.pitch && this.threadDepth[i] >= THREAD_DEPTH * f.pitch / 10 * .98;
+      ok += f.type === 'knurl' ? (this.knurl[i] ? 1 : 0) : this.pitch[i] === f.pitch && this.threadDepth[i] >= THREAD_DEPTH * f.pitch / 10 * .98;
     }
     return ok / (hi - lo + 1) >= .9;
   }
@@ -777,7 +815,9 @@ export class LatheEngine {
   partGeometry() {
     if (this.bar) return solidOnly(this.bar.geometry().clone().rotateZ(Math.PI / 2)); // exported along Y, like the round bar
     if (this.bored()) return solidOnly(shellGeometry(this.radii, this.bore, { dz: DZ, segments: 192 })); // watertight, with its bore
-    const segments = this.knurl.includes(1) ? 288 : 96; // about six points across each knurl tooth
+    // the finest pitch sets the count: as many points per tooth as the 2 mm default (288 round the bar)
+    const pitches = [...new Set(this.knurl)].filter(Boolean).map(c => knurlSpec(c).pitch);
+    const segments = pitches.length ? Math.round(288 * .2 / Math.min(...pitches)) : 96;
     return solidOnly(barGeo(this.radii, { depth: this.threadDepth, pitch: this.pitch, knurl: this.knurl, segments }));
   }
   // what the measuring tools touch
@@ -826,12 +866,12 @@ export class LatheEngine {
     this.woodAxis('y');
     for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
     for (let i = 0, from = -1; !this.heated && i <= SLICES; i++) {
-      const same = i < SLICES && this.knurl[i] && from >= 0 && Math.abs(this.radii[i] - this.radii[from]) < .005;
+      const same = i < SLICES && this.knurl[i] && from >= 0 && this.knurl[i] === this.knurl[from] && Math.abs(this.radii[i] - this.radii[from]) < .005;
       if (from >= 0 && !same) {
-        const r = this.radii[from] + .006, len = (i - from) * DZ;
+        const r = this.radii[from] + .006, len = (i - from) * DZ, step = knurlSpec(this.knurl[from]).pitch * 1.4; // .28 cm on screen for the .2 cm pitch
         const g = new THREE.CylinderGeometry(r, r, len, 96, 1, true), uv = g.attributes.uv;
-        for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) * Math.round(r * 2 * Math.PI / .28), uv.getY(v) * len / .28);
-        const m = mesh(g, this.knurlMat, this.knurls);
+        for (let v = 0; v < uv.count; v++) uv.setXY(v, uv.getX(v) * Math.round(r * 2 * Math.PI / step), uv.getY(v) * len / step);
+        const m = mesh(g, this.knurlMaterial(this.knurl[from]), this.knurls);
         m.rotation.z = -Math.PI / 2;
         m.position.x = from * DZ + len / 2;
         from = -1;

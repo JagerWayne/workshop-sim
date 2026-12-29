@@ -1,0 +1,24 @@
+/* Tool box overlay (js/toolbox.js): tabs, navigation and the list of real buttons, drawn over the 3D view while the box is open.
+   Colours come from style.css (--panel, --ink, --dim, --line, --acc) with fallbacks. Every target is at least 44px. */
+.tb{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;gap:6px;max-height:38%;overflow:auto;box-sizing:border-box;padding:8px;background:var(--panel,#111827);color:var(--ink,#e5e7eb);border-top:1px solid var(--line,#334155);font:13px Inter,system-ui,sans-serif}
+.tb[hidden]{display:none}
+.tb-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tb-tabs,.tb-nav{display:flex;gap:6px;flex-wrap:wrap}
+.tb-nav{margin-left:auto}
+.tb button{min-height:44px;min-width:44px;padding:4px 10px;font:inherit;color:inherit;background:transparent;border:1px solid var(--line,#475569);border-radius:8px;cursor:pointer}
+.tb button[aria-selected="true"],.tb button[aria-pressed="true"]{background:var(--acc,#0ea5e9);color:#04111d;border-color:transparent;font-weight:700}
+.tb button:focus-visible{outline:2px solid var(--acc,#38bdf8);outline-offset:2px}
+.tb-hint{margin:0;color:var(--dim,#94a3b8);font-size:12px;line-height:1.3}
+.tb-list{display:flex;flex-direction:column;gap:4px}
+.tb-list[hidden]{display:none}
+.tb-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tb-name{flex:0 0 96px;font-weight:600;font-size:12px}
+.tb-sizes{display:flex;gap:4px;flex-wrap:wrap;flex:1;min-width:0}
+.tb-sizes button{min-width:64px;font-size:12px}
+@media (max-width:360px){.tb{font-size:12px}.tb-name{flex-basis:76px}}
+/* while the box is open it has the screen: the controls, the readout and the top camera are put away */
+body.boxing #side-panel,body.boxing #topbox,body.boxing #readout,body.boxing #legend,body.boxing #toast:not(.show){display:none}
+@media (orientation:portrait){body.boxing #view{grid-row:2 / 4}}
+@media (orientation:landscape){body.boxing #view{grid-column:1 / -1}}
+/* an open tool sheet needs the height the hand tools button takes */
+#cut-tab:has(#sheet:not([hidden])) .row:has(>#hand-btn){display:none}

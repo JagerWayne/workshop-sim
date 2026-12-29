@@ -137,6 +137,10 @@ Machine geometry and rules for the bench lathe, the mill and the chucking.
 | `lathe.chuck.jawR` | cm | more than 0 | Radial length of each jaw (the chuck draws them with this). |
 | `lathe.knurl.press` | cm | more than 0 | How far the knurling wheel bites in per pass. |
 | `lathe.knurl.rpm` | rpm | more than 0 | Spindle speed while knurling. |
+| `lathe.knurl.designs` | list of objects | 1 to 4 entries | The knurl looks the wheel can cut, in the order the Knurl chips show them. Must include `diamond` (the look the game started with). |
+| `lathe.knurl.designs[].id` | word | `diamond`, `straight`, `left` or `right` | The look. `straight` runs the teeth along the bar; `left` and `right` are the two diagonals. Keep the ids: saved knurls store them in code. |
+| `lathe.knurl.designs[].label` | text | any | The name shown on the Knurl chip. |
+| `lathe.knurl.pitches` | list of mm | 1 to 16 entries, each more than 0 | The tooth pitches the wheel can cut. Must include `2` (the default pitch, the look and export size the game started with). |
 | `lathe.thread.rpm` | rpm | more than 0 | Spindle speed while threading. The tooth depth is fixed in code. |
 | `lathe.feeds.list` | list of mm per revolution | at least one, each more than 0 | The power-feed rates, in the order the Feed chips show them. `game.json` `defaults.feed` must be one of these. |
 | `lathe.pitches.list` | list of mm | at least one, each more than 0 | The thread pitches for the Thread pitch chips. `game.json` `defaults.pitch` must be one of these. |
@@ -251,6 +255,12 @@ The keys are `rough`, `finish`, `groove`, `flat`, `angled`, `round`, `thread`, `
 | `lathe.<tool>.maxRpm` | rpm | more than 0 | The fastest speed the tool is allowed. |
 | `lathe.<tool>.edge` | list of `[across, along]` points, optional | at least 3 points, each 2 numbers (cm) | An outline of the cutting edge, a convex polygon measured from the tip. Use it in place of the plain rectangle of `width` and `reach`. Used by `angled`. |
 | `lathe.<tool>.noseRadius` | cm, optional | more than 0 | Builds a round-nose outline of this radius from the tip; `reach` sets its height. Replaces `edge`. Used by `round`. |
+| `lathe.<tool>.size` | id of the size the tool starts with | one of `sizes[].id` | `"6.8"` |
+| `lathe.<tool>.sizes[].id` | the size's name, its cutting width in mm (`R3` = nose radius) | string | `"9"` |
+| `lathe.<tool>.sizes[].width` | cutting width at this size, cm (left out: the tool's own) | > 0 | `0.9` |
+| `lathe.<tool>.sizes[].maxDoc` | deepest cut at this size, cm | > 0 | `0.55` |
+| `lathe.<tool>.sizes[].noseRadius` | nose radius at this size, cm | > 0 | `0.5` |
+| `lathe.<tool>.sizes[].reach` | tip to holder at this size, cm | > 0 | `0.6` |
 | `lathe.<tool>.kind` | word, optional | `thread` or `knurl` | Marks the special tools that run a cycle (threading or knurling). |
 
 ### Mill cutters: `mill.<cutter>`
@@ -279,6 +289,11 @@ The hand tools in the Hand tools pad. The keys are `gouge`, `skew`, `parting`, `
 | `hand.<tool>.rate.wood` | cm per second | more than 0 | Radial cut speed in wood, while spinning. |
 | `hand.<tool>.rate.steel` | cm per second | more than 0 | Radial cut speed in steel, while spinning. |
 | `hand.<tool>.limit.wood` | cm | more than 0 | Deepest pass in wood before a catch. |
+| `hand.<tool>.size` | id of the size the tool starts with | one of `sizes[].id` | `"5"` |
+| `hand.<tool>.sizes[].id` | the size's name, its width or drill diameter in mm | string | `"10"` |
+| `hand.<tool>.sizes[].w` | half width of the tip at this size (drill: radius), cm | > 0 | `0.5` |
+| `hand.<tool>.sizes[].limit.wood` | deepest pass in wood at this size, cm | > 0 | `0.09` |
+| `hand.<tool>.sizes[].limit.steel` | deepest pass in steel at this size, cm | > 0 | `0.022` |
 | `hand.<tool>.limit.steel` | cm | more than 0 | Deepest pass in steel before a catch. |
 
 ### Hand tool models: `handModel`

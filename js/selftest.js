@@ -155,6 +155,47 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   }
   check(high - low > .02 && high <= BAR_R + 1e-4, `knurl missing from export: ${low.toFixed(3)} to ${high.toFixed(3)}`);
   k.dispose(); lathe.knurl.fill(0);
+  // ---- knurl designs and pitches: knurl designs block ----
+  {
+    // press a knurl of this look and pitch at toolZ 4; returns the knurled slices
+    const knurlWith = (design, pitch) => {
+      lathe.reset(); lathe.rpm = 300; lathe.setKnurl(design, pitch); lathe.selectTool('knurl'); lathe.toolZ = 4; lathe.move(0, -.53);
+      const idx = [...lathe.knurl.keys()].filter(i => lathe.knurl[i]);
+      return { lo: idx[0], hi: idx[idx.length - 1], n: idx.length };
+    };
+    // the export's radii over the knurled length, as text (equal text = equal surface)
+    const surface = ({ lo, hi }) => {
+      const g = lathe.partGeometry(), p = g.attributes.position, z0 = lo * DZ, z1 = (hi + 1) * DZ, out = [];
+      let low = 9, high = 0;
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) < z0 || p.getY(i) > z1) continue;
+        const r = Math.hypot(p.getX(i), p.getZ(i));
+        out.push(r.toFixed(4)); low = Math.min(low, r); high = Math.max(high, r);
+      }
+      const tris = g.index.count / 3;
+      g.dispose();
+      return { sig: out.join(','), depth: high - low, tris };
+    };
+    const looks = DATA.machines.lathe.knurl.designs.map(d => d.id);
+    const made = looks.map(d => { const k = knurlWith(d, 2); return k.n ? surface(k) : { sig: '', depth: 0, tris: 0 }; });
+    check(made.every(m => m.depth > .02), `a knurl look exports no teeth: ${made.map(m => m.depth.toFixed(3)).join(' ')}`);
+    check(new Set(made.map(m => m.sig)).size === looks.length, 'two knurl looks export the same surface');
+    const fine = knurlWith('diamond', .8), fineS = surface(fine), coarseS = surface(knurlWith('diamond', 2));
+    check(fineS.depth > .02 && fineS.sig !== coarseS.sig && fineS.tris > coarseS.tris, `0.8 mm pitch: depth ${fineS.depth.toFixed(3)}, triangles ${fineS.tris} against ${coarseS.tris}`);
+    // a knurl order counts slices, whatever the look: full knurl passes, half a knurl does not
+    const k = knurlWith('straight', .8);
+    lathe.targetRadii.set(lathe.radii);
+    const f = { type: 'knurl', z0: k.lo * DZ + 1e-4, z1: (k.hi + 1) * DZ - 1e-4 };
+    check(lathe.has(f), 'a straight 0.8 mm knurl does not score the order');
+    lathe.knurl.fill(0, Math.floor((k.lo + k.hi) / 2), k.hi + 1);
+    check(!lathe.has(f), 'half a knurl scores the order');
+    // the interface: both ids checked, nothing changes on a bad one
+    lathe.reset(); lathe.setKnurl('diamond', 2);
+    check(!lathe.setKnurl('wavy', 2) && lathe.knurlDesign === 'diamond' && !lathe.setKnurl('diamond', 1) && lathe.knurlPitch === 2, 'unknown knurl look or pitch accepted');
+    check(lathe.setKnurl('left', 1.2) && lathe.knurlDesign === 'left' && lathe.knurlPitch === 1.2, 'knurl look not set');
+    lathe.setKnurl('diamond', 2); lathe.reset();
+  }
+  // ---- end of knurl designs block ----
   check(Math.abs(volume / (Math.PI * BAR_R ** 2 * LEN) - 1) < .01, `bar faces inwards, volume ${volume.toFixed(2)}`);
 
   levels.forEach((level, index) => {

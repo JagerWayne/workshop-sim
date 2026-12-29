@@ -14,9 +14,16 @@
       "jawR": 0.6
     },
     "knurl": {
-      "$about": "Knurling: press = how far the wheel bites in per pass (cm); rpm = spindle speed while knurling.",
+      "$about": "Knurling: press = how far the wheel bites in per pass (cm); rpm = spindle speed while knurling. designs = the knurl looks the wheel can cut (the first is diamond, the look it always had). pitches = tooth pitches in mm the wheel can cut.",
       "press": 0.03,
-      "rpm": 400
+      "rpm": 400,
+      "designs": [
+        { "id": "diamond", "label": "Diamond" },
+        { "id": "straight", "label": "Straight" },
+        { "id": "left", "label": "Left diagonal" },
+        { "id": "right", "label": "Right diagonal" }
+      ],
+      "pitches": [0.8, 1.2, 2]
     },
     "thread": {
       "$about": "Threading cycle: rpm = spindle speed while threading. The tooth depth is fixed in lathe code.",

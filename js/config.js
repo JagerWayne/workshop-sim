@@ -30,17 +30,42 @@ const named = o => Object.entries(o).filter(([k]) => !k.startsWith('$')); // "$"
 const plain = o => Object.fromEntries(named(o));
 // round nose: a quarter-ish arc of radius R from the tip, then straight up to the reach
 const roundNose = (R, reach) => [...Array.from({ length: 13 }, (_, i) => { const a = (i - 6) * Math.PI / 12; return [R * Math.sin(a), R - R * Math.cos(a)]; }), [R, reach], [-R, reach]];
-export const LATHE_TOOLS = {};
-for (const [key, raw] of named(tools.lathe)) {
-  const { noseRadius, ...t } = plain(raw);
-  LATHE_TOOLS[key] = { ...t, color: colour(t.color) };
-  if (noseRadius !== undefined) LATHE_TOOLS[key].edge = roundNose(noseRadius, t.reach);
+// Every tool comes in the sizes listed in tools.json ("sizes"); "size" names the one it starts with. Choosing a size
+// rewrites the entry of LATHE_TOOLS / HAND_TOOLS in place, so the mesh, the collision and the cut all follow.
+function lathe(raw, over) {
+  const { noseRadius, size, sizes, ...t } = { ...plain(raw), ...over };
+  const out = { ...t, color: colour(t.color) };
+  if (noseRadius !== undefined) { out.edge = roundNose(noseRadius, t.reach); out.noseRadius = noseRadius; }
+  else if (out.edge && over.width) out.edge = out.edge.map(([x, y]) => [x * over.width / raw.width, y]); // a wider pointed tool
+  return out;
 }
+function hand(raw, over) {
+  const { size, sizes, ...t } = plain(raw), { w, ...rest } = over;
+  return { ...t, ...rest, tip: { ...t.tip, ...(w && { w }) } };
+}
+const KINDS = { lathe: { build: lathe, table: {} }, hand: { build: hand, table: {} } };
+export const LATHE_TOOLS = KINDS.lathe.table, HAND_TOOLS = KINDS.hand.table;
+const chosen = { lathe: {}, hand: {} };
+export const sizeIds = (kind, key) => (tools[kind][key].sizes ?? []).map(z => z.id);
+export const sizeOf = (kind, key) => chosen[kind][key];
+// the tool as it would be at a size, without choosing it (the tool box draws every size)
+export function toolAt(kind, key, id) {
+  const raw = tools[kind][key], { id: _, ...over } = raw.sizes?.find(z => z.id === id) ?? {};
+  return KINDS[kind].build(raw, over);
+}
+export function setToolSize(kind, key, id) {
+  const next = toolAt(kind, key, id), t = KINDS[kind].table[key] ?? (KINDS[kind].table[key] = {});
+  for (const k of Object.keys(t)) if (!(k in next)) delete t[k];
+  Object.assign(t, next);
+  chosen[kind][key] = id;
+}
+for (const kind of ['lathe', 'hand']) for (const [key, raw] of named(tools[kind])) setToolSize(kind, key, raw.size);
 export const POST = machines.lathe.post, ANGLE_MAX = machines.lathe.angleMax; // tip to holder swivel axis; holder angle limit, degrees
 export const CHUCK_Z = machines.lathe.chuck.z, CHUCK_R = machines.lathe.chuck.r; // jaw tips; CHUCK_R is the collision envelope (jaws at full reach)
 export const CHUCK_OFF_R = machines.lathe.chuck.offR;                       // the offset and contact limit keep the old chuck radius
 export const CHUCK_BODY_R = machines.lathe.chuck.bodyR, CHUCK_JAW_R = machines.lathe.chuck.jawR; // chuck body radius; jaw radial length (chuck.js draws them)
 export const KNURL_PRESS = machines.lathe.knurl.press, KNURL_RPM = machines.lathe.knurl.rpm, THREAD_RPM = machines.lathe.thread.rpm;
+export const KNURL_DESIGNS = machines.lathe.knurl.designs, KNURL_PITCHES = machines.lathe.knurl.pitches; // knurl looks ({id, label}) and tooth pitches, mm
 export const THREAD_DEPTH = .6134; // x pitch: thread tooth depth, fixed in code (see data/README.md)
 export const PITCHES = machines.lathe.pitches.list, FEEDS = machines.lathe.feeds.list; // mm, mm/rev
 export const mm = (v, d = 2) => (v * 10).toFixed(d);

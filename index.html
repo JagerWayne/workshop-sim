@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/render.css">
 <link rel="stylesheet" href="css/chuck.css">
 <link rel="stylesheet" href="css/handtools.css">
+<link rel="stylesheet" href="css/toolbox.css">
 </head>
 <body>
 <!-- Icons are inline SVG paths from Lucide (ISC licence, https://lucide.dev). -->
@@ -61,7 +62,17 @@
 
       <section id="sheet" aria-labelledby="sheet-title" hidden>
         <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button type="button" id="sheet-close" class="icon" aria-label="Close setting"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-        <div data-part="tool" hidden><div id="tools" role="group" aria-label="Lathe tool"></div></div>
+        <div data-part="tool" hidden><div id="tools" role="group" aria-label="Lathe tool"></div>
+          <h2 id="size-title">Cutting width (mm)</h2>
+          <div class="row sizes" id="tool-sizes" role="group" aria-labelledby="size-title"></div>
+          <div id="knurl-opts" hidden>
+            <h2>Knurl design</h2>
+            <div class="row sizes" id="knurl-designs" role="group" aria-label="Knurl design"></div>
+            <h2>Tooth spacing (mm)</h2>
+            <div class="row sizes" id="knurl-pitches" role="group" aria-label="Knurl tooth spacing in mm"></div>
+          </div>
+          <div class="row"><button type="button" id="toolbox-btn">Open tool box</button></div>
+        </div>
         <div data-part="angle" hidden>
           <div class="row" id="holder"><button type="button" id="angle-down" aria-label="Turn holder minus 5 degrees">−5°</button><input id="angle" type="range" min="-45" max="45" step="5" value="0" aria-label="Holder angle"><button type="button" id="angle-up" aria-label="Turn holder plus 5 degrees">+5°</button><output id="angle-out">0°</output></div>
         </div>

@@ -49,6 +49,8 @@ export function installHand(app) {
     onExit: () => { closeHand(); $('#hand-btn').focus(); }, // Done or Escape: focus goes back to the button that opened the pad
     onSpin: () => $('#p-spin').click(),
     onReframe: reframe,
+    onBox: () => app.openToolBox('hand'),
+    blocked: () => !!app.toolBox.active, // taps on the tool box are not strokes
   });
   // while by hand, one finger (or the left button) moves the tool; two fingers (or the right button) turn the view
   let before = null;
@@ -95,7 +97,7 @@ export function installHand(app) {
     $('#side-panel').classList.remove('handing');
     app.showTab(false); // back to the Cut tab
   }
-  Object.assign(app, { closeHand, handPad });
+  Object.assign(app, { openHand, closeHand, handPad });
 
   $('#hand-btn').onclick = openHand;
   $('#hand-btn-p').onclick = openHand;

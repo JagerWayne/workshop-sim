@@ -90,6 +90,8 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 #tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;padding:4px 2px;font-size:12px}
 #tools button small{display:block;font-weight:400;color:var(--dim);font-size:11px}
 #tools button.on small{color:var(--on-acc)}
+.sizes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sizes button{min-height:44px;padding:4px 2px;font-size:12px}
 #holder{flex-wrap:nowrap}
 #holder input{flex:1;min-width:0}
 #holder>button{flex:none;min-width:56px}

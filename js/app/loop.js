@@ -91,7 +91,8 @@ export function installLoop(app) {
     last = now;
     update(dt);
     controls.update();
-    if (isLathe()) keepOrbitClear();
+    app.toolBox.update(); // after the controls, which would otherwise nudge its camera
+    if (isLathe() && !app.toolBox.active) keepOrbitClear();
     snapKeyShadow(keyLight, controls.target);
     app.pipeline.render({ lathe: isLathe(), heated: app.engine().heated });
     if (isLathe()) {
