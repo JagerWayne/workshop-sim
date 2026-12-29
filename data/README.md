@@ -270,7 +270,7 @@ Every cutting tool: the lathe tools in the Tool sheet, the mill cutters, and the
 
 ### Lathe tools: `lathe.<tool>`
 
-The keys are `rough`, `finish`, `groove`, `flat`, `angled`, `round`, `thread`, `knurl`. The Tool sheet lists them in file order.
+The keys are `rough`, `finish`, `groove`, `flat`, `angled`, `round`, `thread`, `knurl`, `drill`, `boring` and `vee`. The Tool sheet lists them in file order.
 
 | Field | Unit / type | Allowed | Meaning |
 |---|---|---|---|
@@ -283,7 +283,7 @@ The keys are `rough`, `finish`, `groove`, `flat`, `angled`, `round`, `thread`, `
 | `lathe.<tool>.block` | cm | more than 0 | Width of the holder block. |
 | `lathe.<tool>.rpm` | rpm | more than 0 | Speed the tool picks when selected. |
 | `lathe.<tool>.maxRpm` | rpm | more than 0 | The fastest speed the tool is allowed. |
-| `lathe.<tool>.edge` | list of `[across, along]` points, optional | at least 3 points, each 2 numbers (cm) | An outline of the cutting edge, a convex polygon measured from the tip. Use it in place of the plain rectangle of `width` and `reach`. Used by `angled`. |
+| `lathe.<tool>.edge` | list of `[across, along]` points, optional | at least 3 points, each 2 numbers (cm) | An outline of the cutting edge, a convex polygon measured from the tip. Use it in place of the plain rectangle of `width` and `reach`. Used by `angled` and `vee`. |
 | `lathe.<tool>.noseRadius` | cm, optional | more than 0 | Builds a round-nose outline of this radius from the tip; `reach` sets its height. Replaces `edge`. Used by `round`. |
 | `lathe.<tool>.size` | id of the size the tool starts with | one of `sizes[].id` | `"6.8"` |
 | `lathe.<tool>.sizes[].id` | the size's name, its cutting width in mm (`R3` = nose radius) | string | `"9"` |

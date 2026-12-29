@@ -153,6 +153,7 @@ export function installCutPanel(app) {
     toolBox.open(kind);
   };
   $('#toolbox-btn').onclick = () => app.openToolBox('lathe');
+  $('#box-btn').onclick = () => app.openToolBox('lathe'); // the Cut tab's own Box button, next to Undo
   app.toolBox = toolBox;
 
   /* ---------- control screen ---------- */

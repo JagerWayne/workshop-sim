@@ -14,6 +14,7 @@ import { createPipeline } from '../render/pipeline.js';
 import { createOverheadCamera } from '../render/overheadCamera.js';
 import { createWorkshop } from '../workshop.js';
 import { createTopView } from '../topview.js';
+import { createToolChest } from '../toolchest.js';
 import { $, vibrate } from './dom.js';
 
 export function createWorld(app) {
@@ -59,6 +60,9 @@ export function createWorld(app) {
   app.graphics = { hdr: !testing, ssao: !testing, reflection: !testing, volumetrics: !testing, bloom: !testing, tonemap: !testing };
   app.pipeline = createPipeline({ renderer, scene, camera, view, reflection: app.reflection, lamp, settings: app.graphics });
   app.topView = createTopView($('#topscreen'), { pipeline: app.pipeline, settings: app.graphics });
+  // the tool box standing behind the lathe: a tap on it opens the tool tray, except while something else has the screen
+  app.toolChest = createToolChest({ scene, camera, renderer, onOpen: () => app.openToolBox('lathe'),
+    blocked: () => app.toolBox.active || app.chuck.active || !app.isLathe() || app.s.handOn || app.s.measuring || !!document.querySelector('dialog[open]') });
 
   // Replaces the machine with a new one for the current stock (its bed and tailstock are sized for the length).
   function rebuildMachine() {

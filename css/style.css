@@ -68,6 +68,8 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 .jog-main{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .utility{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
 .utility button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 6px;font-size:12px}
+.utility-pair{display:flex;gap:8px}  /* Undo and Box share one row of the utility column */
+.utility-pair button{flex:1 1 0;min-width:0}
 #coolant-btn{border-radius:22px}
 #coolant-btn .dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
 #coolant-btn.on{background:var(--chip-on);color:var(--acc);border-color:transparent}

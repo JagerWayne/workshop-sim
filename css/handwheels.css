@@ -46,6 +46,9 @@
 .jog-main:has(#hw:not([hidden])){flex-direction:column;align-items:stretch;gap:6px}
 .jog-main:has(#hw:not([hidden])) .utility{flex-direction:row;align-items:stretch;gap:6px}
 .jog-main:has(#hw:not([hidden])) .utility button{flex:1 1 0;min-width:0}
+.jog-main:has(#hw:not([hidden])) .utility-pair{flex:0 0 auto}
+.jog-main:has(#hw:not([hidden])) .utility-pair button{flex:none;min-width:50px;padding:0 6px}
+.jog-main:has(#hw:not([hidden])) .utility-pair .i{display:none}
 
 /* realism: the edge of the fitted tool, and Sharpen */
 #wear-row{display:flex;align-items:center;gap:8px;margin-top:8px}

@@ -1,6 +1,7 @@
 // Open the page with ?test. Checks every level in data/levels.json.
 import { LEN, SLICES, BAR_R, K, CHUCK_OFF_R, DZ } from './config.js';
-import { LATHE_TOOLS, machineFor } from './config.js';
+import { LATHE_TOOLS, machineFor, sizeIds, sizeOf, toolAt } from './config.js';
+import { buildLatheTool } from './lathemodels.js';
 import { createDeskLathe } from './deskLathe.js';
 import * as THREE from 'three';
 import { modelStock, triangles, bakePaint, rectStock } from './modelimport.js';
@@ -124,7 +125,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.toolZ = .5; lathe.toolX = 1.6; lathe.startFeed(.4); for (let n = 0; n < 400 && lathe.feed; n++) lathe.step(.05);
   check(!lathe.crashes, 'default feed stop crashes into the chuck');
   // every tool turned both ways cuts to its outline and never goes below the X reading
-  for (const key of ['rough', 'finish', 'groove', 'flat', 'angled', 'round']) {
+  for (const key of ['rough', 'finish', 'groove', 'flat', 'angled', 'round', 'vee']) {
     for (const angle of [-45, 0, 30]) {
       lathe.rpm = 800; lathe.reset(); lathe.toolZ = 5; lathe.selectTool(key); lathe.setAngle(angle);
       lathe.move(0, -.6);
@@ -138,7 +139,24 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(lathe.crashes === 1 && lathe.toolZ > .2, 'turned holder passes through the chuck');
   lathe.reset(); lathe.setAngle(0); lathe.selectTool('knurl');
   check(!lathe.setAngle(15) && lathe.angle === 0, 'knurl holder turned');
-  for (const key of ['rough', 'finish', 'groove', 'flat', 'angled', 'round']) {
+  // every lathe tool in every size builds a model; the turned tools also cut a shallow pass to their size without a crash
+  for (const key of Object.keys(LATHE_TOOLS)) {
+    const was = sizeOf('lathe', key); // every size is put back: the order checks below cut with the defaults
+    for (const id of sizeIds('lathe', key)) {
+      const def = toolAt('lathe', key, id), model = buildLatheTool(key, def);
+      check(model.children.length > 0 && def.width > 0 && def.reach > 0 && def.block > 0, `lathe ${key} ${id}: no model or bad size`);
+      if (def.kind) continue; // drill and boring cut on the axis, checked by their own tests
+      lathe.rpm = 800; lathe.reset(); lathe.selectTool(key);
+      const depth = Math.min(.1, def.maxDoc * .9);
+      check(lathe.selectSize(key, id), `lathe ${key} ${id}: size refused`);
+      lathe.toolZ = 5; lathe.toolX = BAR_R; lathe.move(0, -depth); // from the surface: the park spot is well clear of it
+      const low = Math.min(...lathe.radii);
+      check(!lathe.crashes && Math.abs(low - (BAR_R - depth)) < .002, `lathe ${key} ${id}: cut to ${low.toFixed(3)}, crashes ${lathe.crashes}`);
+      lathe.reset(); lathe.selectTool('rough');
+    }
+    if (was !== undefined) lathe.selectSize(key, was);
+  }
+  for (const key of ['rough', 'finish', 'groove', 'flat', 'angled', 'round', 'vee']) {
     for (const angle of [-45, 0, 30]) {
       lathe.rpm = 800; lathe.reset(); lathe.toolZ = 4; lathe.selectTool(key); lathe.setAngle(angle);
       lathe.toolZ = 2; lathe.toolX = 1.6; lathe.startFeed(.4);

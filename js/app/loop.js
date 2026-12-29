@@ -96,6 +96,7 @@ export function installLoop(app) {
     update(dt);
     controls.update();
     app.toolBox.update(); // after the controls, which would otherwise nudge its camera
+    app.toolChest.setVisible(isLathe() && !app.toolBox.active); app.toolChest.update(dt); // out of the tray camera's way
     if (isLathe() && !app.toolBox.active) keepOrbitClear();
     snapKeyShadow(keyLight, controls.target);
     app.pipeline.render({ lathe: isLathe(), heated: app.engine().heated });

@@ -18,6 +18,7 @@ const TOOL_Z = .3, PLATE_Z = 2.85, PLATE_H = 1.3, PLATE_INSET = .2; // tool and 
 const LIFT = { lathe: .2, hand: .45 };   // tool origin above the tray floor (cm)
 const BOX = { x: 0, y: -4.1, zNear: 6 }; // the trays stand on the floor in front of the bench: their near edge at z 6, clear of the chip tray (z 3.2 to 4.2)
 const TILE = { w: 600, h: 134 };         // atlas pixels per plate (4.5 : 1, like the plate)
+const ATLAS_MAX = 4096;                  // the widest texture many phones take: a tray with more columns is drawn smaller (scale)
 const FIT_W = CELL_W * 4 + 1.6;          // the width a 4-size tray needs on screen
 const ELEV = 1.0, DIR = new THREE.Vector3(0, Math.sin(ELEV), Math.cos(ELEV)); // camera from above and the front
 const SPOT = 220;
@@ -95,7 +96,8 @@ function buildTray(kind, renderer) {
 
   // the plates: one quad per compartment, all on one atlas texture
   const canvas = document.createElement('canvas');
-  canvas.width = cols * TILE.w; canvas.height = rows * TILE.h;
+  const scale = Math.min(1, ATLAS_MAX / (cols * TILE.w));
+  canvas.width = Math.round(cols * TILE.w * scale); canvas.height = Math.round(rows * TILE.h * scale);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -126,13 +128,15 @@ function buildTray(kind, renderer) {
   hi.visible = false;
   group.add(hi);
 
-  return { kind, group, cells, rows, cols, W, D, oz, canvas, tex, hi, cur: NaN };
+  return { kind, group, cells, rows, cols, W, D, oz, canvas, scale, tex, hi, cur: NaN };
 }
 
 // paints one plate's text into its tile and redraws the atlas (called on build and whenever K changes)
 function paint(d) {
   const ctx = d.canvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, d.canvas.width, d.canvas.height);
+  ctx.setTransform(d.scale, 0, 0, d.scale, 0, 0); // tiles are drawn in TILE pixels, the atlas may be smaller
   for (const cell of d.cells) {
     if (!cell.tile) continue;
     const x = cell.tile.c * TILE.w, y = cell.tile.r * TILE.h;
