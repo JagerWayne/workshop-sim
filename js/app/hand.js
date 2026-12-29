@@ -12,7 +12,7 @@ export function installHand(app) {
 
   // why hand tools cannot be used on the stock, or null
   function handWhy() {
-    if (!s.free) return 'Hand tools are for free-mode stock. Pick Free stock first.';
+    if (!s.free && !handPad.marking()) return 'Hand tools are for free-mode stock. Pick Free stock first.'; // an order takes the blue marker only
     if (lathe.long) return 'Hand tools need stock up to 10 cm long.';
     const rough = lathe.notRound();
     return rough ? `Hand tools need a round, centred part: ${rough}.` : null;
@@ -43,7 +43,7 @@ export function installHand(app) {
     camera.position.set(0, .85, .53).multiplyScalar(Math.min(controls.maxDistance, Math.max(8, dist))).add(controls.target);
   }
   const handPad = createHandPad($('#hand-tab'), host, {
-    getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.mat.hand === 'wood' }),
+    getState: () => ({ radii: lathe.radii, bore: lathe.bore, dz: DZ, len: LEN, rmax: BAR_R, spinning: lathe.rpm > 50, wood: lathe.mat.hand === 'wood', free: s.free }),
     toScreen,
     onStroke: stroke => handStroke(stroke),
     onView: on => { lathe.cutaway = on; lathe.dirty = true; },
@@ -75,9 +75,10 @@ export function installHand(app) {
   function openHand() {
     if (app.busyChucking()) return;
     if (s.empty) return app.toast('Put stock in the chuck first.', 'warn');
+    if (s.handOn) return;
+    if (!s.free) handPad.choose('marker'); // on an order the Hand tab opens on the blue marker
     const why = handWhy();
     if (why) return app.toast(why, 'warn');
-    if (s.handOn) return;
     if (s.measuring) $('#tab-cut').click(); // also puts the camera back
     app.showTab(false); // leaves measuring, closes the sheet, stops any feed
     app.held.clear();

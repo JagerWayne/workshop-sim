@@ -19,9 +19,12 @@ export const markFor = load => .1 + .85 * clamp(load, 0, 1);
 
 export function createFinish(slices) {
   const outer = new Float32Array(slices), inner = new Float32Array(slices);
+  // blue marker ink on the outside, 1 per slice: drawn over the finish, cleared by any cut (see lathe.js)
+  const mark = new Uint8Array(slices);
   return {
-    outer, inner,
-    reset() { outer.fill(STOCK); inner.fill(STOCK); },
+    outer, inner, mark,
+    reset() { outer.fill(STOCK); inner.fill(STOCK); mark.fill(0); },
+    unmark(lo, hi) { mark.fill(0, Math.max(0, lo), Math.min(slices, hi + 1)); },
     // a cut sets the surface its tool leaves: heavy load tears it (rough), a light pass is fine
     // mark: the roughness the tool leaves (realism may adjust it, see lathe.js cut); default is today's mark for this depth share
     toolMarks(lo, hi, load, inside = false, mark = markFor(load)) {
@@ -67,28 +70,34 @@ export function finishMaterial(baseMaterial, finish, length, axis = 'y') {
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false;
+  // G: 255 where the blue marker is on the slices of this column (a column with any mark shows it)
   const fill = () => {
     for (let x = 0; x < W; x++) {
       const a = Math.floor(x * n / W), b = Math.max(a + 1, Math.floor((x + 1) * n / W));
-      let s = 0;
-      for (let i = a; i < b; i++) s += finish.outer[i];
-      data[4 * x] = data[4 * x + 1] = data[4 * x + 2] = Math.round(255 * s / (b - a));
+      let s = 0, ink = 0;
+      for (let i = a; i < b; i++) { s += finish.outer[i]; ink |= finish.mark[i]; }
+      data[4 * x] = data[4 * x + 2] = Math.round(255 * s / (b - a)); // R and B: roughness
+      data[4 * x + 1] = ink ? 255 : 0;
       data[4 * x + 3] = 255;
     }
     tex.needsUpdate = true;
   };
   fill();
   const prev = baseMaterial.onBeforeCompile, key = baseMaterial.customProgramCacheKey();
+  const inkCol = new THREE.Color(DATA.tools.hand.marker.color);
   m.onBeforeCompile = function (shader, renderer) {
     prev?.call(this, shader, renderer);
     shader.uniforms.finMap = { value: tex };
     shader.uniforms.finLen = { value: length };
+    shader.uniforms.finInk = { value: inkCol };
     const along = axis === 'y' ? 'position.y' : 'position.x';
     shader.vertexShader = 'varying float vFin;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vFin = ${along};`);
-    shader.fragmentShader = 'uniform sampler2D finMap;\nuniform float finLen;\nvarying float vFin;\n' + shader.fragmentShader
+    shader.fragmentShader = 'uniform sampler2D finMap;\nuniform float finLen;\nuniform vec3 finInk;\nvarying float vFin;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
- float finR = texture2D(finMap, vec2(clamp(vFin / finLen, 0.0, 1.0), 0.5)).r;
- diffuseColor.rgb *= mix(1.0, 0.82, finR);`)
+ vec4 finTex = texture2D(finMap, vec2(clamp(vFin / finLen, 0.0, 1.0), 0.5));
+ float finR = finTex.r;
+ diffuseColor.rgb *= mix(1.0, 0.82, finR);
+ diffuseColor.rgb = mix(diffuseColor.rgb, finInk, finTex.g);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
  roughnessFactor = mix(roughnessFactor * 0.3, max(roughnessFactor, 0.9), finR) + 0.1 * finR * (0.5 + 0.5 * sin(vFin * 52.36));
  roughnessFactor = clamp(roughnessFactor, 0.04, 1.0);`);

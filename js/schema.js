@@ -136,15 +136,16 @@ export const SPECS = {
           t: 'obj',
           keys: {
             key: { t: 'str' }, label: { t: 'str' }, hint: { t: 'str' },
-            side: { t: 'enum', values: ['out', 'in', 'drill'] },
+            side: { t: 'enum', values: ['out', 'in', 'drill', 'mark'] },
             tip: { t: 'obj', keys: { w: num({ gt: 0 }), shape: { t: 'enum', values: ['round', 'bevel', 'flat'] } } },
             shank: num({ gt: 0 }),
-            rate: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } },
+            rate: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } }, // not for side 'mark' (it cuts nothing)
             limit: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } },
+            color: { t: 'color' }, // only for side 'mark': the ink
             size: { t: 'str' },
             sizes: { t: 'arr', min: 1, of: { t: 'obj', keys: { id: { t: 'str' }, w: num({ gt: 0 }), limit: { t: 'obj', keys: { wood: num({ gt: 0 }), steel: num({ gt: 0 }) } } }, opt: ['w', 'limit'] } },
           },
-          opt: ['shank', 'size', 'sizes'],
+          opt: ['shank', 'size', 'sizes', 'rate', 'limit', 'color'],
         },
       },
       handModel: {
@@ -280,6 +281,13 @@ export const RULES = [
     if (grits.length !== floor.length) throw new DataError(`data/materials.json: sanding.floor needs one value per grit (${grits.length}), got ${floor.length}`);
     grits.forEach((g, i) => { if (i && g <= grits[i - 1]) throw new DataError(`data/materials.json: sanding.grits must rise (finest last), got ${show(grits)}`); });
     floor.forEach((f, i) => { if (i && f > floor[i - 1]) throw new DataError(`data/materials.json: sanding.floor must not rise: each finer grit leaves a smoother surface, got ${show(floor)}`); });
+  },
+  all => {
+    // a cutting hand tool needs its rate and limit; the blue marker (side mark) cuts nothing and needs its colour instead
+    for (const [key, t] of Object.entries(all.tools.hand)) {
+      if (key.startsWith('$')) continue;
+      if (t.side === 'mark' ? !t.color : !(t.rate && t.limit)) throw new DataError(`data/tools.json: hand.${key} ${t.side === 'mark' ? 'is a marker and needs a color' : 'is a cutting tool and needs rate and limit'}`);
+    }
   },
   all => {
     const { stock } = all.materials;

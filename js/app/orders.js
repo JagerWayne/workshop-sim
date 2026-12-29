@@ -54,7 +54,8 @@ export function installOrders(app) {
   // Only lathe parts can be checked for cuts cheaply; for anything else we always ask.
   // .0001 cm: a 0.01 mm diameter step is a radius of .0005 cm, so it still counts as a cut
   const hasCut = () => !isLathe() || lathe.crashes > 0 || lathe.radii.some(r => r < BAR_R - .0001)
-    || lathe.knurl.some(Boolean) || lathe.threadDepth.some(d => d > 0) || lathe.shaped || lathe.touched; // neither changes the radius
+    || lathe.knurl.some(Boolean) || lathe.threadDepth.some(d => d > 0) || lathe.shaped || lathe.touched // neither changes the radius
+    || lathe.finish.mark.some(Boolean); // blue marker ink is part of the work: asks before it is thrown away
   Object.assign(app, { setEmpty, loadOrder, hasCut });
 
   $('#start-order').onclick = async () => {

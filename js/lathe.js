@@ -8,7 +8,7 @@ import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS, markFor } from './finish.js';
-import { carve, feedLimit, drillTip, drillState, setDrillState, HAND_TOOLS, WALL_MIN } from './handtools.js';
+import { carve, feedLimit, drillTip, drillState, setDrillState, restOnSurface, HAND_TOOLS, WALL_MIN } from './handtools.js';
 import { drillCheck, drillCut, drillCutting, boreCheck, boreCut, topOf } from './holes.js';
 import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
@@ -608,6 +608,7 @@ export class LatheEngine {
       // inside the offset the grid cannot follow the tool, so the tool sees its own radius: no false depth of cut
       this.radii[i] = r < 1e-6 && !this.indexed ? 0 : !this.indexed && r <= this.off.e + 1e-4 ? r : this.bar.reach(this.indexed ? {} : this.off, i, i + 1);
       this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
+      this.finish.mark[i] = 0; // a cut takes the ink off with it
     }
     this.shaped = true;
     addWear(this.wear, this.toolKey, worn / K, { material: this.material, rpm: this.rpm, diameter: 2 * BAR_R }); // K: see cut()
@@ -658,6 +659,7 @@ export class LatheEngine {
       sizes: { lathe: Object.fromEntries(Object.keys(LATHE_TOOLS).map(k => [k, sizeOf('lathe', k)])), hand: Object.fromEntries(Object.keys(HAND_TOOLS).map(k => [k, sizeOf('hand', k)])) },
       radii: this.radii.slice(), bore: this.bore.slice(), pitch: this.pitch.slice(), threadDepth: this.threadDepth.slice(), knurl: this.knurl.slice(),
       finOuter: this.finish.outer.slice(), finInner: this.finish.inner.slice(),
+      finMark: this.finish.mark.slice(), // blue marker ink; a record from before the marker has none (restore clears it)
       bar: this.bar ? this.bar.rows() : null, drill: drillState(this.radii),
       offsetCm: this.offsetCm, off: { ...this.off }, offDir: [...this.offDir], axis: [this.barGroup.position.y, this.barGroup.position.z],
       indexed: this.indexed, indexRad: this.indexRad, jawN: this.jawN,
@@ -678,6 +680,7 @@ export class LatheEngine {
     this.toolKey = snap.tool; this.angle = snap.angle; this.buildTool();
     this.radii.set(snap.radii); this.bore.set(snap.bore); this.pitch.set(snap.pitch); this.threadDepth.set(snap.threadDepth); this.knurl.set(snap.knurl);
     this.finish.outer.set(snap.finOuter); this.finish.inner.set(snap.finInner);
+    if (snap.finMark) this.finish.mark.set(snap.finMark); else this.finish.mark.fill(0);
     setDrillState(this.radii, snap.drill); // the drill keeps its place on the same array
     this.bar = null;
     if (snap.bar) { this.bar = createStock({ length: LEN, slices: SLICES, radius: BAR_R, angles: 120 }); this.bar.load(snap.bar); }
@@ -819,7 +822,7 @@ export class LatheEngine {
     if (beyond < SLICES) this.offcut = beyondOf(this.partGeometry(), (from + beyond) / 2 * DZ); // the piece that falls off
     if (this.bar) this.bar.turn(from, SLICES, 1e-4);
     for (const a of [this.pitch, this.threadDepth, this.knurl]) a.fill(0, from);
-    this.radii.fill(0, from); this.bore.fill(0, from);
+    this.radii.fill(0, from); this.bore.fill(0, from); this.finish.unmark(from, SLICES - 1);
     this.center = false;
     this.parted = true; // the ghost outline of the whole bar would look like the piece is still there
     this.dirty = true;
@@ -843,6 +846,7 @@ export class LatheEngine {
       if (this.radii[i] < x - 1e-6 || this.rpm > KNURL_RPM) continue;
       touched = true;
       this.touched = true;
+      this.finish.mark[i] = 0;
       if (this.knurl[i] !== code) { if (this.heated) this.showHeat(false); this.knurl[i] = code; this.dirty = true; } // a slice knurled another way is re-knurled
       this.strain = .5 + .4 * this.rpm / KNURL_RPM; this.idle = 0;
     }
@@ -897,11 +901,12 @@ export class LatheEngine {
       const lo = Math.min(from.z, to.z), hi = Math.max(from.z, to.z), width = .4;
       for (let z = lo; ; z = Math.min(hi, z + width / 2)) {
         const s = this.finish.sand({ z, width, grit, seconds, spinning: true, radii: this.radii, bore: this.bore, dz: DZ });
-        if (s.removed) { this.touched = true; this.dirty = true; }
+        if (s.removed) { this.touched = true; this.dirty = true; this.finish.unmark(s.lo, s.hi); }
         if (z >= hi) break;
       }
       return {};
     }
+    if (tool === 'marker') return this.markStroke(from, to);
     const T = HAND_TOOLS[tool], hand = this.mat.hand; // the hand tables know only wood and steel: the material's fallback
     // the tool walks no faster than it can cut: a fast finger drags the cut, it does not plunge
     const step = T.rate[hand] * seconds;
@@ -913,7 +918,7 @@ export class LatheEngine {
       this.touched = true; this.dirty = true;
       if (out.lo <= out.hi) {
         this.finish.toolMarks(out.lo, out.hi, out.load, out.inside);
-        if (!out.inside) for (let i = out.lo; i <= out.hi; i++) this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0;
+        if (!out.inside) { this.finish.unmark(out.lo, out.hi); for (let i = out.lo; i <= out.hi; i++) this.pitch[i] = this.threadDepth[i] = this.knurl[i] = 0; }
       }
     }
     if (out.removed > 0) {
@@ -928,6 +933,18 @@ export class LatheEngine {
       this.hooks.severed?.();
     }
     return { removed: out.removed, catch: out.catch, thin: out.thin, blocked: out.blocked, at: { z, r } }; // at: how far the tool really got
+  }
+
+  // The blue marker: ink goes all the way round the bar at each Z the tip passes (a layout line; a drag paints a band).
+  // It cuts nothing, so no radius, load, heat, sound or score changes. Only while the tip touches the surface.
+  markStroke(from, to) {
+    const at = restOnSurface({ radii: this.radii, bore: this.bore, dz: DZ }, 'marker', { z: to.z, r: 0 });
+    if (to.r > at.r + .05) return { at: { z: to.z, r: to.r } }; // lifted off the bar: no ink
+    const [lo] = span(Math.min(from.z, to.z), HAND_TOOLS.marker.tip.w), [, hi] = span(Math.max(from.z, to.z), HAND_TOOLS.marker.tip.w);
+    let any = false;
+    for (let i = lo; i <= hi; i++) if (this.radii[i] > this.bore[i] + 1e-6 && !this.finish.mark[i]) { this.finish.mark[i] = 1; any = true; }
+    if (any) this.dirty = true;
+    return { at: { z: to.z, r: at.r } };
   }
 
   /* ---------- power feed and threading ---------- */
@@ -980,6 +997,7 @@ export class LatheEngine {
       this.knurl[i] = 0;
     }
     if (hi >= lo) {
+      this.finish.unmark(lo, hi);
       this.strain = .35 + c.pitch / 8; this.idle = 0; // coarser threads pull harder
       if (this.heated) this.showHeat(false);
       this.dirty = true;

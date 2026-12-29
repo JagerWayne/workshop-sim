@@ -194,7 +194,7 @@ export function selfCheck() {
   ok(ct.thin, 'thin wall not flagged');
 
   const F = bar(1.5, 0); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const keys = Object.keys(HAND_TOOLS);
+  const keys = Object.keys(HAND_TOOLS).filter(k => HAND_TOOLS[k].side !== 'mark'); // the marker cuts nothing (lathe.js markStroke)
   for (let k = 0; k < 300; k++) {
     const key = keys[Math.floor(rnd() * keys.length)];
     carve(F, key, { z: rnd() * 8, r: rnd() * 1.6 }, { z: rnd() * 8, r: rnd() * 1.6 }, { seconds: rnd(), wood: rnd() < .5 });
@@ -311,6 +311,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       <button type="button" data-tool="drill">Drill</button>
       <button type="button" data-tool="hollow">Hollow</button>
       <button type="button" data-tool="inscrape">Inside scraper</button>
+      <button type="button" data-tool="marker">Blue marker</button>
       <button type="button" data-sand aria-pressed="false">Sandpaper</button>
     </div>
     <div class="hp-sizes" role="group" aria-label="Size"></div>
@@ -330,6 +331,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   const drilling = () => mode !== 'sand' && tool === 'drill';
   const rmaxOf = st => Math.max(st.rmax || 0, .5) * 1.15;
   const clear = (st, p) => ({ z: p.z, r: restOnSurface(st, key(), p, angle).r });
+  const marking = () => mode !== 'sand' && HAND_TOOLS[tool].side === 'mark'; // the blue marker: draws, never cuts
   const turnable = () => mode !== 'sand' && HAND_TOOLS[tool].side === 'out';
   // the tool starts just clear of the material, keeping its place along the bar
   function park() {
@@ -351,9 +353,10 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   }
   function sync() {
     syncSizes();
-    for (const b of toolBtns) { const on = mode === 'tool' && b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    const onOrder = !getState().free; // an order's stock: only the blue marker is on the bench
+    for (const b of toolBtns) { const on = mode === 'tool' && b.dataset.tool === tool; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.disabled = onOrder && b.dataset.tool !== 'marker'; }
     const sand = mode === 'sand';
-    sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand));
+    sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand)); sandBtn.disabled = onOrder;
     for (const b of gritBtns) { const on = +b.dataset.grit === grit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     gritRow.hidden = !sand;
     turnRow.hidden = !turnable();
@@ -369,7 +372,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     if (text !== lastText) { lastText = text; readEl.textContent = text; }
     readEl.classList.toggle('warn', st.bore[ic] > 0 && wall < WALL_MIN - 1e-9);
     let h = mode === 'sand' ? `Sandpaper ${grit}: drag along the bar.` : `${HAND_TOOLS[tool].hint} Drag on the lathe; two fingers turn the view.`;
-    if (!st.spinning) h = 'Lathe stopped: place the tool, then press Run to cut.';
+    if (!st.spinning && !marking()) h = 'Lathe stopped: place the tool, then press Run to cut.';
     else if (caught) h = 'Catch: lift, then go in shallower.';
     else if (thinNote) h = 'Thin wall: under 1 mm.';
     if (h !== lastHint) { lastHint = h; hintEl.textContent = h; }
@@ -377,6 +380,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
   // One stroke piece. Drill: the tip feeds down from its current bottom, never by more than the drill can cut.
   function send(from, to, seconds) {
     const sand = mode === 'sand';
+    if (marking()) to = clear(getState(), to); // the pen sits on the bar, or lifted off it (no ink then)
     if (!sand && !drilling()) from = skipAir(getState(), tool, from, to, angle);
     const res = onStroke({ mode: sand ? 'sand' : 'tool', tool: sand ? undefined : tool, grit, from, to, seconds, angle });
     tip = res?.at ?? to; // the engine holds the feed back: carry on from where the tool is, not from the finger
@@ -387,7 +391,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     if (!shown) return null;
     const st = getState();
     if (pid !== null && target) {
-      if (!st.spinning) tip = drilling() ? { z: drillTip(st), r: 0 } : clear(st, target); // a still bar cannot be entered
+      if (!st.spinning && !marking()) tip = drilling() ? { z: drillTip(st), r: 0 } : clear(st, target); // a still bar cannot be entered (the marker can draw on it)
       else if (caught) {
         // a caught tool can still come straight out, but cannot travel along the bar until it is lifted
         if (!drilling() && mode !== 'sand' && pullsBack(tool, tip.r, target.r)) { target.z = tip.z; send(tip, { ...target }, dt); }
@@ -455,16 +459,18 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     const from = drilling() ? { z: drillTip(st), r: 0 } : { ...tip };
     const to = { z: clamp(from.z + d[0] * .05 * big, 0, st.len), r: drilling() ? 0 : clamp(from.r + d[1] * .02 * big, 0, rmaxOf(st)) };
     caught = false;
-    if (st.spinning) send(from, to, .2); else tip = drilling() ? from : clear(st, to);
+    if (st.spinning || marking()) send(from, to, .2); else tip = drilling() ? from : clear(st, to);
   }
   root.addEventListener('keydown', onKey);
   host.addEventListener('keydown', onKey);
 
   function setCutaway(on) { cutaway = on; onView(on); }
-  const inside = () => mode !== 'sand' && HAND_TOOLS[tool].side !== 'out';
+  const inside = () => mode !== 'sand' && (HAND_TOOLS[tool].side === 'in' || HAND_TOOLS[tool].side === 'drill');
   root.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || !root.contains(b)) return;
+    // on an order only the blue marker can be chosen
+    if (!getState().free && (b.hasAttribute('data-sand') || b.dataset.grit || (b.dataset.tool && b.dataset.tool !== 'marker'))) return;
     const wasInside = inside();
     if (b.dataset.tool) {
       if (b.dataset.tool !== tool || mode !== 'tool') angle = 0;   // a new tool starts square in the holder
@@ -507,5 +513,6 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
       park(); setCutaway(inside()); sync(); onReframe(inside());
     },
     isCurrent: (key, id) => tool === key && mode === 'tool' && (!id || sizeOf('hand', key) === id),
+    marking,
   };
 }

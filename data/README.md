@@ -290,26 +290,27 @@ The keys are `T1`, `T2` and `T3`, the names the G-code uses.
 
 ### Hand tools: `hand.<tool>`
 
-The hand tools in the Hand tools pad. The keys are `gouge`, `skew`, `parting`, `scraper`, `drill`, `hollow` and `inscrape`.
+The hand tools in the Hand tools pad. The keys are `gouge`, `skew`, `parting`, `scraper`, `drill`, `hollow`, `inscrape` and `marker`. `marker` is the blue marker: it draws on the bar and never cuts. On an order (not free stock) it is the only hand tool the pad allows.
 
 | Field | Unit / type | Allowed | Meaning |
 |---|---|---|---|
 | `hand.<tool>.key` | word | must match the object's key | The tool's id. Keep it the same as the key. |
 | `hand.<tool>.label` | text | any | The name on the pad. |
 | `hand.<tool>.hint` | text | any | The one-line help under the tool. |
-| `hand.<tool>.side` | word | `out`, `in` or `drill` | `out` cuts the outside, `in` cuts the bore, `drill` goes on the axis from the free end. |
-| `hand.<tool>.tip.w` | cm | more than 0 | Half the tip width along the bar (for `drill`: the radius). |
+| `hand.<tool>.side` | word | `out`, `in`, `drill` or `mark` | `out` cuts the outside, `in` cuts the bore, `drill` goes on the axis from the free end, `mark` draws on the outside with the marker (no cut, no load, no heat, no score). |
+| `hand.<tool>.color` | colour | `#rrggbb` | Only for `mark`: the ink's colour, on the bar and on the marker's 3D pen. Required for `mark`. |
+| `hand.<tool>.tip.w` | cm | more than 0 | Half the tip width along the bar (for `drill`: the radius). For the marker, half the pen's tip width (1, 3 and 5 mm are `0.05`, `0.15` and `0.25`). |
 | `hand.<tool>.tip.shape` | word | `round`, `bevel` or `flat` | The shape of the tip. |
 | `hand.<tool>.shank` | cm, optional | more than 0 | Reach of the bore, only for tools that go inside (`in`). |
-| `hand.<tool>.rate.wood` | cm per second | more than 0 | Radial cut speed in wood, while spinning. |
-| `hand.<tool>.rate.steel` | cm per second | more than 0 | Radial cut speed in steel, while spinning. |
-| `hand.<tool>.limit.wood` | cm | more than 0 | Deepest pass in wood before a catch. |
+| `hand.<tool>.rate.wood` | cm per second | more than 0 | Radial cut speed in wood, while spinning. Required for every cutting tool; not used by `mark`. |
+| `hand.<tool>.rate.steel` | cm per second | more than 0 | Radial cut speed in steel, while spinning. Required for every cutting tool; not used by `mark`. |
+| `hand.<tool>.limit.wood` | cm | more than 0 | Deepest pass in wood before a catch. Required for every cutting tool; not used by `mark`. |
 | `hand.<tool>.size` | id of the size the tool starts with | one of `sizes[].id` | `"5"` |
 | `hand.<tool>.sizes[].id` | the size's name, its width or drill diameter in mm | string | `"10"` |
 | `hand.<tool>.sizes[].w` | half width of the tip at this size (drill: radius), cm | > 0 | `0.5` |
 | `hand.<tool>.sizes[].limit.wood` | deepest pass in wood at this size, cm | > 0 | `0.09` |
 | `hand.<tool>.sizes[].limit.steel` | deepest pass in steel at this size, cm | > 0 | `0.022` |
-| `hand.<tool>.limit.steel` | cm | more than 0 | Deepest pass in steel before a catch. |
+| `hand.<tool>.limit.steel` | cm | more than 0 | Deepest pass in steel before a catch. Required for every cutting tool; not used by `mark`. |
 
 ### Hand tool models: `handModel`
 

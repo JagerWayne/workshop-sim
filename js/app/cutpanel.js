@@ -124,6 +124,7 @@ export function installCutPanel(app) {
     onPick(kind, key, id) {
       toolBox.close(); // first, so the camera is back before the pick moves it again
       if (kind === 'hand') {
+        if (!s.free && key !== 'marker') return app.toast('On an order only the blue marker is used. Free stock takes the other hand tools.', 'warn');
         app.handPad.choose(key, id);
         if (!s.handOn) app.openHand();
         return;

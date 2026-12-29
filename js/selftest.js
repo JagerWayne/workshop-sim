@@ -521,6 +521,27 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(cutOff && cutOff.min.y > 4 - .5 && Math.abs(cutOff.max.y - 8) < .02, `bored cut-off piece ${cutOff && [cutOff.min.y, cutOff.max.y]}`);
   lathe.reset();
   check(!lathe.bored() && lathe.finish.average() > .85, 'Reset did not clear the bore and finish');
+  // blue marker: ink on the bar and no cut. It changes no radius, bore or touched flag; sanding takes the ink off
+  // where it removes material; undo (a snapshot) brings the ink back; an old save without ink restores clean; Reset clears it.
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.rpm = 800;
+  const at = z => ({ z, r: 0 }), ink = (a, b) => { let n = 0; for (let i = Math.round(a / .01); i < Math.round(b / .01); i++) n += lathe.finish.mark[i]; return n; };
+  const inkBefore = lathe.snapshot();
+  lathe.handStroke({ mode: 'tool', tool: 'marker', from: at(2), to: at(5), seconds: .2 });
+  check(ink(2.5, 4.5) === 200 && ink(6, 7) === 0, `marker ink: ${ink(2.5, 4.5)} of 200 slices in the band, ${ink(6, 7)} outside it`);
+  check(lathe.radii.every((v, i) => v === inkBefore.radii[i]) && lathe.touched === inkBefore.touched && lathe.heat === inkBefore.heat, 'marking changed the part');
+  const inked = lathe.snapshot();
+  lathe.handStroke({ mode: 'sand', grit: 80, from: at(3), to: at(3.5), seconds: 5 });
+  check(lathe.radii[350] < 1.5 - 1e-6 && ink(3, 3.5) === 0 && ink(2.5, 2.7) === 20, `sanding did not take the ink off where it cut (${ink(3, 3.5)}, ${ink(2.5, 2.7)})`);
+  lathe.restore(inked);
+  check(ink(2.5, 4.5) === 200 && lathe.radii[350] === 1.5, 'undo of the sanding did not bring the ink back');
+  lathe.restore(inkBefore);
+  check(ink(0, 8) === 0, 'undo of the marking left ink');
+  lathe.restore(inked);
+  const oldSave = { ...inked }; delete oldSave.finMark;
+  lathe.restore(oldSave);
+  check(ink(0, 8) === 0, 'a save without marker ink did not restore clean');
+  lathe.restore(inked); lathe.reset();
+  check(ink(0, 8) === 0, 'Reset did not clear the marker ink');
   // realism and the stock materials. Off: steel and wood keep today's cut (no wear, no chatter), and each material's load
   // shows in the strain. On: the edge wears with the cut, Sharpen clears it, and the worn edge comes back with Undo.
   const rs = realismSelf(DATA.materials.stock, DATA.materials.wood);

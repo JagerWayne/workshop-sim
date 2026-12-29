@@ -22,6 +22,7 @@ export function validatePart(rec, { dz, orderIds, materials }) {
   if (!finite(e.len) || !finite(e.r) || e.len <= 0 || e.r <= 0) return 'stock size missing';
   const n = Math.round(e.len / dz);
   for (const k of ARRAYS) if (!isArr(e[k], n)) return `${k} is not ${n} slices`;
+  if (e.finMark !== undefined && !isArr(e.finMark, n)) return `marker ink is not ${n} slices`; // optional: a part saved before the marker has none
   if (e.bar !== null && !(Array.isArray(e.bar) && e.bar.length === n)) return `bar grid is not ${n} slices`;
   if (!finite(e.toolZ) || !finite(e.toolX) || !finite(e.angle) || !finite(e.heat) || !finite(e.offsetCm)) return 'tool position missing';
   const material = e.material !== undefined ? e.material : e.wood ? 'wood' : 'steel'; // an older record has only the wood flag
@@ -67,6 +68,7 @@ export function partSelf({ dz, orderIds, materials }) {
     [r => { r.engine.material = 'nylon'; }, 'a stock material that is not in materials.json'],
     [r => { r.engine.wear = { rough: NaN }; }, 'a NaN tool wear'],
     [r => { r.engine.wear = null; }, 'tool wear that is not an object'],
+    [r => { r.engine.finMark = new Uint8Array(n - 1); }, 'a short marker ink list'],
   ];
   for (const [edit, what] of bad) {
     const r = structuredClone(good);
@@ -77,6 +79,8 @@ export function partSelf({ dz, orderIds, materials }) {
   const old = structuredClone(good);
   delete old.engine.material; delete old.engine.wear; old.engine.wood = true;
   ok(validatePart(old, opts) === '', `older wood part refused: ${validatePart(old, opts)}`);
+  // a record saved before the blue marker existed has no marker ink
+  ok(validatePart(good, opts) === '' && good.engine.finMark === undefined, 'a part without marker ink refused');
   const free = structuredClone(good);
   free.kind = 'free'; free.orderId = 'free'; free.index = -1; free.free = { name: 'Bar', profile: [] }; free.engine.free = true;
   ok(validatePart(free, opts) === '', `free part refused: ${validatePart(free, opts)}`);

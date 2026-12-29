@@ -17,6 +17,7 @@ const MAT = {
   steel: new THREE.MeshStandardMaterial({ color: HM.steel, metalness: .85, roughness: .3 }),
   rest: new THREE.MeshStandardMaterial({ color: HM.rest, metalness: .3, roughness: .6 }),
   paper: new THREE.MeshStandardMaterial({ color: HM.paper, roughness: .95, side: THREE.DoubleSide }),
+  ink: new THREE.MeshStandardMaterial({ color: DATA.tools.hand.marker.color, roughness: .4 }), // the blue marker's body
 };
 // Fixed proportions, in cm (scaled by 1 / k like the rest). Blade = the cutting part; handle profile = [radius, fraction of length].
 const BLADE_L = .5, BLADE_H = .5, FERRULE_L = .35, FERRULE_R = .24, SHANK_R = .13, REST_TOP = -.3, REST_R = .12, SAND_W = .4;
@@ -66,7 +67,17 @@ function bake(parent, bk) {
     parent.add(m);
   }
 }
-const bucket = () => ({ wood: [], brass: [], steel: [], rest: [], paper: [] });
+const bucket = () => ({ wood: [], brass: [], steel: [], rest: [], paper: [], ink: [] });
+
+// The blue marker as a pen, standing on its tip at the origin and pointing up +Y. w = half tip width (view units).
+function pen(u, w) {
+  const TIP = .5 * u, R = Math.max(.2 * u, 1.3 * w), H = 2.4 * u;
+  const bk = bucket(), g = new THREE.Group();
+  bk.steel.push(new THREE.CylinderGeometry(w, 0, TIP, 12).translate(0, TIP / 2, 0));
+  bk.ink.push(new THREE.CylinderGeometry(R, R, H, 20).translate(0, TIP + H / 2, 0));
+  bake(g, bk);
+  return g;
+}
 
 // Sandpaper strip: an arc of the bar's front, unit radius and length, scaled to the bar and the strip width.
 const sandGeo = (() => {
@@ -89,6 +100,12 @@ function makeTool(key, u) {
   const T = HAND_TOOLS[key];
   const LB = BLADE_L * u, BH = BLADE_H * u, SR = SHANK_R * u, FR = FERRULE_R * u, FL = FERRULE_L * u;
   const HL = HM.handleLength * u, SL = HM.shankLength * u;
+
+  // Blue marker: stands on the surface at its tip; no rest, nothing to pivot.
+  if (key === 'marker') {
+    const p = pen(u, T.tip.w * u);
+    return { group: p, rest: false, place(s) { p.position.set(s.z, 0, s.r); } };
+  }
 
   // Outside tools: blade at the contact point; the shank pivots at the blade's back so it lies on the rest.
   if (['gouge', 'skew', 'parting', 'scraper'].includes(key)) {
@@ -177,6 +194,7 @@ export function buildHandTool(key, def) {
   const g = new THREE.Group();
   g.name = key;
   const w = def.tip.w, sr = def.shank ? .8 * def.shank : SHANK_R;
+  if (key === 'marker') { const p = pen(1, w); p.rotation.x = Math.PI / 2; g.add(p); return g; } // lies along +Z, tip at the origin, as the other hand tools
   if (key === 'drill') {
     // the drill is built along +X (as on the bar), then turned so its handle points to +Z
     const bk = bucket(), bitK = bucket(), ck = bucket(), bit = new THREE.Group(), chuck = new THREE.Group();
