@@ -2,18 +2,22 @@ import { paintMaterial, rectRadius } from './modelimport.js';
 import * as THREE from 'three';
 import { LEN, SLICES, BAR_R, K, DZ, setStock, tailSupport, CENTRE_R, LATHE_TOOLS, CHUCK_Z, CHUCK_BODY_R, CHUCK_JAW_R, CHUCK_OFF_R, KNURL_PRESS, KNURL_RPM, KNURL_DESIGNS, KNURL_PITCHES, THREAD_RPM, THREAD_DEPTH, POST, ANGLE_MAX, mm, setToolSize, sizeOf } from './config.js';
 import { scene, mesh, metal, overlay, swapGeo, heatMaterial, paint, emitSparks } from './scene.js';
-import { latheTarget } from './levels.js';
+import { latheTarget, latheBoreTarget } from './levels.js';
 import { heatColor } from './scoring.js';
 import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS } from './finish.js';
-import { carve, feedLimit, drillTip, drillState, setDrillState, HAND_TOOLS } from './handtools.js';
+import { carve, feedLimit, drillTip, drillState, setDrillState, HAND_TOOLS, WALL_MIN } from './handtools.js';
+import { drillCheck, drillCut, drillCutting, boreCheck, boreCut, topOf } from './holes.js';
 import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
 import { DATA, plain } from './data.js';
 
 const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0)
+// Tool kinds: outside (turning, facing, threads, knurls), drill (on the axis, from the free end) and boring (in the bore).
+const kindOf = t => (t.kind === 'drill' || t.kind === 'boring' ? t.kind : 'outside');
+const isInside = t => kindOf(t) !== 'outside';
 
 // Wood stock: a turning wood runs at lower speed, loads the tool far less, heats little and throws no sparks.
 export const WOOD = plain(DATA.materials.wood); // data/materials.json: turning speed, load, heat and grain
@@ -25,7 +29,7 @@ export const ENGINE_SAVED = ['radii', 'bore', 'pitch', 'threadDepth', 'knurl', '
   'touched', 'heat', 'free', 'wood'];
 const SCENE = 'drawn by the engine: rebuilt from the saved numbers';
 export const ENGINE_UNSAVED = {
-  targetRadii: 'the order\'s target, set by load()', tolerance: 'the order\'s tolerance, set by load()',
+  targetRadii: 'the order\'s target, set by load()', targetBore: 'the order\'s bore target, set by load()', tolerance: 'the order\'s tolerance, set by load()',
   section: 'stock identity, set by setStock()', model: 'stock identity, set by setStock()', paint: 'stock identity, set by setStock()',
   paintMat: 'stock identity, set by setStock()', supported: 'stock identity, set by setStock()', long: 'stock identity, set by setStock()',
   knurlDesign: 'the wheel\'s setting, not a cut', knurlPitch: 'the wheel\'s setting, not a cut',
@@ -280,6 +284,7 @@ export class LatheEngine {
   allocate() {
     this.radii = new Float32Array(SLICES);
     this.targetRadii = new Float32Array(SLICES);
+    this.targetBore = new Float32Array(SLICES); // inside diameter wanted, cm (0 = no hole)
     this.pitch = new Float32Array(SLICES);
     this.threadDepth = new Float32Array(SLICES);
     this.knurl = new Uint8Array(SLICES);
@@ -399,6 +404,31 @@ export class LatheEngine {
     const top = Math.min(LATHE_TOOLS[this.toolKey].maxRpm, this.wood ? WOOD.rpm : Infinity);
     return Math.max(100, Math.round(top * Math.min(1, 1.5 / BAR_R)));
   }
+  get insideTool() { return isInside(LATHE_TOOLS[this.toolKey]); }
+  // where the fitted tool waits when it is not cutting: outside tools clear of the bar; inside tools past the free end
+  park() {
+    const t = LATHE_TOOLS[this.toolKey], k = kindOf(t);
+    if (k === 'drill') { this.toolZ = LEN; this.toolX = 0; }
+    else if (k === 'boring') { this.toolZ = LEN + t.width * K / 2; this.toolX = BAR_R + .5 * K; }
+    else { this.toolZ = Math.max(LEN - .5 * K, LEN / 2); this.toolX = BAR_R + .5 * K; } // short bars start mid-length, clear of the jaws
+  }
+  // an inside tool is wholly past the free end, so it can leave the part
+  clearOfEnd() {
+    const t = LATHE_TOOLS[this.toolKey], k = kindOf(t), top = this.topZ();
+    if (k === 'drill') return this.toolZ >= top - 1e-9;
+    if (k === 'boring') return this.toolZ - t.width * K / 2 >= top - 1e-9;
+    return true;
+  }
+  // the top of the material: the free end, or the parting face of a parted bar
+  topZ() { return topOf(this.radii, DZ); }
+  holeStock() { return { radii: this.radii, bore: this.bore, dz: DZ }; }
+  // the lowest the boring bar's insert can feed: the bottom of the run of pilot slices from the top, plus half the insert.
+  // Below an undrilled face the floor is above the tool, so the feed does not move (it never enters the face)
+  boreFloor(t) {
+    let k = Math.round(this.topZ() / DZ);
+    while (k > 0 && this.bore[k - 1] >= t.block * K / 2 - 1e-6) k--;
+    return k * DZ + t.width * K / 2;
+  }
   // engine (real cm) -> view (native machine units)
   view(z, x) { return [z / K, x / K]; }
   // Mesh and collision use the same numbers from LATHE_TOOLS.
@@ -406,41 +436,51 @@ export class LatheEngine {
     const t = LATHE_TOOLS[this.toolKey];
     this.shape = shapeOf(t, this.angle);
     this.toolParts.rotation.y = this.angle * Math.PI / 180;
-    this.toolParts.position.z = this.shape.shift / K;
+    this.toolParts.position.z = isInside(t) ? 0 : this.shape.shift / K;
     // the tool's own materials are shared between tools (lathemodels.js), so only the nozzle's is let go
     for (const m of [...this.toolParts.children]) { m.traverse(o => o.geometry?.dispose()); if (m.userData.own) m.material.dispose(); this.toolParts.remove(m); }
     this.toolParts.add(buildLatheTool(this.toolKey, t));
-    const nozzle = mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts); // coolant nozzle
-    nozzle.position.set(0, .55, .45);
-    nozzle.userData.own = true;
+    if (!isInside(t)) { // the nozzle sits on the holder: not drawn for drill or boring bar
+      const nozzle = mesh(new THREE.CylinderGeometry(.05, .08, .6, 8), metal(0x2563eb), this.toolParts); // coolant nozzle
+      nozzle.position.set(0, .55, .45);
+      nozzle.userData.own = true;
+    }
   }
   // another size of a tool; the fitted one must still be clear of the part
   selectSize(key, id) {
     const old = sizeOf('lathe', key);
     if (id === old) return true;
     this.stopCycle();
+    const fitted = key === this.toolKey, inside = isInside(LATHE_TOOLS[key]);
+    const clear = fitted && inside ? this.clearOfEnd() : true; // before the size changes: the park spot is for the old size
     setToolSize('lathe', key, id);
-    if (key !== this.toolKey) return true;
-    if (this.overlaps(shapeOf(LATHE_TOOLS[key], this.angle), this.toolZ, this.toolX)) {
+    if (!fitted) return true;
+    const ok = inside ? clear : !this.overlaps(shapeOf(LATHE_TOOLS[key], this.angle), this.toolZ, this.toolX);
+    if (!ok) {
       setToolSize('lathe', key, old);
       this.hooks.toast('Back the tool away from the part before changing its size.');
       return false;
     }
+    if (inside) this.park(); // the parked spot depends on the size (the insert's half-width)
     this.buildTool();
     return true;
   }
   selectTool(k) {
     this.stopCycle();
-    const old = this.toolKey;
+    const old = this.toolKey, t = LATHE_TOOLS[k], was = kindOf(LATHE_TOOLS[old]), now = kindOf(t);
+    const no = msg => (this.hooks.toast(msg), false);
+    if (was !== 'outside' && !this.clearOfEnd()) return no('Back the tool out of the part before changing tools.');
+    if (now !== 'outside') { const rough = this.notRound(); if (rough) return no(`Drilling and boring need a round, centred part: ${rough}.`); }
+    const angle = t.kind ? 0 : this.angle, at = [this.toolZ, this.toolX]; // thread, knurl, drill and boring tools are held square
     this.toolKey = k;
-    const t = LATHE_TOOLS[k];
-    const angle = t.kind ? 0 : this.angle; // thread and knurl tools are held square
-    if (this.overlaps(shapeOf(t, angle), this.toolZ, this.toolX)) {
-      this.toolKey = old;
-      this.hooks.toast('Back the tool away from the part before changing tools.');
-      return false;
+    if (was !== 'outside' || now !== 'outside') this.park();
+    if (now === 'outside' && this.overlaps(shapeOf(t, angle), this.toolZ, this.toolX)) {
+      this.toolKey = old; [this.toolZ, this.toolX] = at;
+      return no('Back the tool away from the part before changing tools.');
     }
     this.angle = angle;
+    if (now !== 'outside') this.center = false; // the tailstock centre backs off for the drill and the boring bar
+    else if (was !== 'outside' && !this.bored()) this.center = this.supported; // back on the centre when nothing was bored
     this.buildTool();
     return true;
   }
@@ -449,7 +489,7 @@ export class LatheEngine {
     if (a === this.angle) return true;
     this.stopCycle();
     const no = msg => (this.hooks.toast(msg), false);
-    if (t.kind) return no('The thread and knurl tools are held square.');
+    if (t.kind) return no('This tool is held square.');
     if (this.overlaps(shapeOf(t, a), this.toolZ, this.toolX)) return no('Back the tool away from the part before turning the holder.');
     this.angle = a;
     this.buildTool();
@@ -478,6 +518,7 @@ export class LatheEngine {
   load(level) {
     this.tolerance = level.tolerance;
     this.targetRadii = latheTarget(level);
+    this.targetBore = latheBoreTarget(level);
     swapGeo(this.targetMesh, barGeo(this.targetRadii, { offset: .015, segments: 40 }));
     this.reset();
   }
@@ -495,6 +536,7 @@ export class LatheEngine {
   // a panel change is one undo step of its own (hooks.undoable, see js/app/undo.js)
   setOffset(cm) { return (this.hooks.undoable ?? (f => f()))(() => this.offsetStep(cm)); }
   offsetStep(cm) {
+    if (this.insideTool && cm) return this.hooks.toast('Take the drill or boring bar out before offsetting the part.');
     if (this.bored() && cm) return this.hooks.toast('A hollow part stays centred: the bore cannot follow an offset.');
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
     const d = this.offDir;
@@ -503,6 +545,7 @@ export class LatheEngine {
   // spindle held: the part turns to a whole angle. Degrees; the part must be centred and the spindle stopped.
   indexTo(deg) { return (this.hooks.undoable ?? (f => f()))(() => this.indexStep(deg)); }
   indexStep(deg) {
+    if (this.insideTool) return (this.hooks.toast('Take the drill or boring bar out before indexing the part.'), false);
     if (this.bored()) return (this.hooks.toast('A hollow part cannot be indexed: the bore would be lost.'), false);
     if (this.rpm > 0) return (this.hooks.toast('Stop the spindle before indexing the part.'), false);
     if (this.offsetCm) return (this.hooks.toast('Centre the part before indexing it.'), false);
@@ -563,16 +606,17 @@ export class LatheEngine {
   }
   reset() {
     this.offcut?.dispose(); this.offcut = null;
-    this.center = this.supported;
+    this.center = this.supported && !isInside(LATHE_TOOLS[this.toolKey]);
     this.parted = false;
     this.bar = null; this.shaped = false; this.indexed = false; this.indexRad = 0;
     this.offsetCm = 0; this.off = { e: 0, dir: 0 }; this.barGroup.position.set(0, 0, 0);
     this.updateJaws();
     this.stockMesh.rotation.z = -Math.PI / 2;
     this.radii.fill(BAR_R);
+    setDrillState(this.radii, null); // a hole drilled by hand or by the drill is gone with the bore
     this.pitch.fill(0); this.threadDepth.fill(0); this.knurl.fill(0);
     this.bore.fill(0); this.finish.reset();
-    this.toolZ = Math.max(LEN - .5 * K, LEN / 2); this.toolX = BAR_R + .5 * K; // short bars start mid-length, clear of the jaws
+    this.park(); // short bars start mid-length, clear of the jaws
     this.crashes = 0; this.crashed = false;
     this.heat = 0; this.idle = 0;
     this.stopZ = 0; this.feed = null; this.cycle = null;
@@ -643,7 +687,9 @@ export class LatheEngine {
   }
   // Why the tool may not be at (z, x), or null. A blocked move never happens, so the tool cannot clip the part.
   blocker(z, x) {
-    const t = LATHE_TOOLS[this.toolKey];
+    const t = LATHE_TOOLS[this.toolKey], kind = kindOf(t);
+    if (kind === 'drill') return this.drillBlocker(z);
+    if (kind === 'boring') return this.boringBlocker(z, x);
     if (this.hitsChuck(this.shape, z, x)) return { why: 'tool hit the chuck' };
     if (this.hitsCentre(this.shape, z, x)) return { why: 'tool hit the tailstock centre' };
     let depth = 0;
@@ -662,17 +708,58 @@ export class LatheEngine {
       : '';
     return why ? { why } : { depth };
   }
+  // the drill: on the axis (radius 0), its tip at z; the spindle must turn, and the flutes stop at the depth limit
+  // Only a cut needs the spindle: retracting or moving in air is allowed when stopped.
+  drillBlocker(z) {
+    const t = LATHE_TOOLS[this.toolKey], dr = t.width * K / 2, st = this.holeStock();
+    const c = drillCheck(st, z, dr, { reach: t.reach * K, wallMin: WALL_MIN });
+    if (c.why) return c;
+    if (!drillCutting(st, z, dr)) return { depth: 0 };
+    if (!(this.rpm > 50)) return { why: 'the drill needs the spindle running' };
+    const rough = this.notRound();
+    return rough ? { why: `drilling needs a round, centred part: ${rough}` } : { depth: 0 };
+  }
+  // the boring bar: its insert at radius x and centred on z; depth, pilot and wall rules are in holes.js
+  boringBlocker(z, x) {
+    const t = LATHE_TOOLS[this.toolKey];
+    const c = boreCheck(this.holeStock(), z, x, { w: t.width * K, tip: t.reach * K, bar: t.block * K, maxDoc: t.maxDoc, wallMin: WALL_MIN });
+    if (c.why || !(c.depth > 0)) return c;                          // in air or in the bore: no cut, so the spindle may be stopped
+    if (!(this.rpm > 50)) return { why: 'the boring bar needs the spindle running' };
+    const rough = this.notRound();
+    return rough ? { why: `boring needs a round, centred part: ${rough}` } : c;
+  }
+  // one substep of the drill or the boring bar: opens the bore and makes the same sound, heat and chips as a cut
+  insideStep(kind, t, dist, hit) {
+    this.crashed = false;
+    const st = this.holeStock();
+    let r;
+    if (kind === 'drill') r = drillCut(st, this.toolZ, t.width * K / 2);
+    else r = boreCut(st, this.toolZ, this.toolX, t.width * K);
+    if (!(r.removed > 0)) return;
+    const load = kind === 'drill' ? .5 * r.removed / Math.max(dist, DZ) / (Math.PI * (t.width * K / 2) ** 2) : hit.depth / t.maxDoc;
+    this.touched = true; this.shaped = true; this.dirty = true;
+    if (this.heated) this.showHeat(false);
+    this.finish.toolMarks(r.lo, r.hi, load, true);
+    this.strainTo(load * Math.max(1, this.rpm / t.maxRpm));
+    this.hooks.sound('cut');
+    const [vz, vx] = this.view(this.toolZ, this.toolX);
+    this.hooks.chips(vz, vx, Math.max(hit.depth ?? 0, .02), dist, !this.coolant, this.wood);
+    if (!this.wood) emitSparks(this.group.position.x + vz, 0, vx, this.coolant ? 1 : 3, 0xfbbf24);
+    this.heat += dist * (this.rpm / 1000) * (.2 + load) * (this.coolant ? .03 : .12) * Math.min(1, 8 / LEN) * (this.wood ? WOOD.heat : 1);
+    if (this.heat >= 1) { this.heat = .6; this.crashed = false; this.feed = null; this.crash('tool overheated. Turn coolant on, or slow down'); }
+  }
   // Sweeps in small substeps. Returns false if something stopped the tool short.
   move(dz, dx) {
-    const t = LATHE_TOOLS[this.toolKey];
+    const t = LATHE_TOOLS[this.toolKey], kind = kindOf(t);
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(dz), Math.abs(dx)) / (DZ * K)));
     for (let s = 0; s < n; s++) {
       const z = Math.max(-.5 * K, Math.min(LEN + .6 * K, this.toolZ + dz / n));
-      const x = Math.max(0, Math.min(BAR_R + .7 * K, this.toolX + dx / n));
+      const x = kind === 'drill' ? 0 : Math.max(0, Math.min(BAR_R + .7 * K, this.toolX + dx / n));
       const hit = this.blocker(z, x);
       if (hit.why) { this.crash(hit.why); return false; }
       const dist = Math.hypot(z - this.toolZ, x - this.toolX);
       this.toolZ = z; this.toolX = x;
+      if (kind !== 'outside') { this.insideStep(kind, t, dist, hit); continue; }
       const marked = t.kind === 'knurl' && this.rpm > 50 && this.press(x);
       if (hit.depth && t.kind !== 'knurl') this.cut(x, t, hit.depth, dist);
       // severed: diameter 0, or (bored) the groove has reached the bore under the edge
@@ -913,6 +1000,13 @@ export class LatheEngine {
     this.liner.castShadow = false;
   }
 
+  // heat colour of one shell vertex: the bore wall is judged against the bore target, the outside against the radii target
+  shellHeat(x, y, z) {
+    const i = Math.min(SLICES - 1, Math.max(0, Math.floor(y / DZ))), rr = Math.hypot(x, z);
+    return Math.abs(rr - this.bore[i]) < Math.abs(rr - this.radii[i])
+      ? heatColor(this.bore[i], this.targetBore[i], this.tolerance)
+      : heatColor(this.radii[i], this.targetRadii[i], this.tolerance);
+  }
   rebuild() {
     this.lineBore();
     this.finSteel.update(); this.finWood.update(); // the finish texture follows the cuts
@@ -926,6 +1020,7 @@ export class LatheEngine {
     }
     if (this.bored()) { // hollow: the shell, with the see-inside wedge when asked for
       swapGeo(this.stockMesh, shellGeometry(this.radii, this.bore, { dz: DZ, segments: 96, cut: this.cutaway ? Math.PI : 0 }));
+      if (this.heated) { const p = this.stockMesh.geometry.attributes.position; paint(this.stockMesh.geometry, v => this.shellHeat(p.getX(v), p.getY(v), p.getZ(v))); }
       this.woodAxis('y');
       for (const m of [...this.knurls.children]) { m.geometry.dispose(); this.knurls.remove(m); }
       this.finSteel.update(); this.finWood.update();
@@ -963,8 +1058,12 @@ export class LatheEngine {
     if (this.cycle) this.rpm > 50 ? this.runThread(dt) : this.stopCycle();
     if (this.feed) {
       // furthest toward the chuck that the turned tool can go at this X
-      const reach = Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, this.chuckEnv() * K - this.toolX)));
-      const stop = Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach + 1e-3); // a hair clear: the chuck test refuses touching
+      const ft = LATHE_TOOLS[this.toolKey], fk = kindOf(ft);
+      const reach = fk === 'outside' ? Math.min(...[this.shape.edge, ...this.shape.holders].map(poly => lowest(poly, 1, this.chuckEnv() * K - this.toolX))) : 0;
+      // inside tools feed to their own limit (the flute depth, or the bore's pilot end) and never into the part
+      const stop = fk === 'drill' ? Math.max(this.stopZ, this.topZ() - ft.reach * K + 1e-4)
+        : fk === 'boring' ? Math.min(this.toolZ, Math.max(this.stopZ, this.boreFloor(ft)))
+          : Math.max(this.stopZ, -.5 * K, CHUCK_Z * K - reach + 1e-3); // a hair clear: the chuck test refuses touching
       const left = stop - this.toolZ, travel = this.feed.rate / 10 * this.rpm / 60 * dt * K; // long bars feed K times faster in engine cm
       const ok = this.move(Math.sign(left) * Math.min(Math.abs(left), travel), 0);
       if (!ok || this.rpm <= 50 || Math.abs(stop - this.toolZ) < 1e-4) this.feed = null;

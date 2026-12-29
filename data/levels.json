@@ -96,6 +96,15 @@
       ],
       "features": [{ "type": "thread", "z0": 4.5, "z1": 8, "pitch": 2 }],
       "mustFail": [[2.5, 8]]
+    },
+    {
+      "id": "lathe-bushing", "name": "Flanged Bushing", "machine": "lathe", "tolerance": 0.04, "payout": 650,
+      "profile": [
+        { "z0": 0, "z1": 2, "r0": 1.4, "r1": 1.4 },
+        { "z0": 2, "z1": 8, "r0": 1.2, "r1": 1.2 }
+      ],
+      "bore": { "z0": 2.5, "r": 0.65 },
+      "mustFail": [[2, 8]]
     }
   ]
 }

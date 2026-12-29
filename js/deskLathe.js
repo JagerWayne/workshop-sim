@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { POST, ANGLE_MAX, LEN, K } from './config.js';
+import { createTailDrill } from './boremodels.js';
 
 const MAT = {
   paint: new THREE.MeshStandardMaterial({ color: 0xf2c12e, metalness: .2, roughness: .5 }),  // machine yellow, the reference colour
@@ -163,9 +164,11 @@ export function createDeskLathe(group, supported = false) {
   put(ST, 'cast', rbox(1.6, 2.5, 1.8, TX + .8, -1.95, 0, .2));           // base, y -3.2..-.7
   put(ST, 'paint', cyl(.8, .8, 1.6, TX + .8, 0, 0, 'x'));               // barrel, axis on the spindle line
   put(ST, 'steel', cyl(.42, .42, .9 + e, L + 3.05 - e / 2, 0, 0, 'x'));             // quill, L+2.6..L+3.5
-  put(ST, 'brass', cyl(0, .38, .4, L + 2.4 - e, 0, 0, 'x'));                // live centre, tip at L+2.2
+  const CT = bk(); put(CT, 'brass', cyl(0, .38, .4, L + 2.4 - e, 0, 0, 'x')); // live centre: own group, off when a drill or boring bar is in use
   wheelParts(ST, .5, TX + 1.9, 0, 0, true);
   bake(root, ST, true);
+  const centre = new THREE.Group(); root.add(centre); bake(centre, CT, true);
+  const tail = createTailDrill(root);
 
   // the lead screw turns with the spindle; it sits under the saddle on the front brackets
   const lead = new THREE.Group();
@@ -238,6 +241,8 @@ export function createDeskLathe(group, supported = false) {
     },
     setLamp(on) { lampGroup.visible = on; },
     tubeCentre: LED,
+    // the tailstock: the live centre shows unless a drill or boring bar is in use; a drill (mm) rides on the axis at z
+    setTail(centreOn, drillMm, z) { centre.visible = centreOn; tail.set(drillMm, z); },
     // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put
     update(z, x, spin, hidePost, angle = 0, shift = 0) {
       const cz = Math.max(-.5, z + POST * Math.sin(angle));

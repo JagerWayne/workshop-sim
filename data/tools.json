@@ -15,7 +15,9 @@
       "$noseRadius": "Optional: builds a round-nose outline of this radius (cm) from the tip, and the reach sets its height. Replaces edge.",
       "noseRadius": 0.3, "size": "R3", "sizes": [{"id": "R1.5", "width": 0.3, "noseRadius": 0.15, "maxDoc": 0.15}, {"id": "R3"}, {"id": "R5", "width": 1.0, "noseRadius": 0.5, "reach": 0.6, "maxDoc": 0.35}] },
     "thread": { "name": "THREAD", "width": 0.12, "maxDoc": 0.1, "reach": 0.9, "block": 0.5, "rpm": 300, "maxRpm": 500, "color": "#e879f9", "desc": "60 degree threading insert", "kind": "thread" },
-    "knurl": { "name": "KNURL", "width": 0.8, "maxDoc": 0.03, "reach": 0.6, "block": 0.5, "rpm": 200, "maxRpm": 400, "color": "#cbd5e1", "desc": "Diamond knurling wheel", "kind": "knurl", "size": "8", "sizes": [{"id": "5", "width": 0.5}, {"id": "8"}, {"id": "12", "width": 1.2}] }
+    "knurl": { "name": "KNURL", "width": 0.8, "maxDoc": 0.03, "reach": 0.6, "block": 0.5, "rpm": 200, "maxRpm": 400, "color": "#cbd5e1", "desc": "Diamond knurling wheel", "kind": "knurl", "size": "8", "sizes": [{"id": "5", "width": 0.5}, {"id": "8"}, {"id": "12", "width": 1.2}] },
+    "drill": { "name": "DRILL", "kind": "drill", "width": 0.8, "maxDoc": 0.5, "reach": 4, "block": 0.6, "rpm": 300, "maxRpm": 500, "color": "#fb923c", "desc": "Twist drill in the tailstock chuck, on the axis", "size": "12", "sizes": [{"id": "6", "width": 0.6, "reach": 3}, {"id": "8"}, {"id": "12", "width": 1.2, "reach": 6}, {"id": "16", "width": 1.6, "reach": 8}] },
+    "boring": { "name": "BORING", "kind": "boring", "width": 0.3, "maxDoc": 0.1, "reach": 0.3, "block": 0.6, "rpm": 400, "maxRpm": 800, "color": "#94a3b8", "desc": "Boring bar with a square insert, in the tool post, through the free end", "size": "3", "sizes": [{"id": "2", "width": 0.2, "reach": 0.2, "maxDoc": 0.07}, {"id": "3"}, {"id": "4", "width": 0.4, "reach": 0.4, "maxDoc": 0.13}] }
   },
   "mill": {
     "$about": "Mill cutters by name (the G-code T1, T2, T3). r = cutter radius and maxDoc = deepest cut, both cm.",

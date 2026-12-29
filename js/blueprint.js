@@ -27,9 +27,10 @@ function lathe(level) {
     return `<rect x="${f.z0 * S}" y="${-h}" width="${(f.z1 - f.z0) * S}" height="${2 * h}" fill="#fbbf2433" stroke="#fbbf24" stroke-dasharray="4 3"/>
       <text x="${(f.z0 + f.z1) / 2 * S}" y="4" font-weight="700">${name} ${+mm(f.z0, 1)}–${+mm(f.z1, 1)}</text>`;
   }).join('');
+  const bore = level.bore ? `<line x1="${level.bore.z0 * S}" x2="${LEN * S}" y1="${-level.bore.r * S}" y2="${-level.bore.r * S}" stroke="#fbbf24" stroke-dasharray="4 3"/><line x1="${level.bore.z0 * S}" x2="${LEN * S}" y1="${level.bore.r * S}" y2="${level.bore.r * S}" stroke="#fbbf24" stroke-dasharray="4 3"/><text x="${(level.bore.z0 + LEN) / 2 * S}" y="${-level.bore.r * S - 6}">bore Ø${mm(level.bore.r * 2, 1)} from Z${mm(level.bore.z0, 1)}</text>` : '';
   return `<svg viewBox="-20 -120 520 270" fill="#e2e8f0" font-size="11" text-anchor="middle">
     <polygon points="${[...side(1), ...side(-1).reverse()].join(' ')}" fill="#38bdf822" stroke="#7dd3fc" stroke-width="2"/>
-    <line x1="-15" x2="${LEN * S + 15}" stroke="#fbbf24" stroke-dasharray="10 4"/>${features}${labels}
+    <line x1="-15" x2="${LEN * S + 15}" stroke="#fbbf24" stroke-dasharray="10 4"/>${features}${labels}${bore}
     <text x="${LEN * S / 2}" y="140">All sizes in mm. Overall ${mm(LEN, 0)} mm (${LEN} cm). Z0 at the chuck end.</text></svg>`;
 }
 

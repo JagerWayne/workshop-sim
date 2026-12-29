@@ -23,7 +23,10 @@ export function installCutPanel(app) {
   $('#angle-up').onclick = () => turnHolder(lathe.angle + 5);
   const toolKeys = Object.keys(LATHE_TOOLS);
   for (const k of toolKeys) {
-    const b = button($('#tools'), LATHE_TOOLS[k].name, () => { if (lathe.selectTool(k)) { select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); showSizes(); toolSpeed(); } });
+    const b = button($('#tools'), LATHE_TOOLS[k].name, () => {
+      const centre = lathe.center;
+      if (lathe.selectTool(k)) { if (lathe.center !== centre) app.rebuildMachine(); select($('#tools'), b); $('#thread-tools').hidden = k !== 'thread'; showAngle(); showSizes(); toolSpeed(); }
+    });
     b.append(document.createElement('small'));
   }
   select($('#tools'), $('#tools').firstChild);
@@ -35,10 +38,11 @@ export function installCutPanel(app) {
     [...$('#tools').children].forEach((b, i) => {
       const t = LATHE_TOOLS[toolKeys[i]];
       b.title = `${t.desc}: ${mm(t.width * K)} mm wide, max depth ${mm(t.maxDoc)} mm`;
-      b.lastChild.textContent = `${+mm(t.maxDoc, 1)} mm`;
+      // drill and boring: the size you picked (the same number as the size buttons); other tools: the deepest cut
+      b.lastChild.textContent = t.kind === 'drill' || t.kind === 'boring' ? `${+mm(t.width * K, 1)} mm` : `${+mm(t.maxDoc, 1)} mm`;
     });
     $('#size-title').hidden = !ids.length;
-    $('#size-title').textContent = LATHE_TOOLS[key].noseRadius ? 'Nose radius (mm)' : K > 1 ? 'Cutting width on this bar (mm)' : 'Cutting width (mm)';
+    $('#size-title').textContent = LATHE_TOOLS[key].noseRadius ? 'Nose radius (mm)' : LATHE_TOOLS[key].kind === 'drill' ? 'Drill diameter (mm)' : LATHE_TOOLS[key].kind === 'boring' ? 'Boring insert (mm)' : K > 1 ? 'Cutting width on this bar (mm)' : 'Cutting width (mm)';
     $('#tool-sizes').textContent = '';
     for (const id of ids) button($('#tool-sizes'), sizeText(key, id), () => app.pickSize(key, id)).dataset.v = id;
     select($('#tool-sizes'), $('#tool-sizes').querySelector(`[data-v="${sizeOf('lathe', key)}"]`));
@@ -130,7 +134,15 @@ export function installCutPanel(app) {
   const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level: app.level, onAxis: () => app.lever?.release() });
   app.lever = createLever({ el: $('#lever'), lathe, axis: () => panel.axis, toast: msg => app.toast(msg), onEngage: () => app.beginUndo() });
   // the control screen's own switches: tool, spindle, coolant, feed and reset run the Cut tab's controls
-  const cycleTool = () => { const keys = Object.keys(LATHE_TOOLS); $('#tools').children[(keys.indexOf(lathe.toolKey) + 1) % keys.length].click(); };
+  // the next tool that the lathe accepts (a tool may be refused: the one in the way, or a part that cannot take it)
+  const cycleTool = () => {
+    const keys = Object.keys(LATHE_TOOLS), at = keys.indexOf(lathe.toolKey);
+    for (let i = 1; i <= keys.length; i++) {
+      const before = lathe.toolKey;
+      $('#tools').children[(at + i) % keys.length].click();
+      if (lathe.toolKey !== before) break;
+    }
+  };
   $('#p-tool').onclick = cycleTool;
   $('#p-rpm-down').onclick = () => nudgeRpm(-10);
   $('#p-rpm-up').onclick = () => nudgeRpm(10);

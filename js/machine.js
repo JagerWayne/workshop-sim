@@ -3,6 +3,7 @@
 // The chuck, stock and cutting tool are drawn by lathe.js and are not repeated here.
 import * as THREE from 'three';
 import { POST, ANGLE_MAX, LEN, K } from './config.js';
+import { createTailDrill } from './boremodels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MAT = {
@@ -86,7 +87,7 @@ export function createMachine(group, supported = false) {
   put(S, 'paint', box(2.6, 3.9, 2.2, 12.3 + d, -.95, 0));
   put(S, 'black', cyl(.06, .06, .9, 12.3 + d, 1.06, 0, 'x'));      // clamp lever
   put(S, 'steel', cyl(.45, .45, .6 + e, 10.7 + d - e / 2, 0, 0, 'x'));         // quill
-  put(S, 'steel', cyl(0, .4, .4, 10.2 + d - e, 0, 0, 'x'));            // live centre
+  const CT = bucket(); put(CT, 'steel', cyl(0, .4, .4, 10.2 + d - e, 0, 0, 'x')); // live centre: own group, off when a drill or boring bar is in use
   put(S, 'black', ring(.75, .06, 13.9 + d, 0, 0, 'x'));
   put(S, 'black', cyl(.18, .18, .25, 13.75 + d, 0, 0, 'x'));
   put(S, 'brass', cyl(.05, .05, 1.5, 13.9 + d, 0, 0, 'y'));
@@ -103,6 +104,8 @@ export function createMachine(group, supported = false) {
   put(S, 'steel', box(.05, .6, 1, -1.475, -3.75, 3.7));
   put(S, 'steel', box(.05, .6, 1, 12.475 + d, -3.75, 3.7));
   bake(root, S, false);
+  const centre = new THREE.Group(); root.add(centre); bake(centre, CT, false);
+  const tail = createTailDrill(root);
 
   /* ---------- lead screw (turns with spin) ---------- */
   const lead = new THREE.Group();
@@ -186,6 +189,8 @@ export function createMachine(group, supported = false) {
     dispose() { group.remove(root); root.traverse(o => o.geometry?.dispose()); dial.material.map.dispose(); },
     setLamp(on) { fixture.visible = on; },
     tubeCentre: [xc, yT - .2, zT], // for the scene light; xc in group units
+    // the tailstock: the live centre shows unless a drill or boring bar is in use; a drill (mm) rides on the axis at z
+    setTail(centreOn, drillMm, z) { centre.visible = centreOn; tail.set(drillMm, z); },
     // angle (radians) swivels the holder about the post axis; the carriage moves so the tip stays put
     update(z, x, spin, hidePost, angle = 0, shift = 0) {
       const cz = Math.max(-.5, z + POST * Math.sin(angle));

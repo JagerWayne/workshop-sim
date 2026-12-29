@@ -28,7 +28,9 @@ export function installLoop(app) {
     }
     if (isLathe()) {
       const [vz, vx] = lathe.view(lathe.toolZ, lathe.toolX);
-      s.machine.update(vz, vx, lathe.stockPivot.rotation.x, s.measuring || s.handOn, lathe.angle * Math.PI / 180, lathe.shape.shift / K);
+      // a drill or boring bar is held on the axis, not in the post: the post is hidden and the holder is not shifted
+      s.machine.update(vz, vx, lathe.stockPivot.rotation.x, s.measuring || s.handOn || lathe.insideTool, lathe.angle * Math.PI / 180, lathe.insideTool ? 0 : lathe.shape.shift / K);
+      s.machine.setTail(lathe.center, lathe.toolKey === 'drill' ? LATHE_TOOLS.drill.width * 10 : 0, vz);
       app.swarf.step(dt);
       lathe.toolParts.visible = !s.measuring && !s.handOn; // by hand, the machine's own tool is put away
       app.handFrame(dt);

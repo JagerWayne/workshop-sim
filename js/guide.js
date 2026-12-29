@@ -1,5 +1,5 @@
 // Turns an order into steps the player can follow. `done` reads the live part, `setup` presets the controls.
-import { LEN, SLICES, BAR_R, K, LATHE_TOOLS } from './config.js';
+import { LEN, SLICES, BAR_R, K, LATHE_TOOLS, toolAt, sizeIds } from './config.js';
 import { latheTarget } from './levels.js';
 
 const d = r => +(r * 20).toFixed(1); // radius in cm -> diameter in mm
@@ -38,6 +38,16 @@ export function guideSteps(level, lathe) {
           text: `1 Z TO ${z(f.z1 - edge)}\n2 X- IN 0.1 STEPS\n  UNTIL Ø${+(dia - .4).toFixed(1)}\n3 Z- TO ${z(f.z0 + edge)}\n4 X+ OUT` }
       : { title: `M${dia}X${f.pitch}`, setup: { tool: 'thread', pitch: f.pitch }, done: () => lathe.has(f),
           text: `1 X TO Ø${dia + 2}\n2 Z TO ${z(f.z0)}\n3 FEED MENU:\n  SET STOP HERE\n4 Z+ TO ${z(Math.min(f.z1 + .2, LEN + .2))}\n5 START THREAD\nWAIT FOR 5 PASSES` });
+  }
+  if (level.bore) { // the hole: drill it from the free end with the largest drill that fits inside the finished bore, then bore it
+    const { z0, r } = level.bore, drill = Math.max(...sizeIds('lathe', 'drill').map(id => toolAt('lathe', 'drill', id).width).filter(w => w < 2 * r - 1e-9)) / 2;
+    const inside = i => i >= Math.floor(z0 / LEN * SLICES);
+    const every = ok => () => { for (let i = 0; i < SLICES; i++) if (inside(i) && !ok(lathe.bore[i])) return false; return true; };
+    const half = LATHE_TOOLS.boring.width * K / 2; // the insert's centre stops half an insert past the bore's start
+    steps.push({ title: `DRILL Ø${d(drill)}`, setup: { tool: 'drill' }, done: every(b => b >= drill - tol),
+      text: `1 SPINDLE ON\n2 Z TO THE FREE END\n3 FEED MENU:\n  SET STOP AT Z${z(z0)}\n4 FEED ON, WAIT AT THE STOP\n5 Z+ BACK OUT` });
+    steps.push({ title: `BORE Ø${d(r)}`, setup: { tool: 'boring' }, done: every(b => Math.abs(b - r) <= tol),
+      text: `1 SPINDLE ON\n2 Z TO THE FREE END\n3 X+ 0.5 MM A PASS\n4 Z- TO Z${z(z0 + half)}\n5 Z+ TO THE FREE END\nREPEAT 3-5 TO Ø${d(r)} EXACT` });
   }
   steps.push({ title: 'SUBMIT', text: `CHECK Ø IN MEASURE\nWITHIN ${+(tol * 10).toFixed(2)} MM\nTHEN SUBMIT PART` });
   return steps;

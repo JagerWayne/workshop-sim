@@ -91,6 +91,9 @@ The orders the player can pick, and which machines are switched on.
 | `levels[].features[].z1` | cm | any number | Where the feature ends. |
 | `levels[].features[].pitch` | mm, optional | more than 0 | The thread pitch the feature needs. Leave it out for a knurl. |
 | `levels[].mustFail` | list of `[z0, z1]` pairs, optional (lathe) | each pair has two numbers (cm) | Each pair is a stretch of the bar that the self-test expects to be cut. A bar left uncut in that stretch must fail the order. It stops an order from passing with an uncut bar. |
+| `levels[].bore` | object, optional (lathe) | `z0` and `r` as below | A hole the part must have: the inside of the bar, from `bore.z0` to the free end, at radius `bore.r`. The mean error over the hole must be within `tolerance` too, so a part without the hole fails. The wall left, `profile` radius minus `bore.r`, must be at least 0.1 cm (checked by the loader). Drilled and bored with the drill and the boring bar. |
+| `levels[].bore.z0` | cm | 0 or more, less than the bar length | Where the hole starts, measured from the chuck end. |
+| `levels[].bore.r` | cm | more than 0 | Radius of the finished hole. `0.65` = 13 mm across. |
 
 Example (a lathe order and a mill order):
 
@@ -261,7 +264,7 @@ The keys are `rough`, `finish`, `groove`, `flat`, `angled`, `round`, `thread`, `
 | `lathe.<tool>.sizes[].maxDoc` | deepest cut at this size, cm | > 0 | `0.55` |
 | `lathe.<tool>.sizes[].noseRadius` | nose radius at this size, cm | > 0 | `0.5` |
 | `lathe.<tool>.sizes[].reach` | tip to holder at this size, cm | > 0 | `0.6` |
-| `lathe.<tool>.kind` | word, optional | `thread` or `knurl` | Marks the special tools that run a cycle (threading or knurling). |
+| `lathe.<tool>.kind` | word, optional | `thread`, `knurl`, `drill` or `boring` | Marks the special tools. `thread` and `knurl` run a cycle. `drill`: a twist drill on the axis, fed from the free end; `width` is its diameter, `reach` the flute length (the deepest it can go). `boring`: a boring bar in the tool post, reached in through the free end; `block` is the bar diameter (the hole must be at least half of it), and `width` and `reach` are the square insert. The drill and boring bar need a round, centred part and back the tailstock centre off. |
 
 ### Mill cutters: `mill.<cutter>`
 

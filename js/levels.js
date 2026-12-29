@@ -1,5 +1,6 @@
 // Loads data/levels.json, validates it, and builds targets and presets from the data.
 import { LEN, SLICES, BAR_R, MIN_R, SIZE, RES, TOP, SAFE, FLOOR, MILL_TOOLS, PITCHES } from './config.js';
+import { WALL_MIN } from './handtools.js';
 import { makeMove, cutHeights } from './paths.js';
 import { DATA } from './data.js';
 
@@ -23,6 +24,11 @@ function validate(l) {
     }
     need(Math.abs(z - LEN) < 1e-9, `profile must end at z=${LEN}`);
     for (const f of l.features ?? []) need(f.z0 >= 0 && f.z1 > f.z0 && f.z1 <= LEN && (f.type === 'knurl' || f.type === 'thread' && PITCHES.includes(f.pitch)), 'bad feature');
+    if (l.bore) {
+      need(l.bore.z0 >= 0 && l.bore.z0 < LEN && l.bore.r > 0, 'bore needs z0 from 0 to the bar length, and r above 0');
+      const wall = Math.min(...l.profile.filter(s => s.z1 > l.bore.z0).flatMap(s => [s.r0, s.r1]));
+      need(l.bore.r + WALL_MIN <= wall + 1e-9, `bore radius ${l.bore.r} leaves a wall thinner than ${WALL_MIN}`);
+    }
     return;
   }
   need(l.machine === 'mill' && l.ops?.length, 'needs machine "lathe" or "mill" with ops');
@@ -73,3 +79,5 @@ export function radiusAt(level, z) {
   return s.r0 + (s.r1 - s.r0) * t;
 }
 export const latheTarget = level => Float32Array.from({ length: SLICES }, (_, i) => radiusAt(level, (i + .5) * LEN / SLICES));
+// the inside radius wanted per slice (cm): the bore runs from bore.z0 to the free end; 0 where there is no hole
+export const latheBoreTarget = level => Float32Array.from({ length: SLICES }, (_, i) => (level.bore && (i + .5) * LEN / SLICES >= level.bore.z0 ? level.bore.r : 0));

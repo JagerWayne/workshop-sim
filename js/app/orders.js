@@ -86,9 +86,9 @@ export function installOrders(app) {
     const [actual, target] = isLathe() ? [lathe.radii, lathe.targetRadii] : [mill.heights, mill.targetHeights];
     const missing = isLathe() ? (l.features ?? []).filter(f => !lathe.has(f)) : [];
     if (isLathe()) { lathe.stopCycle(); app.lever.release(); }
-    const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && s.assisted, missing });
+    const res = evaluate(l, actual, target, { crashes: e.crashes, assisted: !isLathe() && s.assisted, missing, bore: isLathe() ? lathe.bore : null, targetBore: isLathe() ? lathe.targetBore : null });
     e.showHeat(true);
-    const unit = isLathe() ? ' mm' : '', err = `avg error ${isLathe() ? mm(res.avgErr, 3) : res.avgErr.toFixed(3)}${unit}`;
+    const unit = isLathe() ? ' mm' : '', err = `avg error ${isLathe() ? mm(res.avgErr, 3) : res.avgErr.toFixed(3)}${unit}${l.bore ? `, bore error ${mm(res.boreErr, 3)} mm` : ''}`;
     if (missing.length) return app.toast(`FAIL · missing ${missing.map(f => `${f.type} ${+mm(f.z0, 1)}–${+mm(f.z1, 1)} mm`).join(', ')}`);
     if (!res.pass) return app.toast(`FAIL · ${err} is over ${isLathe() ? mm(l.tolerance) : l.tolerance}${unit}`);
     if (res.assisted) return app.toast(`PASS with preset · no pay (${err})`);

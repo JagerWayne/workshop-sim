@@ -17,6 +17,7 @@ import { leverSpeed } from './lever.js';
 import { ENGINE_SAVED, ENGINE_UNSAVED } from './lathe.js';
 import { historySelf, sameSnapshot } from './history.js';
 import { partSelf } from './partstore.js';
+import { holesSelf } from './holes.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -55,6 +56,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
     [d => { d.levels[2].payoutt = 5; }, 'levels[2].payoutt'],
     [d => { d.machines.lathe = 'yes'; }, 'machines.lathe'],
     [d => { delete d.levels[0].name; }, 'levels[0].name'],
+    [d => { d.levels[11].bore.r = -1; }, 'levels[11].bore.r'],
   ];
   for (const [edit, field] of bad) {
     const d = structuredClone(DATA.levels);
@@ -251,7 +253,22 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
         check(lathe.has(f), `${level.id}: ${f.type} not made`);
         lathe.rpm = 800;
       }
-      const res = evaluate(level, lathe.radii, target, { crashes: lathe.crashes });
+      // the bushing: drill from the free end with the 12 mm drill, back out, then bore to size; all through move()
+      if (level.bore) {
+        const z0 = level.bore.z0, half = LATHE_TOOLS.boring.width * K / 2;
+        lathe.toolX = 2; lathe.selectTool('drill'); lathe.rpm = 300;
+        check(!lathe.center, `${level.id}: the drill did not back the tailstock centre off`);
+        for (let k = 0; k < 400 && lathe.toolZ > z0 + 1e-6; k++) lathe.move(-Math.min(.05, lathe.toolZ - z0), 0);
+        check(lathe.toolZ <= z0 + 1e-6 && !lathe.crashes, `${level.id}: drill stopped at Z ${lathe.toolZ}, crashes ${lathe.crashes}`);
+        check(!evaluate(level, lathe.radii, target, { bore: lathe.bore, targetBore: lathe.targetBore }).pass, `${level.id}: a drilled bore alone passes`);
+        lathe.move(LEN + .3 - lathe.toolZ, 0); // out of the hole, past the free end
+        lathe.toolX = 2; lathe.selectTool('boring'); lathe.rpm = 400;
+        lathe.move(0, .65 - lathe.toolX);      // beyond the free end: nothing to hit yet
+        lathe.move(z0 + half + .01 - lathe.toolZ, 0);
+        check(!lathe.crashes, `${level.id}: boring crashed ${lathe.crashes}`);
+        lathe.move(LEN + half - lathe.toolZ, 0);
+      }
+      const res = evaluate(level, lathe.radii, target, { crashes: lathe.crashes, bore: lathe.bore, targetBore: lathe.targetBore });
       report.push(`${level.id} err ${res.avgErr.toFixed(4)} crashes ${lathe.crashes}`);
       check(res.pass && !lathe.crashes, `${level.id}: cannot be turned cleanly, error ${res.avgErr}, crashes ${lathe.crashes}`);
       lathe.toolX = 2; lathe.selectTool('rough'); lathe.coolant = false;
@@ -470,6 +487,8 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   lathe.setStock(8, 1.5); lathe.reset();
   // hand tools, sandpaper and hollow parts: the module self-checks, then the engine on a bar
   const finFails = finishSelf(), holFails = hollowSelf(), hand = handSelf();
+  const holeFails = holesSelf();
+  check(holeFails.ok, `holes: ${holeFails.failures.join('; ')}`);
   check(finFails.length === 0, `finish: ${finFails.join('; ')}`);
   check(holFails.length === 0, `hollow: ${holFails.join('; ')}`);
   check(hand.ok, `hand tools: ${hand.failures.join('; ')}`);

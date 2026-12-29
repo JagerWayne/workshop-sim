@@ -6,6 +6,7 @@
 // Procedural, one merged mesh per material. Materials are module-level and shared; a caller disposes only geometries.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildDrillTool, createBoringBar } from './boremodels.js';
 
 const SHANK_H = .35, INSERT_T = .12, SEAT_T = .06, SHOE_T = .03, TEETH = 24;
 const MAT = {
@@ -55,7 +56,23 @@ function bake(group, bk, colour) {
   }
 }
 
+// Boring bar in the lathe's frame: boremodels.js draws the bar along +Z from the insert, so it turns a quarter about Y
+// (its +Z becomes the bar axis +X, toward the free end). Its insert is square (width = reach) and sits radially below the
+// cutting point, which the shift puts at the origin; the bar body lies inside the insert, as in holes.js.
+function boringEngineTool(key, def) {
+  const bar = createBoringBar({ bar: def.block * 10, tip: def.width * 10 }).group;
+  const group = new THREE.Group();
+  group.name = key;
+  bar.rotation.y = Math.PI / 2;
+  bar.position.set(-def.width / 2, 0, -def.width);
+  group.add(bar);
+  return group;
+}
+// the lathe tool's 3D model; drill and boring bar come from boremodels.js, in the engine frame (x = the bar axis,
+// z = the radius, the cutting point at the origin)
 export function buildLatheTool(key, def) {
+  if (def.kind === 'drill') return buildDrillTool(key, { diameter: def.width * 10 });
+  if (def.kind === 'boring') return boringEngineTool(key, def);
   const group = new THREE.Group();
   group.name = key;
   const bk = { holder: [], seat: [], steel: [], insert: [] };

@@ -58,7 +58,10 @@ function buildTray(kind, renderer) {
       const x0 = -W / 2 + c * CELL_W, z0 = -D / 2 + r * CELL_D;
       const obj = kind === 'lathe' ? buildLatheTool(key, def) : buildHandTool(key, def);
       // lathe: the holder runs along +Z; hand: the tool lies along +X (handle to +X)
-      if (kind === 'lathe') obj.position.set(x0 + CELL_W / 2, LIFT.lathe, z0 + TOOL_Z);
+      // the drill is about 12.5 cm long, along the tray's x: scaled to its compartment, tip at the left edge
+      if (kind === 'lathe' && def.kind === 'drill') { obj.scale.setScalar(Math.min(1, (CELL_W - .6) / 12.5)); obj.position.set(x0 + .3, LIFT.lathe, z0 + TOOL_Z); }
+      else if (kind === 'lathe' && def.kind === 'boring') obj.position.set(x0 + .6, LIFT.lathe, z0 + TOOL_Z);
+      else if (kind === 'lathe') obj.position.set(x0 + CELL_W / 2, LIFT.lathe, z0 + TOOL_Z);
       else { obj.rotation.y = Math.PI / 2; obj.position.set(x0 + TOOL_Z, LIFT.hand, z0 + CELL_D * .4); }
       obj.updateMatrixWorld(true);
       obj.traverse(m => {

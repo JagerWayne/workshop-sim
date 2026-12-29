@@ -97,7 +97,7 @@ h2{font-size:12px;text-transform:uppercase;color:var(--dim);margin:4px 0 6px;let
 .sheet-head h2{flex:1;margin:0;color:var(--ink);font-size:13px}
 .sheet-head h2:focus{outline:none}
 #sheet-close{flex:none;min-width:48px;min-height:48px;padding:0}
-#tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 #tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;padding:4px 2px;font-size:12px}
 #tools button small{display:block;font-weight:400;color:var(--dim);font-size:11px}
 #tools button.on small{color:var(--on-acc)}
