@@ -21,6 +21,7 @@ export function installOrders(app) {
     if (on) { app.setRpm(0); $('#order').textContent = 'No stock in the chuck'; }
   }
   function loadOrder() {
+    app.wheelsCancel?.(); // a coasting wheel stops before the part changes
     if (s.handOn) app.closeHand();
     const l = app.level();
     // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
@@ -43,8 +44,8 @@ export function installOrders(app) {
     s.assisted = false;
     app.restart();
     app.clearUndo(); // a new order, stock or restart: its steps are not kept
-    app.resetWheelZero?.(); // the handwheels' readout zero is a display setting: a new order clears it
     app.engine().load(l);
+    app.resetWheelZero?.(); // the wheels' readout zero is a display setting: a new order or stock clears it
     clearSparks();
     aim(isLathe() ? [app.benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
     if (isLathe() && !testing && !s.empty) app.openPanel(); // the control screen is the normal way in
@@ -76,6 +77,7 @@ export function installOrders(app) {
     if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock', 'Cancel', { destructive: true })) return;
     if (!isLathe()) return app.restart();
     app.forgetPart(); // Reset Stock: the cut, the saved copy and its steps go
+    app.wheelsCancel?.(); app.resetWheelZero?.();
     const centre = lathe.center;
     lathe.reset();
     app.lever.release();

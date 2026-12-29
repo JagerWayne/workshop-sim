@@ -20,7 +20,7 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 **Cut tab**
 - Tools: ROUGH, FINISH, GROOVE, THREAD, KNURL (each shows its max depth of cut). The tool stops against metal it cannot cut, and against the chuck; that counts as a crash.
-- Jog pad or arrow keys / WASD. Steps: Hold, 0.1, 1, 10 mm. X is stepped and shown as diameter Ø.
+- Scroll wheels by default: Z, cross slide (shown as diameter Ø) and compound, with zero buttons. The **Arrows** button shows the jog pad and arrow keys / WASD instead. Steps: Hold, 0.1, 1, 10 mm.
 - **Power feed:** pick mm/rev, **Set stop here**, move to the start, **Start feed**.
 - **Threading:** turn the diameter, set the stop at the chuck end of the thread, move to the start, choose THREAD and a pitch, then **Start thread cycle** (five passes, 100–500 RPM).
 - **Knurling:** up to 600 RPM, press no more than 0.3 mm and traverse.

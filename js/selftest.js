@@ -21,7 +21,7 @@ import { historySelf, sameSnapshot } from './history.js';
 import { partSelf } from './partstore.js';
 import { holesSelf } from './holes.js';
 import { selfCheck as realismSelf, setRealism, materialIds, materialFor, wearOf, sharpen } from './realism.js';
-import { selfCheck as wheelsSelf } from './handwheels.js';
+import { selfCheck as wheelsSelf } from './scrollwheels.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -401,6 +401,8 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   const switches = [...document.querySelectorAll('#menu [role=switch]')];
   check(switches.length === 10 && switches.every(b => !b.hasAttribute('aria-pressed') && (b.getAttribute('aria-checked') === 'true') === b.classList.contains('on')), `menu switches: ${switches.length}`);
   check(['0.01', '0.1', '1', '10'].every((t, i) => document.querySelectorAll('[data-step]')[i]?.textContent === t), 'panel step switch labels');
+  // the Cut tab opens on the scroll wheels: they show, the arrow pad and step row are hidden, and the toggle offers the arrows
+  check(!document.getElementById('sw').hidden && document.getElementById('pad').hidden && document.getElementById('steps').hidden && document.getElementById('hw-toggle').textContent === 'Arrows', 'cut tab does not open on the scroll wheels');
   lathe.rpm = 0; lathe.reset(); lathe.toolZ = 4; lathe.toolX = 2; // outside the bar: nothing to cut
   stepBtn(.001).click();
   let z0 = lathe.toolZ; jogBtn('1,0').click();
@@ -627,7 +629,7 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   const rs = realismSelf(DATA.materials.stock, DATA.materials.wood);
   check(rs.ok, `realism maths: ${rs.failures.join('; ')}`);
   const hw = wheelsSelf();
-  check(hw.length === 0, `handwheel maths: ${hw.join('; ')}`);
+  check(hw.length === 0, `scroll wheel maths: ${hw.join('; ')}`);
   const cutOnce = (material, on) => {
     setRealism(on);
     lathe.setStock(8, 1.5, { free: true, material }); lathe.reset(); lathe.rpm = 800; lathe.strain = 0; lathe.heat = 0;

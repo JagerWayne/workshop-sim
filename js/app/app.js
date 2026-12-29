@@ -21,7 +21,7 @@ export function createApp(levels) {
       free: null,          // the free-mode part while it is on: not a level, nothing is paid or saved
       empty: !testing && DATA.game.start.empty, // the bare chuck: no stock yet (?test always starts with an order)
       handOn: false,
-      wheels: false,       // the handwheels replace the jog pad (wheels.js)
+      wheels: true,        // the scroll wheels replace the arrow pad by default (wheels.js); in memory only, never saved
       measuring: false,
       machine: null,       // the lathe's machine model (bench or desk)
       machineKind: 'bench',

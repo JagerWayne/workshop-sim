@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="css/chuck.css">
 <link rel="stylesheet" href="css/handtools.css">
 <link rel="stylesheet" href="css/toolbox.css">
-<link rel="stylesheet" href="css/handwheels.css">
+<link rel="stylesheet" href="css/scrollwheels.css">
 </head>
 <body>
 <!-- Icons are inline SVG paths from Lucide (ISC licence, https://lucide.dev). -->
@@ -55,7 +55,7 @@
       <div id="jog">
         <div class="jog-head">
           <div class="row" id="steps" role="group" aria-label="Jog step"></div>
-          <button type="button" id="hw-toggle" aria-pressed="false" title="Use the touch handwheels in place of the jog pad">Wheels</button>
+          <button type="button" id="hw-toggle" title="Use the arrow keys pad and step row in place of the scroll wheels">Arrows</button>
         </div>
         <div class="jog-main">
         <div class="utility">
@@ -63,10 +63,10 @@
             <button type="button" id="cut-undo" data-undo disabled aria-label="Undo the last step"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
             <button type="button" id="box-btn" aria-label="Open the tool box" title="Open the tool box">Box</button>
           </div>
-          <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span>Coolant: <span class="st">OFF</span></span><span class="dot" aria-hidden="true"></span></button>
-          <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
+          <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span><span class="cl">Coolant: </span><span class="st">OFF</span></span><span class="dot" aria-hidden="true"></span></button>
+          <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span class="reset-long">Reset Stock</span><span class="reset-short">Reset</span></button>
         </div>
-        <div id="hw" hidden></div>
+        <div id="sw" hidden></div>
         <div id="pad">
           <button type="button" data-jog="0,-1" aria-label="Jog X minus, up"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6l8 12H4z"/></svg><span class="lbl">X−</span></button>
           <button type="button" data-jog="-1,0" aria-label="Jog Z minus, left"><svg class="tri" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l12-8v16z"/></svg><span class="lbl">Z−</span></button>

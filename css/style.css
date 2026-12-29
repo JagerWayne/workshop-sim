@@ -336,3 +336,40 @@ button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:
 }
 /* narrow phones: the d-pad keeps its 44 px keys and the other five columns share what is left */
 @media (max-width:390px){#panel-grid{grid-template-columns:repeat(5,minmax(0,1fr)) repeat(3,44px)}}
+
+/* Cut tab: the scroll wheels are the default control (js/app/wheels.js). The arrow pad and the step row sit behind the toggle. */
+.jog-head{display:flex;gap:6px;align-items:stretch;margin-bottom:6px}
+.jog-head #steps{flex:1 1 auto;min-width:0;margin-bottom:0}
+#hw-toggle{flex:none;min-height:44px;padding:0 10px;font-size:12px}
+#steps[hidden],#pad[hidden]{display:none}
+/* wheels in place of the pad: the wheels take the full width, and Undo, Coolant and Reset become one slim row above them */
+.jog-main:has(#sw:not([hidden])){flex-direction:column;align-items:stretch;gap:6px}
+.jog-main:has(#sw:not([hidden])) .utility{flex-direction:row;align-items:stretch;gap:6px}
+.jog-main:has(#sw:not([hidden])) .utility button{flex:1 1 0;min-width:0}
+.jog-main:has(#sw:not([hidden])) .utility-pair{flex:0 0 auto}
+.jog-main:has(#sw:not([hidden])) .utility-pair button{flex:none;min-width:50px;padding:0 6px}
+.jog-main:has(#sw:not([hidden])) .utility-pair .i{display:none}
+
+/* realism: the edge of the fitted tool, and Sharpen */
+#wear-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+#wear-row[hidden]{display:none}
+#wear-row .wear-out{flex:1;min-width:0;font:600 12px Inter,system-ui,sans-serif;color:var(--dim)}
+#wear-row button{flex:none;min-height:44px;font-size:12px}
+/* wheel mode: the arrow row is gone, so the toggle joins Undo, Box, Coolant and Reset in the one slim row (js/app/wheels.js) */
+.jog-head[hidden]{display:none}
+.jog-main:has(#sw:not([hidden])) .utility{align-items:stretch}
+.jog-main:has(#sw:not([hidden])) .utility-pair{flex:1 1 0;min-width:0;gap:6px}
+.jog-main:has(#sw:not([hidden])) .utility > button,
+.jog-main:has(#sw:not([hidden])) .utility-pair button{flex:1 1 0;min-width:0;padding:0 4px;min-height:44px}
+.jog-main:has(#sw:not([hidden])) .utility .i{display:none}
+.jog-main:has(#sw:not([hidden])) #coolant-btn{margin-right:0;gap:4px}
+.jog-main:has(#sw:not([hidden])) #coolant-btn .cl{display:none}
+.jog-main:has(#sw:not([hidden])) #coolant-btn .dot{position:static;margin:0}
+.jog-main:has(#sw:not([hidden])) #reset{text-transform:uppercase;font-size:11px;padding:0 4px}
+.jog-main:has(#sw:not([hidden])) #reset .reset-long{display:none}
+.jog-main:has(#sw:not([hidden])) #reset .reset-short{display:inline}
+.reset-short{display:none}
+
+/* wheel mode's one row: Undo and Box keep a finger-sized target */
+#side-panel .jog-main:has(#sw:not([hidden])) .utility-pair{flex:0 0 auto}
+#side-panel .jog-main:has(#sw:not([hidden])) .utility-pair button{flex:none;width:48px;min-width:48px;padding:0;font-size:11px}

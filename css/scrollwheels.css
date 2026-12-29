@@ -1,0 +1,69 @@
+/* Drum scroll wheels (js/scrollwheels.js): a dark CAM-style panel with a carriage drum, a tool table drum and a cross slide drum.
+   About 250 px tall at 359 px content width; the left column sets the height, the right column fills it. */
+.sw, .sw *{box-sizing:border-box}
+.sw{display:grid;grid-template-columns:minmax(0,1fr) 108px;gap:8px;padding:6px;margin-bottom:6px;color:var(--ink);
+  background:linear-gradient(180deg,#131c30,#0b1224);border:1px solid var(--edge,var(--line));border-radius:12px;
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sw[hidden]{display:none}
+.sw-left,.sw-right{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sw-right{min-height:0}
+
+/* multiplier selectors: one for Z (carriage and tool table), one for X */
+.sw-sel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:3px;background:var(--well);border:1px solid var(--line);border-radius:10px}
+.sw-sel.x{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sw .sw-sel button{min-height:44px;padding:0 2px;font:600 12px Inter,system-ui,sans-serif;color:var(--dim);background:transparent;border:0;border-radius:7px}
+.sw .sw-sel button.on{background:var(--acc);color:var(--on-acc)}
+
+/* one drum block: a header line (name, D and the reading) and the drum with its zero button */
+.sw-w{display:flex;flex-direction:column;gap:3px;min-width:0}
+.sw-right .sw-w{flex:1 1 auto;min-height:0}
+.sw-head{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;row-gap:0;min-width:0;line-height:16px;font-size:11px;color:var(--dim)}
+.sw-head b{margin-right:auto;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:var(--ink)}
+.sw-d{font:600 10px 'JetBrains Mono',monospace;color:var(--dim);white-space:nowrap}
+.sw-read{font:700 11px 'JetBrains Mono',monospace;color:var(--scale-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.sw-row{display:flex;gap:6px;align-items:stretch;height:44px}
+.sw-row.v{flex:1 1 auto;height:auto;min-height:0}
+.sw .sw-zero{flex:none;width:52px;min-height:44px;padding:0;font:700 13px Inter,system-ui,sans-serif;color:var(--ink);background:var(--btn);border:1px solid var(--btn-line);border-radius:10px}
+.sw .sw-zero:active{transform:scale(.97)}
+
+/* the drum: a cylinder (fixed shading) with a ruler whose graduations move with the value (phase set from JS in --mn / --mj) */
+.sw-drum{position:relative;flex:1 1 auto;min-width:0;min-height:44px;overflow:hidden;cursor:grab;outline:none;touch-action:none;
+  border:1px solid #000;border-radius:10px;background-color:#2b3649;
+  background-image:
+    linear-gradient(180deg,rgb(0 0 0/.55),rgb(255 255 255/.22) 28%,rgb(255 255 255/.05) 48%,rgb(0 0 0/.42) 66%,rgb(255 255 255/.18) 86%,rgb(0 0 0/.6)),
+    linear-gradient(90deg,transparent calc(50% - 1px),#94a3b8 calc(50% - 1px),#94a3b8 calc(50% + 1px),transparent calc(50% + 1px)),
+    linear-gradient(90deg,transparent calc(50% - 1px),#e2e8f0 calc(50% - 1px),#e2e8f0 calc(50% + 1px),transparent calc(50% + 1px));
+  background-size:100% 100%,12px 40%,60px 72%;
+  background-repeat:no-repeat,repeat-x,repeat-x;
+  background-position:0 0,calc(50% + var(--mn,0px)) 100%,calc(50% + var(--mj,0px)) 100%;
+  -webkit-user-select:none;user-select:none}
+.sw-drum.on{cursor:grabbing;border-color:var(--acc)}
+.sw-drum:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* the drum's motion is a flash only on refusal: a red rim that stays put when animation is off */
+.sw-drum.refused{box-shadow:inset 0 0 0 2px var(--danger);animation:sw-shake .4s}
+@keyframes sw-shake{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+/* the fixed centre hairline */
+.sw-hair{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--warn);box-shadow:0 0 4px var(--warn);pointer-events:none}
+
+/* the cross slide: a vertical drum, its ruler runs across the drum and its graduations move up and down */
+.sw-drum.v{flex:none;width:46px;height:auto;align-self:stretch;
+  background-image:
+    linear-gradient(90deg,rgb(0 0 0/.6),rgb(255 255 255/.2) 30%,rgb(255 255 255/.05) 50%,rgb(0 0 0/.42) 68%,rgb(255 255 255/.18) 88%,rgb(0 0 0/.6)),
+    linear-gradient(180deg,transparent calc(50% - 1px),#94a3b8 calc(50% - 1px),#94a3b8 calc(50% + 1px),transparent calc(50% + 1px)),
+    linear-gradient(180deg,transparent calc(50% - 1px),#e2e8f0 calc(50% - 1px),#e2e8f0 calc(50% + 1px),transparent calc(50% + 1px));
+  background-size:100% 100%,40% 12px,72% 60px;
+  background-repeat:no-repeat,repeat-y,repeat-y;
+  background-position:0 0,100% calc(50% + var(--mn,0px)),100% calc(50% + var(--mj,0px))}
+.sw-drum.v .sw-hair{left:0;right:0;top:50%;bottom:auto;width:auto;height:2px;margin:-1px 0 0}
+
+/* the tool table's angle: a range (global input[type=range] sets 44 px; keep the row within budget) */
+.sw-angle{display:flex;align-items:center;gap:6px;min-height:40px;font-size:11px;color:var(--dim)}
+.sw .sw-ang{flex:1 1 auto;min-width:0;min-height:40px;margin:0;accent-color:var(--acc)}
+.sw-angle output{min-width:38px;text-align:right;font:700 11px 'JetBrains Mono',monospace;color:var(--ink)}
+
+@media (max-width:370px){
+  .sw{gap:6px;padding:5px}
+}
+@media (prefers-reduced-motion:reduce){
+  .sw-drum.refused{animation:none}
+}

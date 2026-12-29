@@ -19,7 +19,7 @@ export function installUndo(app) {
   let open = null;       // { snap, crashes }: the state before the action now under way
   let handDown = false;  // a finger, the mouse or an arrow key is moving the hand tool
   let dirty = false, timer = 0;
-  let holds = 0;         // handwheel drags in hand: each keeps its step open until it lets go (wheels.js)
+  let holds = 0;         // wheel drags in hand: each keeps its step open until it lets go (wheels.js)
   let offered = null;    // the saved part the Continue button restores
   let saved = false;     // a part is kept on this device
 
@@ -55,6 +55,7 @@ export function installUndo(app) {
   function tick() { if (open && !busy()) end(); }
 
   async function undo() {
+    app.wheelsCancel?.(); // a coasting wheel stops first, or it would move the part again
     end();
     if (!app.isLathe() || s.empty || app.busyChucking()) return;
     if (!history.size) return refresh();
