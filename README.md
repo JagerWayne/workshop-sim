@@ -40,7 +40,7 @@ The mill is switched off for now (`"machines": { "mill": false }` in `data/level
 
 ## Orders: `data/levels.json`
 
-`levels` is an array of orders. Common fields:
+`levels` is an array of orders. Every field is described in [`data/README.md`](data/README.md). Common fields:
 - `id`: unique string; paid orders are remembered by it.
 - `name`, `machine` (`"lathe"` or `"mill"`), `tolerance` (mm, > 0), `payout` (> 0).
 
@@ -80,15 +80,24 @@ Mill example:
 
 Open http://localhost:8000/?test. `js/selftest.js` checks arc direction and rejects an impossible arc. For every order it checks that untouched and deliberately unfinished parts fail, turns each lathe order with the groove tool, and replays each mill preset in step and run modes (it must pass, with no crashes, and pay nothing). Results go to the console and the page title (`SELF-TEST PASS` / `SELF-TEST FAIL`). Test mode starts with empty progress and does not save it.
 
+## Settings and data: `data/`
+
+Every tunable setting lives in the nine JSON files in `data/`: game rules, orders, machines, tools, materials, stock, graphics, the 3D set and the UI colours. Read [`data/README.md`](data/README.md) for what each field means, its unit and its range. [`AGENTS.md`](AGENTS.md) explains how to change a value and check it. Bad data stops the game with a message that names the file and the field.
+
+Check every field is documented: `node scripts/check-data-docs.mjs`.
+
 ## File layout
 
 - `index.html`: markup and Three.js import map. `css/style.css`: styles.
-- `data/levels.json`: the orders.
-- `js/main.js`: UI wiring, orders, submit, frame loop. `js/scene.js`: Three.js scene and camera.
-- `js/levels.js`: loads and validates levels, builds presets and targets. `js/config.js`: machine constants and tools.
+- `data/`: all settings (see above). `js/data.js` loads and checks them; `js/schema.js` holds the schema and the cross-file rules.
+- `js/main.js`: wiring only. It loads the orders, creates the shared state and the machines, and installs the feature modules.
+- `js/app/`: the features behind `main.js`: `app.js` (shared state), `world.js` (machines and 3D set), `cutpanel.js` (tool, speed, feed, measure, control screen), `gcode.js` (mill program), `orders.js` (orders, submit, blueprint), `freestock.js` (free stock and chucking), `hand.js` (hand tools), `export.js` (save part), `menu.js` (menu buttons), `graphics.js` (quality), `input.js` (jog and keys), `loop.js` (frame loop), `dom.js` (small DOM helpers).
+- `js/scene.js`: Three.js scene and camera. `js/levels.js`: builds presets and targets. `js/config.js`: machine constants, read from `data/`.
 - `js/lathe.js`: lathe simulation. `js/mill.js`: mill simulation and G-code runner. `js/paths.js`: arcs and heightmap cutting.
 - `js/scoring.js`: pass, accuracy, payout, heat colours. `js/storage.js`: saved progress.
 - `js/chips.js`: swarf. `models/`: GLB exports of the lathe (rough tool and bar), with and without the workshop, at the game's scale.
 - `js/measure.js`: measuring tools; `js/gauges.js`: their 3D models.
 - `js/machine.js`: lathe body and work lamp. `js/workshop.js`: background. `js/topview.js`: top-down screen.
 - `js/blueprint.js`: blueprint drawing. `js/audio.js`: sound. `js/selftest.js`: `?test` checks.
+- `js/render/`: graphics pipeline and quality settings (`settings.js`, which reads the presets from `data/graphics.json`).
+- `scripts/check-data-docs.mjs`: checks that every field in `data/` is documented.
