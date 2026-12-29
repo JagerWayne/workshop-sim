@@ -38,7 +38,7 @@
   <div id="legend" hidden><i style="background:#22c55e"></i>in tolerance<i style="background:#f59e0b"></i>material left<i style="background:#ef4444"></i>cut too deep</div>
   <div id="start" hidden role="group" aria-labelledby="start-title">
     <p id="start-title" aria-live="polite">The bare chuck is empty. Put stock in it to start.</p>
-    <div class="start-row"><button type="button" id="start-free" class="primary">Free stock</button><button type="button" id="start-order">Load first order</button></div>
+    <div class="start-row"><button type="button" id="start-continue" class="primary" hidden>Continue part</button><button type="button" id="start-free" class="primary">Free stock</button><button type="button" id="start-order">Load first order</button></div>
   </div>
   <div id="readout">
     <div id="dro-panel" role="group" aria-label="Digital readout"></div>
@@ -55,6 +55,7 @@
         <div class="row" id="steps" role="group" aria-label="Jog step"></div>
         <div class="jog-main">
         <div class="utility">
+          <button type="button" id="cut-undo" data-undo disabled aria-label="Undo the last step"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
           <button type="button" id="coolant-btn" aria-pressed="false" aria-label="Coolant"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg><span>Coolant: <span class="st">OFF</span></span><span class="dot" aria-hidden="true"></span></button>
           <button type="button" id="reset"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset Stock</button>
         </div>
@@ -199,6 +200,7 @@
     <button type="button" id="chuck-btn" data-close autofocus><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/></svg>Chuck the stock</button>
     <button type="button" id="next-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></svg>Next order</button>
     <button type="button" id="free-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg>Free stock (any size, SVG)</button>
+    <button type="button" id="menu-undo" data-undo disabled data-close>Undo</button>
     <button type="button" id="menu-reset" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset stock</button>
     </div>
   </section>
@@ -249,7 +251,7 @@
 <dialog id="free" aria-labelledby="free-title">
   <form method="dialog">
     <div class="dlg-head"><b id="free-title">Free stock</b></div>
-    <p class="menu-note">Free mode pays nothing and is not saved. Pick a bar, import an SVG drawing of a part, or load your own 3D model to cut.</p>
+    <p class="menu-note">Free mode pays nothing. The part stays on this device to continue (except imported models and square bars). Pick a bar, import an SVG drawing of a part, or load your own 3D model to cut.</p>
     <div class="free-row" id="free-shape" role="group" aria-label="Stock shape"></div>
     <div class="free-row free-dims" id="free-size">
       <label>Length mm<input type="number" id="free-len" inputmode="decimal" min="10" max="1000" step="any" value="80" aria-describedby="free-fit"></label>

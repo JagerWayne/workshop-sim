@@ -55,8 +55,10 @@ export function installCutPanel(app) {
   chips($('#feeds'), FEEDS.map(f => [f, `${f}`]), f => { s.feedRate = f; }, FEEDS.indexOf(s.feedRate));
   chips($('#pitches'), PITCHES.map(v => [v, `${v}`]), v => { s.pitch = v; }, PITCHES.indexOf(s.pitch));
   $('#set-stop').onclick = () => { lathe.stopCycle(); lathe.stopZ = lathe.toolZ; };
-  $('#feed-btn').onclick = () => app.held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(s.feedRate);
-  $('#thread-btn').onclick = () => app.held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(s.pitch);
+  // a power feed or a thread cycle is one undo step from its start until it has stopped (undo.js keeps the step open while
+  // lathe.feed or lathe.cycle runs, so a Stop click ends that same step rather than adding one)
+  $('#feed-btn').onclick = () => { app.beginUndo(); return app.held.clear() || lathe.feed ? lathe.stopCycle() : lathe.startFeed(s.feedRate); };
+  $('#thread-btn').onclick = () => { app.beginUndo(); return app.held.clear() || lathe.cycle ? lathe.stopCycle() : lathe.startThread(s.pitch); };
   const showCoolant = () => {
     $('#coolant-btn .st').textContent = lathe.coolant ? 'ON' : 'OFF';
     setPressed($('#coolant-btn'), lathe.coolant);
@@ -126,7 +128,7 @@ export function installCutPanel(app) {
 
   /* ---------- control screen ---------- */
   const panel = createPanel({ canvas: $('#lcd'), keys: $('#panel-tab'), lathe, level: app.level, onAxis: () => app.lever?.release() });
-  app.lever = createLever({ el: $('#lever'), lathe, axis: () => panel.axis, toast: msg => app.toast(msg) });
+  app.lever = createLever({ el: $('#lever'), lathe, axis: () => panel.axis, toast: msg => app.toast(msg), onEngage: () => app.beginUndo() });
   // the control screen's own switches: tool, spindle, coolant, feed and reset run the Cut tab's controls
   const cycleTool = () => { const keys = Object.keys(LATHE_TOOLS); $('#tools').children[(keys.indexOf(lathe.toolKey) + 1) % keys.length].click(); };
   $('#p-tool').onclick = cycleTool;
@@ -157,6 +159,15 @@ export function installCutPanel(app) {
     lathe.stopCycle();
     setRpm(0);
     lathe.move(0, Math.max(0, BAR_R + .6 * K - lathe.toolX));
+  };
+
+  // after an undo or a restore: the tool, holder, sizes, thread row and speed limit on the screen follow the engine
+  app.syncControls = () => {
+    select($('#tools'), $('#tools').children[toolKeys.indexOf(lathe.toolKey)]);
+    $('#thread-tools').hidden = lathe.toolKey !== 'thread';
+    showAngle(); showSizes();
+    $('#rpm').max = Math.min(LATHE_TOOLS[lathe.toolKey].maxRpm, lathe.rpmCap());
+    setRpm(lathe.rpm);
   };
 
   Object.assign(app, { setRpm, nudgeRpm, toolSpeed, showTab, openPanel, lookAtLathe, panel, measure, showAngle });

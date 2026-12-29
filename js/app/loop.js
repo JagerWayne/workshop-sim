@@ -34,6 +34,7 @@ export function installLoop(app) {
       app.handFrame(dt);
       lamp.target.position.set(vz + lathe.group.position.x, 0, vx * .5);
     }
+    app.undoTick(); // closes the undo step of a jog, stroke, feed or lever once it has stopped
     app.audio.setSpindle(isLathe() ? lathe.rpm : mill.spindleOn && sim.running ? 1400 : 0);
     if (sim.pc !== s.drawnPc) app.markDone();
     updateSparks(dt);

@@ -19,6 +19,7 @@ export function installHand(app) {
   }
   function handStroke(stroke) {
     if (handWhy()) return {};
+    app.beginUndo(); // one step per stroke: taken at its first piece, closed when the pointer or key lifts (undo.js)
     const before = lathe.center, res = lathe.handStroke(stroke);
     if (lathe.center !== before) app.rebuildMachine(); // the tailstock centre backs off for inside work
     if (res.catch) app.sound('crash');

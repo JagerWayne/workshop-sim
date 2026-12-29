@@ -6,6 +6,7 @@ export function installMenu(app) {
   const { s } = app;
   $('#zoom-btn').onclick = () => app.topView.zoom();
   $('#menu-reset').onclick = () => $('#reset').click(); // the menu's copy of the footer's Reset Stock (same confirm)
+  $('#menu-undo').onclick = () => $('#cut-undo').click(); // the menu's copy of the Cut tab's Undo
   $('#top-btn').onclick = e => {
     const box = $('#topscreen');
     box.hidden = !box.hidden;

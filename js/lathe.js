@@ -8,7 +8,7 @@ import { createStock } from './stockshape.js';
 import { woodMaterial, setWood } from './wood.js';
 import { createChuck } from './chuck.js';
 import { createFinish, finishMaterial, GRITS } from './finish.js';
-import { carve, feedLimit, drillTip, HAND_TOOLS } from './handtools.js';
+import { carve, feedLimit, drillTip, drillState, setDrillState, HAND_TOOLS } from './handtools.js';
 import { buildLatheTool } from './lathemodels.js';
 import { shellGeometry } from './hollow.js';
 import { DATA, plain } from './data.js';
@@ -17,6 +17,29 @@ const JAW_OPEN = .1; // view cm a loose jaw stands off the stock (its screw at 0
 
 // Wood stock: a turning wood runs at lower speed, loads the tool far less, heats little and throws no sparks.
 export const WOOD = plain(DATA.materials.wood); // data/materials.json: turning speed, load, heat and grain
+
+// Undo and save (snapshot/restore below). Every engine field is either saved here or listed in ENGINE_UNSAVED with the
+// reason; selftest.js fails on a field in neither list, so a new field cannot silently miss undo.
+export const ENGINE_SAVED = ['radii', 'bore', 'pitch', 'threadDepth', 'knurl', 'finish', 'bar', 'toolKey', 'angle', 'toolZ', 'toolX',
+  'offsetCm', 'off', 'offDir', 'indexed', 'indexRad', 'clamp', 'chuckAxis', 'jawN', 'barGroup', 'center', 'parted', 'shaped',
+  'touched', 'heat', 'free', 'wood'];
+const SCENE = 'drawn by the engine: rebuilt from the saved numbers';
+export const ENGINE_UNSAVED = {
+  targetRadii: 'the order\'s target, set by load()', tolerance: 'the order\'s tolerance, set by load()',
+  section: 'stock identity, set by setStock()', model: 'stock identity, set by setStock()', paint: 'stock identity, set by setStock()',
+  paintMat: 'stock identity, set by setStock()', supported: 'stock identity, set by setStock()', long: 'stock identity, set by setStock()',
+  knurlDesign: 'the wheel\'s setting, not a cut', knurlPitch: 'the wheel\'s setting, not a cut',
+  rpm: 'the spindle is a machine setting, not a cut', coolant: 'a machine setting, not a cut', stopZ: 'the feed stop, a setting',
+  crashes: 'kept on purpose: undo never erases the pay penalty (the save record keeps it)', crashed: 'the crash flag, reset by each move',
+  strain: 'a reading that decays', idle: 'a timer', buildWait: 'a timer for rebuilds', dirty: 'a redraw flag (restore sets it)',
+  heated: 'the heat map, turned off by restore', cutaway: 'the see-inside view, a view setting',
+  offcut: 'the cut-off piece: undo asks first, then drops it', cycle: 'stopped before a restore', feed: 'stopped before a restore',
+  shape: 'the tool outline, built by buildTool()', faces: 'the jaw faces, built by updateJaws()', liner: SCENE, finSteel: SCENE, finWood: SCENE,
+  woodStub: SCENE, woodStock: SCENE, steelMaterial: SCENE, stockMaterial: SCENE, heatMat: SCENE, linerMat: SCENE, knurlMats: SCENE,
+  group: SCENE, chuckGroup: 'spin and jaws: the spin is visual, the jaws follow the saved clamp', stockScale: SCENE, stockPivot: 'spin, a visual turn',
+  stub: SCENE, stockMesh: SCENE, knurls: SCENE, targetMesh: SCENE, carriage: SCENE, toolParts: SCENE, chuck: 'the chuck model, set by setChuck()',
+  hooks: 'the callbacks from the app',
+};
 
 // Engine values are real cm. The machine is drawn at native size, so the stock is drawn at 1/K and every
 // position handed to the view is divided by K (see view() below). Collision outlines are native x K.
@@ -213,6 +236,9 @@ export class LatheEngine {
   offDir = [-1, 0]; // direction the panel OFFSET row slides the bar axis in (the chucked direction once set)
   touched = false;  // the stock has been cut, pressed or threaded: free-mode chucking needs uncut stock
   cutaway = false; // hollow parts: the see-inside wedge is drawn
+  // set by setStock, load, cuts or the view: declared here so every field exists from the start (undo's field check)
+  section = null; model = null; paint = null; paintMat = null; supported = false; tolerance = 0;
+  offcut = null; liner = null; cycle = null; feed = null; dirty = false; heated = false;
   // hooks: { toast(msg), sound(name) }
   constructor(hooks) {
     this.hooks = hooks;
@@ -466,14 +492,17 @@ export class LatheEngine {
   }
   // cm, signed: + is one side of the spindle, - the other. The jaws must still hold the bar.
   // the panel's OFFSET row: slides along the chucked direction (the y axis when nothing is chucked)
-  setOffset(cm) {
+  // a panel change is one undo step of its own (hooks.undoable, see js/app/undo.js)
+  setOffset(cm) { return (this.hooks.undoable ?? (f => f()))(() => this.offsetStep(cm)); }
+  offsetStep(cm) {
     if (this.bored() && cm) return this.hooks.toast('A hollow part stays centred: the bore cannot follow an offset.');
     if (this.indexed) return this.hooks.toast('Index back to the spindle position before moving the offset.');
     const d = this.offDir;
     return this.setAxis(cm * d[0], cm * d[1], true);
   }
   // spindle held: the part turns to a whole angle. Degrees; the part must be centred and the spindle stopped.
-  indexTo(deg) {
+  indexTo(deg) { return (this.hooks.undoable ?? (f => f()))(() => this.indexStep(deg)); }
+  indexStep(deg) {
     if (this.bored()) return (this.hooks.toast('A hollow part cannot be indexed: the bore would be lost.'), false);
     if (this.rpm > 0) return (this.hooks.toast('Stop the spindle before indexing the part.'), false);
     if (this.offsetCm) return (this.hooks.toast('Centre the part before indexing it.'), false);
@@ -553,6 +582,50 @@ export class LatheEngine {
     if (this.chuckAxis) this.setAxis(this.chuckAxis[0], this.chuckAxis[1]); // a chucked part keeps its offset and direction
     this.touched = false;
     this.showHeat(false);
+  }
+  // The part as it is cut, as plain data (typed arrays are copied). The grid's slices are shared: they are never changed in place.
+  snapshot() {
+    return {
+      len: LEN, r: BAR_R, wood: this.wood, free: this.free,
+      tool: this.toolKey, angle: this.angle, toolZ: this.toolZ, toolX: this.toolX,
+      sizes: { lathe: Object.fromEntries(Object.keys(LATHE_TOOLS).map(k => [k, sizeOf('lathe', k)])), hand: Object.fromEntries(Object.keys(HAND_TOOLS).map(k => [k, sizeOf('hand', k)])) },
+      radii: this.radii.slice(), bore: this.bore.slice(), pitch: this.pitch.slice(), threadDepth: this.threadDepth.slice(), knurl: this.knurl.slice(),
+      finOuter: this.finish.outer.slice(), finInner: this.finish.inner.slice(),
+      bar: this.bar ? this.bar.rows() : null, drill: drillState(this.radii),
+      offsetCm: this.offsetCm, off: { ...this.off }, offDir: [...this.offDir], axis: [this.barGroup.position.y, this.barGroup.position.z],
+      indexed: this.indexed, indexRad: this.indexRad, jawN: this.jawN,
+      clamp: this.clamp ? [...this.clamp] : null, chuckAxis: this.chuckAxis ? [...this.chuckAxis] : null,
+      center: this.center, parted: this.parted, shaped: this.shaped, touched: this.touched, heat: this.heat,
+    };
+  }
+  // Puts a snapshot back. False (and no change) when it is for another stock: a different wood or free flag, or lengths.
+  // Stock size goes first (setStock sets the live bindings K and SLICES), then the tools, the arrays and the bar.
+  // The order's target stays as load() left it, so the caller loads the order before restoring.
+  restore(snap) {
+    const n = Math.round(snap.len / DZ);
+    if (snap.wood !== this.wood || snap.free !== this.free || snap.radii.length !== n) return false;
+    this.stopCycle(); this.feed = null;
+    this.offcut?.dispose(); this.offcut = null;
+    if (snap.len !== LEN || snap.r !== BAR_R) { setStock(snap.len, snap.r); this.allocate(); }
+    for (const [kind, ids] of Object.entries(snap.sizes)) for (const [k, id] of Object.entries(ids)) if (id !== undefined && sizeOf(kind, k) !== id) setToolSize(kind, k, id);
+    this.toolKey = snap.tool; this.angle = snap.angle; this.buildTool();
+    this.radii.set(snap.radii); this.bore.set(snap.bore); this.pitch.set(snap.pitch); this.threadDepth.set(snap.threadDepth); this.knurl.set(snap.knurl);
+    this.finish.outer.set(snap.finOuter); this.finish.inner.set(snap.finInner);
+    setDrillState(this.radii, snap.drill); // the drill keeps its place on the same array
+    this.bar = null;
+    if (snap.bar) { this.bar = createStock({ length: LEN, slices: SLICES, radius: BAR_R, angles: 120 }); this.bar.load(snap.bar); }
+    this.offsetCm = snap.offsetCm; this.off = { ...snap.off }; this.offDir = [...snap.offDir];
+    this.indexed = snap.indexed; this.indexRad = snap.indexRad;
+    this.setChuck(snap.jawN);
+    this.clamp = snap.clamp ? [...snap.clamp] : null; this.chuckAxis = snap.chuckAxis ? [...snap.chuckAxis] : null;
+    this.barGroup.position.set(0, snap.axis[0], snap.axis[1]);
+    this.updateJaws();
+    if (this.indexed) this.stockPivot.rotation.x = this.chuckGroup.rotation.x = this.indexRad;
+    this.stockMesh.rotation.z = this.bar ? 0 : -Math.PI / 2;
+    this.center = snap.center; this.parted = snap.parted; this.shaped = snap.shaped; this.touched = snap.touched; this.heat = snap.heat;
+    this.toolZ = snap.toolZ; this.toolX = snap.toolX;
+    this.showHeat(false); // also marks the mesh for a rebuild
+    return true;
   }
   showHeat(on) {
     this.heated = on && !this.bar; // the heat map is for the round, centred bar

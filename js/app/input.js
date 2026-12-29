@@ -13,13 +13,15 @@ export function installInput(app) {
   const JOG = DATA.game.controls.jogSteps;
   const jogLabel = v => (v ? String(+(v * 10).toFixed(2)) : 'Hold'); // shown in mm: .1 cm is 1
   chips($('#steps'), JOG.map(v => [v, jogLabel(v)]), v => { s.stepSize = v; app.held.clear(); }, JOG.indexOf(s.stepSize));
-  const stepJog = ([dz, dx], size) => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); };
+  // one press of a step is one undo step (app.undoable); a hold opens its step at the press (app.beginUndo)
+  const stepJog = ([dz, dx], size) => app.undoable(() => { lathe.stopCycle(); lathe.move(dz * size, dx * size / 2); });
 
   for (const b of document.querySelectorAll('[data-jog]')) {
     const d = b.dataset.jog.split(',').map(Number);
     b.onpointerdown = e => {
       if (e.button) return;
       if (s.stepSize) return stepJog(d, s.stepSize);
+      app.beginUndo();
       lathe.stopCycle();
       b.setPointerCapture(e.pointerId);
       app.held.set(b, d);
@@ -37,7 +39,7 @@ export function installInput(app) {
     if (!KEYS[e.code] || keysBelongElsewhere(e) || !app.isLathe() || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
     if (s.measuring) return;
-    if (!s.stepSize) { lathe.stopCycle(); held.set(e.code, KEYS[e.code]); }
+    if (!s.stepSize) { app.beginUndo(); lathe.stopCycle(); held.set(e.code, KEYS[e.code]); }
     else if (!e.repeat) stepJog(KEYS[e.code], s.stepSize);
   });
   addEventListener('keyup', e => { s.fine = e.shiftKey; held.delete(e.code); });

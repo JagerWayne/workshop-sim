@@ -75,6 +75,7 @@ Mill example:
 - **Preset:** a pass with the preset shows "PASS with preset" and pays nothing. The flag lasts until Clear or a change of order.
 - **Paid once:** an order pays on its first pass; later passes add nothing.
 - **Progress:** saved in this browser's localStorage (`workshop-sim:v1`: score, cash, paid ids) on each payment. Clearing site data resets it. If storage is blocked, the game still runs but nothing is kept.
+- **Part in progress:** the part on the lathe (an order or free stock, with its cut) is saved in IndexedDB (`precision-shop-parts`) after actions and when the page is hidden, and the start card offers "Continue part". It is cleared on Reset Stock, a new order or stock, and when the order is paid. Imported 3D models and square bars are not kept. Undo (Cut tab, hand panel, menu, Ctrl+Z) steps back one action at a time (20 steps); it never changes cash, paid orders or the crash count.
 
 ## Self-test: `?test`
 

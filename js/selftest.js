@@ -14,6 +14,9 @@ import { selfCheck as handSelf, drillTip, skipAir } from './handtools.js';
 import { DATA } from './data.js';
 import { SPECS, checkFile, checkAll, parseJSON } from './schema.js';
 import { leverSpeed } from './lever.js';
+import { ENGINE_SAVED, ENGINE_UNSAVED } from './lathe.js';
+import { historySelf, sameSnapshot } from './history.js';
+import { partSelf } from './partstore.js';
 
 // Welded triangles: every edge used once each way, no collapsed triangle. This is the topology the exporters weld to.
 function watertight(geo) {
@@ -493,6 +496,25 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(cutOff && cutOff.min.y > 4 - .5 && Math.abs(cutOff.max.y - 8) < .02, `bored cut-off piece ${cutOff && [cutOff.min.y, cutOff.max.y]}`);
   lathe.reset();
   check(!lathe.bored() && lathe.finish.average() > .85, 'Reset did not clear the bore and finish');
+  // undo and save: every engine field is saved by snapshot() or listed in ENGINE_UNSAVED with its reason (a new field
+  // that is in neither fails here), and a snapshot brings a cut bar back exactly, grid included
+  const engineFields = Object.keys(lathe);
+  const unlisted = engineFields.filter(k => !ENGINE_SAVED.includes(k) && !Object.hasOwn(ENGINE_UNSAVED, k));
+  check(unlisted.length === 0, `engine fields neither saved by snapshot() nor listed in ENGINE_UNSAVED: ${unlisted.join(', ')}`);
+  const missing = ENGINE_SAVED.filter(k => !engineFields.includes(k));
+  check(missing.length === 0, `ENGINE_SAVED names fields the engine lacks: ${missing.join(', ')}`);
+  check(!ENGINE_SAVED.some(k => Object.hasOwn(ENGINE_UNSAVED, k)), 'a field is listed both as saved and as not saved');
+  const histFails = historySelf();
+  check(histFails.length === 0, `undo history: ${histFails.join('; ')}`);
+  const partFails = partSelf({ dz: DZ, orderIds: levels.map(l => l.id) });
+  check(partFails.length === 0, `saved part checks: ${partFails.join('; ')}`);
+  lathe.setStock(8, 1.5, { free: true }); lathe.reset(); lathe.setAxis(.2, 0); // off-centre: a grid bar
+  const saved = lathe.snapshot();
+  lathe.bar.turn(100, 300, 1.2); lathe.radii[50] = .3; lathe.toolX = 1.1; lathe.toolZ = 2; lathe.touched = true; lathe.finish.outer[3] = .5;
+  check(!sameSnapshot(saved, lathe.snapshot()), 'the test cut did not change the engine');
+  check(lathe.restore(saved) && sameSnapshot(saved, lathe.snapshot()), 'restore did not bring back the cut grid part');
+  check(!lathe.restore({ ...saved, free: false }), 'restore accepted a snapshot of another stock');
+  lathe.reset();
   load(0);
   console.log(report.join('\n'));
   if (failures.length) console.error('SELF-TEST FAIL\n' + failures.join('\n'));

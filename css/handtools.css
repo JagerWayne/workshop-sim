@@ -25,6 +25,8 @@
 #start p{margin:0 0 10px;color:var(--dim);font-size:13px}
 #start .start-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #start button{min-height:48px;font-weight:700}
+#start-continue{grid-column:1 / -1}
+#start-continue[hidden]{display:none}
 /* hand tools: the panel takes the Cut tab's place under the same four tabs */
 /* by hand the view needs the room: the panel is only as tall as its buttons, and the top camera is put away */
 #view.handing #topbox,#view.handing #readout{display:none}

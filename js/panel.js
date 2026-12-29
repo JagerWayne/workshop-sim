@@ -70,6 +70,7 @@ export function createPanel({ canvas, keys, lathe, level, onAxis = () => {} }) {
   const tools = Object.keys(LATHE_TOOLS);
   let feed = 1, pitch = 3; // indexes into FEEDS and PITCHES, shown in the settings list
   const MENU = [['HOW TO (GUIDE)', 'guide'], ['JOG THE TOOL', 'jog'], ['SETTINGS', 'set'], ['FEED + THREAD', 'feed'],
+    [() => ($('#cut-undo').disabled ? 'UNDO (NONE)' : 'UNDO'), () => press('#cut-undo')], // the Cut tab's button: disabled when nothing to undo
     ['SUBMIT PART', () => press('#submit')], ['RESET STOCK', () => press('#reset')], ['FREE STOCK', () => press('#free-btn')]];
   const cycle = (v, n, by) => (v + by + n) % n;
   let sides = 0; // INDEX presets: 0 = any angle, 6 or 4 flats
@@ -110,7 +111,7 @@ export function createPanel({ canvas, keys, lathe, level, onAxis = () => {} }) {
     let title = 'CONTROL', body = [], hint = 'OK SELECT';
     if (axis !== 'menu') ({ title, body, hint } = readout());
     else {
-      if (screen === 'menu') body = rows(MENU.map(([name]) => name));
+      if (screen === 'menu') body = rows(MENU.map(([name]) => (typeof name === 'function' ? name() : name)));
       if (screen === 'set') { title = 'SETTINGS'; hint = '<> CHANGE  BACK'; body = rows(SETTINGS.map(([name, value]) => `${name.padEnd(8)}${value()}`)); }
       if (screen === 'feed') { title = `FEED  STOP Z${(lathe.stopZ * 10).toFixed(1)}`; hint = 'OK RUN  BACK'; body = rows(FEEDMENU.map(([name]) => (typeof name === 'function' ? name() : name))); }
       if (screen === 'jog') { title = 'JOG'; hint = 'WHEEL CHANGES  BACK'; body = rows([`Z     ${(lathe.toolZ * 10).toFixed(2)}`, `Ø     ${(lathe.toolX * 20).toFixed(2)}`, `STEP  ${stepLabel()}`]); }

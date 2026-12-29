@@ -15,6 +15,9 @@ const vol = (a, b, dz) => Math.PI * Math.abs(a * a - b * b) * dz;   // cm^3 of t
 // side: out = cuts radii; in = cuts bore; drill = on axis from the free end. tip.w = half width along z (drill: radius).
 // rate = radial cut speed (cm/s) while spinning; limit = deepest pass the tool can take (cm) before a catch.
 const drillZs = new WeakMap();   // radii array -> live drill tip (cm); the bore array cannot hold it
+// the drill's remembered position on this radii array, for undo: read it before a restore, put it back after
+export const drillState = radii => drillZs.get(radii) ?? null;
+export function setDrillState(radii, st) { if (st) drillZs.set(radii, { ...st }); else drillZs.delete(radii); }
 // Lowest point the drill has reached (cm). Carve and the pad both use it.
 export function drillTip(stock, w = HAND_TOOLS.drill.tip.w) {
   const { radii, dz } = stock, top = topOf(radii), len = top * dz, b = drilled(stock, w);
@@ -294,6 +297,7 @@ export function createHandPad(root, host, { getState, toScreen, onStroke = () =>
     <div class="hp-top">
       <span class="hp-read" aria-live="polite"></span>
       <button type="button" data-act="frame" aria-label="Reset view">Fit</button>
+      <button type="button" data-undo data-act="undo" disabled aria-label="Undo the last step">Undo</button>
       <button type="button" data-act="cut" aria-pressed="false" aria-label="See inside">Inside</button>
       <button type="button" data-act="box" aria-label="Tool box">Box</button>
       <button type="button" class="primary hp-spin">Run</button>

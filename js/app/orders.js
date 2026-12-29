@@ -26,7 +26,7 @@ export function installOrders(app) {
     // name and tolerance always show; the badge and order count are hidden on phones (see style.css)
     $('#order').innerHTML = `<span class="badge">${l.machine}</span> <b></b> <span class="tol">±${mm(l.tolerance)} mm</span><span class="more"> · ${s.index + 1}/${levels.length} · $${l.payout}</span>${paid.has(l.id) ? ' <span class="paid">· paid</span>' : ''}`;
     $('#order b').textContent = l.name;
-    if (s.free) $('#order .more').textContent = ' · free mode · nothing paid or saved';
+    if (s.free) $('#order .more').textContent = ' · free mode · nothing paid';
     lathe.group.visible = isLathe();
     mill.group.visible = !isLathe();
     $('#lathe-panel').hidden = !isLathe();
@@ -42,6 +42,7 @@ export function installOrders(app) {
     sim.program = [];
     s.assisted = false;
     app.restart();
+    app.clearUndo(); // a new order, stock or restart: its steps are not kept
     app.engine().load(l);
     clearSparks();
     aim(isLathe() ? [app.benchAim(.6), 0, 0] : [0, .5, 0], isLathe() ? [1, 4.5, 10] : [3, 7.5, 8]); // long bars: aim at the middle
@@ -55,11 +56,15 @@ export function installOrders(app) {
     || lathe.knurl.some(Boolean) || lathe.threadDepth.some(d => d > 0) || lathe.shaped || lathe.touched; // neither changes the radius
   Object.assign(app, { setEmpty, loadOrder, hasCut });
 
-  $('#start-order').onclick = () => { setEmpty(false); loadOrder(); };
+  $('#start-order').onclick = async () => {
+    if (!await app.mayReplaceSaved()) return; // a kept part is thrown away only when the player agrees
+    app.forgetPart(); setEmpty(false); loadOrder();
+  };
   $('#next-btn').onclick = async () => {
     if (app.busyChucking()) return;
     if (s.free) return app.exitFree();
     if (hasCut() && !await ask('Start the next order? The part you have cut here will be thrown away.', 'Next order', 'Cancel', { destructive: true })) return;
+    app.forgetPart();
     s.index = (s.index + 1) % levels.length;
     setEmpty(false);
     loadOrder();
@@ -68,6 +73,7 @@ export function installOrders(app) {
     if (app.busyChucking()) return;
     if (hasCut() && !await ask('Reset Stock? This clears the cut and any crash count on this part.', 'Reset Stock', 'Cancel', { destructive: true })) return;
     if (!isLathe()) return app.restart();
+    app.forgetPart(); // Reset Stock: the cut, the saved copy and its steps go
     const centre = lathe.center;
     lathe.reset();
     app.lever.release();
@@ -88,6 +94,7 @@ export function installOrders(app) {
     if (res.assisted) return app.toast(`PASS with preset · no pay (${err})`);
     if (paid.has(l.id)) return app.toast(`PASS · already paid for this order (${err})`);
     paid.add(l.id);
+    app.forgetPart(); // paid: the part is finished, so it is not kept
     $('#order').insertAdjacentHTML('beforeend', ' <span class="paid">· paid</span>');
     progress.score += res.accuracy;
     progress.cash += res.payout;

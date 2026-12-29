@@ -15,7 +15,7 @@ export function leverSpeed(pull, max) {
   return Math.sign(pull) * max * ((a - DEAD) / (1 - DEAD)) ** 2;
 }
 
-export function createLever({ el, lathe, axis, toast }) {
+export function createLever({ el, lathe, axis, toast, onEngage = () => {} }) {
   let pull = 0; // where the knob is, -1..1
   let drag = false, fitted = ''; // fitted: the tool and angle the lever was engaged with
   const tool = () => `${lathe.toolKey}/${lathe.angle}/${K}`;
@@ -38,6 +38,7 @@ export function createLever({ el, lathe, axis, toast }) {
     const want = Math.max(-1, Math.min(1, next));
     if (leverSpeed(want, 1) && !engaged()) {
       if (lathe.rpm <= SPINDLE_MIN) return false;
+      onEngage(); // undo step taken before the lever cuts
       lathe.stopCycle(); // engaging the lever cancels a power feed or thread cycle
       fitted = tool();
     }
