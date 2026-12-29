@@ -1,11 +1,11 @@
-/* Chucking scene: a compact control panel that fits the side panel without scrolling. Touch targets are 40 px or more. */
+/* Chucking scene: a compact control panel that fits the side panel without scrolling. Touch targets are 44 px or more. */
 #chuck-panel{display:flex;flex-direction:column;gap:5px;padding:6px 10px 8px;overflow:hidden}
 #chuck-panel[hidden]{display:none}
 #chuck-panel .ch-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:13px}
 #chuck-panel #ch-hint{opacity:.8}
 #chuck-panel .ch-row{display:flex;gap:6px;align-items:center}
-#chuck-panel .ch-row>button,#chuck-panel .ch-row>input{flex:1 1 0;min-height:40px;min-width:40px}
-#chuck-panel #ch-type button,#chuck-panel #ch-jaws button{font-size:12px;min-height:40px}
+#chuck-panel .ch-row>button,#chuck-panel .ch-row>input{flex:1 1 0;min-height:44px;min-width:44px}
+#chuck-panel #ch-type button,#chuck-panel #ch-jaws button{font-size:12px;min-height:44px}
 #chuck-panel #ch-turn{flex:2 1 0;padding:0}
 #chuck-panel .ch-key3{margin:0;font-size:12px;opacity:.8}
 #chuck-panel .ch-state{flex:1 1 0;text-align:center;font-weight:700;font-size:13px}

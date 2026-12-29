@@ -225,8 +225,8 @@ export const SPECS = {
   ui: {
     t: 'obj',
     keys: {
-      theme: { t: 'obj', keys: { bg: { t: 'color' }, panel: { t: 'color' }, line: { t: 'color' }, btn: { t: 'color' }, btnLine: { t: 'color' }, ink: { t: 'color' }, dim: { t: 'color' }, acc: { t: 'color' }, ok: { t: 'color' }, t: { t: 'str' }, uiH: { t: 'str' }, jog: { t: 'str' } } },
-      toast: { t: 'obj', keys: { ms: num({ gt: 0 }) } },
+      theme: { t: 'obj', keys: { bg: { t: 'color' }, panel: { t: 'color' }, line: { t: 'color' }, btn: { t: 'color' }, btnLine: { t: 'color' }, well: { t: 'color' }, dialog: { t: 'color' }, field: { t: 'color' }, fieldLine: { t: 'color' }, chipOn: { t: 'color' }, deep: { t: 'color' }, frame: { t: 'color' }, ink: { t: 'color' }, dim: { t: 'color' }, scaleInk: { t: 'color' }, acc: { t: 'color' }, onAcc: { t: 'color' }, ok: { t: 'color' }, warn: { t: 'color' }, danger: { t: 'color' }, dangerBg: { t: 'color' }, dangerInk: { t: 'color' }, fatal: { t: 'color' }, canvas: { t: 'color' }, cut: { t: 'color' }, t: { t: 'str' }, ease: { t: 'str' }, uiH: { t: 'str' }, jog: { t: 'str' } } },
+      toast: { t: 'obj', keys: { ms: num({ gt: 0 }), warnMs: num({ gt: 0 }), errorMs: num({ gt: 0 }) } },
       sheetTitles: { t: 'obj', keys: { tool: { t: 'str' }, angle: { t: 'str' }, rpm: { t: 'str' }, feed: { t: 'str' } } },
       blueprint: { t: 'obj', keys: { min: num({ gt: 0 }), max: num({ gt: 0 }), start: num({ gt: 0 }), fit: num({ gt: 0 }), phoneStart: num({ gt: 0 }), phoneMaxWidth: num({ gt: 0 }), step: num({ gt: 1 }) } },
       lcd: { t: 'obj', keys: { ink: { t: 'color' }, off: { t: 'color' }, bg: { t: 'color' }, dotPx: num({ gt: 0 }) } },

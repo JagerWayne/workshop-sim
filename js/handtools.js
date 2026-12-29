@@ -4,6 +4,8 @@
 import { DZ, mm } from './config.js';
 import { DATA } from './data.js';
 
+const C = DATA.ui.theme; // colours of the pad's canvas, from data/ui.json (the same values the page uses)
+
 export const WALL_MIN = .1;                                   // thinnest wall (cm) left without the thin flag
 const WALL_KEEP = .03;                                        // cm: the bore never breaks through, so the part stays one piece
 export const GRITS = DATA.materials.sanding.grits;
@@ -203,7 +205,7 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     </div>`;
   const $ = s => root.querySelector(s);
   const cv = $('.hp-cv'), ctx = cv.getContext('2d'), readEl = $('.hp-read'), hintEl = $('.hp-hint');
-  const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]');
+  const toolBtns = [...root.querySelectorAll('[data-tool]')], sandBtn = $('[data-sand]'), viewRow = $('.hp-view');
   const gritBtns = [...root.querySelectorAll('[data-grit]')], gritRow = $('.hp-grits'), cutBtn = $('[data-act="cut"]'), spinBtn = $('.hp-spin');
 
   let mode = 'tool', tool = 'gouge', grit = 240, cutaway = false, zoom = 1, centreZ = null;
@@ -236,6 +238,7 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     sandBtn.classList.toggle('on', sand); sandBtn.setAttribute('aria-pressed', String(sand));
     for (const b of gritBtns) { const on = +b.dataset.grit === grit; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     gritRow.hidden = !sand;
+    viewRow.hidden = sand; // sanding: the canvas keeps its height (see the note in handtools.css)
     cutBtn.classList.toggle('on', cutaway); cutBtn.setAttribute('aria-pressed', String(cutaway));
   }
   function draw() {
@@ -246,8 +249,8 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     if (spinBtn.textContent !== spinText) spinBtn.textContent = spinText;
     const { radii, bore, dz, len } = st, N = radii.length;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#070c18'; ctx.fillRect(0, 0, W, H);
-    ctx.setLineDash([6, 4]); ctx.strokeStyle = '#324468'; ctx.beginPath(); ctx.moveTo(PADL, AXY); ctx.lineTo(W - PADR, AXY); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = C.canvas; ctx.fillRect(0, 0, W, H);
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = C.btnLine; ctx.beginPath(); ctx.moveTo(PADL, AXY); ctx.lineTo(W - PADR, AXY); ctx.stroke(); ctx.setLineDash([]);
     // One column per pixel: outer surface is the largest radius, bore the smallest, of the slices in it.
     const cols = Math.ceil(W), outer = new Float32Array(cols), inner = new Float32Array(cols).fill(-1);
     const i0 = clamp(Math.floor(z0 / dz), 0, N - 1), i1 = clamp(Math.ceil((z0 + (W - PADL - PADR) / sc) / dz), 0, N - 1);
@@ -259,16 +262,16 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
     for (let c = 0; c < cols; c++) {
       if (inner[c] < 0 || outer[c] <= 0) continue;
       const y0 = Y(inner[c]), y1 = Y(outer[c]);
-      ctx.fillStyle = '#7c8aa0'; ctx.fillRect(c, y0, 1, y1 - y0);
+      ctx.fillStyle = C.cut; ctx.fillRect(c, y0, 1, y1 - y0);
       if (cutaway && inner[c] > 0) { ctx.fillStyle = 'rgba(56,189,248,.22)'; ctx.fillRect(c, AXY, 1, y0 - AXY); }
     }
     // Tool tip, the finger guide and the finger.
     const T = HAND_TOOLS[tool], tx = X(tip.z), ty = Y(tip.r), fy = ty + OFF, hw = Math.max(3, T.tip.w * sc);
-    ctx.setLineDash([3, 3]); ctx.strokeStyle = '#94a3b8'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx, fy); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = caught ? '#f87171' : '#38bdf8';
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx, fy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = caught ? C.danger : C.acc;
     if (T.tip.shape === 'round') { ctx.beginPath(); ctx.arc(tx, ty, Math.max(4, hw * .6), 0, Math.PI * 2); ctx.fill(); }
     else ctx.fillRect(tx - hw, ty - 3, 2 * hw, 6);
-    if (pid !== null) { ctx.strokeStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(tx, fy, 7, 0, Math.PI * 2); ctx.stroke(); }
+    if (pid !== null) { ctx.strokeStyle = C.dim; ctx.beginPath(); ctx.arc(tx, fy, 7, 0, Math.PI * 2); ctx.stroke(); }
     // Readouts: wall at the tip, and the hint line.
     const ic = clamp(Math.floor(tip.z / dz), 0, N - 1), wall = radii[ic] - bore[ic];
     const text = bore[ic] > 0 ? `Wall ${mm(wall, 1)} mm` : 'Solid';
@@ -339,6 +342,7 @@ export function createHandPad(root, { getState, onStroke = () => {}, onView = ()
   const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.stopPropagation(); onExit(); return; }
+    if (e.key === 'Enter' && e.target === cv) { e.preventDefault(); onSpin(); draw(); return; } // Enter on the canvas: Run or Stop
     const d = STEP[e.key];
     if (!d) return;
     e.preventDefault(); e.stopPropagation();

@@ -414,7 +414,7 @@ Example:
 
 ## `ui.json`
 
-Colours and small UI settings.
+Colours and small UI settings. Every `theme` colour is also the fallback value in `css/style.css` `:root`; `scripts/check-data-docs.mjs` fails if the two differ, in either direction. Colours that are part of the physical look (the keys, the wheel, the indicator lights, the bezel) stay in the stylesheet.
 
 | Field | Unit / type | Allowed | Meaning |
 |---|---|---|---|
@@ -427,10 +427,29 @@ Colours and small UI settings.
 | `theme.dim` | colour | `#rrggbb` | Secondary text colour (`--dim`). |
 | `theme.acc` | colour | `#rrggbb` | Accent colour (`--acc`). |
 | `theme.ok` | colour | `#rrggbb` | Success colour (`--ok`). |
+| `theme.well` | colour | `#rrggbb` | Inset panels: segment wells, the setting sheet, the axis and step wells (`--well`). |
+| `theme.dialog` | colour | `#rrggbb` | Dialog background (`--dialog`). |
+| `theme.field` | colour | `#rrggbb` | Number input background in Free stock (`--field`). |
+| `theme.fieldLine` | colour | `#rrggbb` | Number input border in Free stock (`--field-line`). |
+| `theme.chipOn` | colour | `#rrggbb` | Background of an open setting chip (`--chip-on`). |
+| `theme.deep` | colour | `#rrggbb` | Darkest panel: the measuring scale and the top-view readout (`--deep`). |
+| `theme.frame` | colour | `#rrggbb` | Border of the control screen (`--frame`). |
+| `theme.scaleInk` | colour | `#rrggbb` | Labels on the measuring scale (`--scale-ink`). |
+| `theme.onAcc` | colour | `#rrggbb` | Text on the accent colour (`--on-acc`). |
+| `theme.warn` | colour | `#rrggbb` | Warnings: thin walls and blocked moves (`--warn`). |
+| `theme.danger` | colour | `#rrggbb` | Danger outline and catch markers (`--danger`). |
+| `theme.dangerBg` | colour | `#rrggbb` | Background of a danger button (`--danger-bg`). |
+| `theme.dangerInk` | colour | `#rrggbb` | Text on a danger button (`--danger-ink`). |
+| `theme.fatal` | colour | `#rrggbb` | Start-up error box background (`--fatal`). |
+| `theme.canvas` | colour | `#rrggbb` | Background of the hand-tool pad and its preview (`--canvas`). |
+| `theme.cut` | colour | `#rrggbb` | Cut surface of the hand-tool pad (`--cut`). |
 | `theme.t` | CSS time | for example `.18s` | Transition time (`--t`). |
+| `theme.ease` | CSS timing function | for example `cubic-bezier(.2,0,0,1)` | Motion curve for transitions (`--ease`). |
 | `theme.uiH` | CSS length | for example `48px` | Height of the UI bars (`--ui-h`). |
 | `theme.jog` | CSS length | for example `48px` | Size of the jog pad buttons (`--jog`). |
-| `toast.ms` | milliseconds | more than 0 | How long a message stays on screen. |
+| `toast.ms` | milliseconds | more than 0 | How long an info or ok message stays on screen. |
+| `toast.warnMs` | milliseconds | more than 0 | How long a warn message stays on screen. |
+| `toast.errorMs` | milliseconds | more than 0 | How long an error message stays on screen. |
 | `sheetTitles.tool` | text | any | Title of the Tool sheet. |
 | `sheetTitles.angle` | text | any | Title of the holder-angle sheet. |
 | `sheetTitles.rpm` | text | any | Title of the spindle-speed sheet. |
@@ -457,8 +476,8 @@ Example:
 
 ```json
 {
-  "theme": { "bg": "#0b1020", "panel": "#111a30", "line": "#24314f", "btn": "#1c2945", "btnLine": "#324468", "ink": "#e2e8f0", "dim": "#94a3b8", "acc": "#38bdf8", "ok": "#4ade80", "t": ".18s", "uiH": "48px", "jog": "48px" },
-  "toast": { "ms": 3200 },
+  "theme": { "bg": "#0b1020", "panel": "#111a30", "line": "#24314f", "btn": "#1c2945", "btnLine": "#324468", "ink": "#e2e8f0", "dim": "#94a3b8", "acc": "#38bdf8", "ok": "#4ade80", "warn": "#fbbf24", "danger": "#ef4444", "dangerBg": "#7f1d1d", "dangerInk": "#fee2e2", "onAcc": "#04121f", "well": "#0a1224", "dialog": "#0f2a4a", "field": "#1b2942", "fieldLine": "#334a6e", "chipOn": "#16294a", "deep": "#050a14", "frame": "#1f2937", "scaleInk": "#cbd5e1", "fatal": "#450a0a", "canvas": "#070c18", "cut": "#7c8aa0", "t": ".18s", "ease": "cubic-bezier(.2,0,0,1)", "uiH": "48px", "jog": "48px" },
+  "toast": { "ms": 3200, "warnMs": 4500, "errorMs": 6000 },
   "lcd": { "ink": "#7dfc9a", "off": "#0f2a1a", "bg": "#061309", "dotPx": 2 },
   "freeMode": { "materials": [["steel", "Steel"], ["wood", "Wood"]] }
 }

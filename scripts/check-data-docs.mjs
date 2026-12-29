@@ -67,8 +67,23 @@ for (const file of files) {
   }
 }
 
+// The page's fallback colours (css/style.css :root) must equal data/ui.json theme, both ways. theme wins at start-up,
+// so a drift only shows on the first paint; this keeps the two copies in step.
+const cssName = k => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+const rootBlock = /:root\{([^}]*)\}/.exec(readFileSync(join(root, 'css', 'style.css'), 'utf8'))?.[1] ?? '';
+const fallback = Object.fromEntries([...rootBlock.matchAll(/--([a-z0-9-]+):\s*([^;]+?)\s*(?:;|$)/g)].map(m => [m[1], m[2].trim().toLowerCase()]));
+const theme = Object.entries(JSON.parse(readFileSync(join(dataDir, 'ui.json'), 'utf8')).theme).filter(([k]) => !k.startsWith('$'));
+const names = new Set(theme.map(([k]) => cssName(k)));
+for (const [k, v] of theme) {
+  const n = cssName(k);
+  if (!(n in fallback)) { console.error(`css/style.css :root has no --${n} (theme.${k})`); missing++; }
+  else if (fallback[n] !== String(v).toLowerCase()) { console.error(`css/style.css :root --${n} is ${fallback[n]}, data/ui.json theme.${k} is ${v}`); missing++; }
+  checked++;
+}
+for (const n of Object.keys(fallback)) if (!names.has(n)) { console.error(`css/style.css :root --${n} has no theme.* entry in data/ui.json`); missing++; }
+
 if (missing) {
-  console.error(`\n${missing} problem(s). Add the field to the file's section of data/README.md.`);
+  console.error(`\n${missing} problem(s). Add the field to the file's section of data/README.md, and keep css/style.css :root equal to data/ui.json theme.`);
   process.exit(1);
 }
-console.log(`OK: ${checked} field paths in ${files.length} files are all documented in data/README.md.`);
+console.log(`OK: ${checked} field paths and theme colours are all documented or in step with css/style.css :root.`);
