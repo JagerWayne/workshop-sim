@@ -401,6 +401,12 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   check(lathe.jawN === 4 && Math.abs(lathe.faces[0] - 1.665 / K) < .11 && Math.abs(lathe.faces[1] - 1.05 / K) < .11, `rect jaws ${lathe.faces}`);
   const sec = lathe.bar.minMax(300);
   check(Math.abs(sec[0] - 1.05) < 1e-3 && Math.abs(sec[1] - bar.radius) < .05, `rect section ${sec}`);
+  // turned round all along, the rectangular bar is a plain round bar again (knurl, thread, hand tools)
+  check(/flats left/.test(lathe.notRound()) && lathe.bar, 'square bar counted as round');
+  lathe.bar.turn(0, lathe.radii.length, 1);
+  check(lathe.notRound() === null && !lathe.bar && !lathe.shaped && Math.abs(lathe.radii[300] - 1) < 1e-3, `turned bar not round: ${lathe.notRound()}`);
+  lathe.reset();
+  check(lathe.bar, 'reset did not restore the rectangular bar');
   lathe.setStock(8, 1.5); lathe.reset();
   // hand tools, sandpaper and hollow parts: the module self-checks, then the engine on a bar
   const finFails = finishSelf(), holFails = hollowSelf(), hand = handSelf();

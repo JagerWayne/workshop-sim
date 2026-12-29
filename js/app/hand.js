@@ -10,8 +10,9 @@ export function installHand(app) {
   // why hand tools cannot be used on the stock, or null
   function handWhy() {
     if (!s.free) return 'Hand tools are for free-mode stock. Pick Free stock first.';
-    if (lathe.bar || lathe.model || lathe.section || lathe.long || lathe.offsetCm) return 'Hand tools need round, centred stock up to 10 cm long. Not off-centre, rectangular, imported or longer stock.';
-    return null;
+    if (lathe.long) return 'Hand tools need stock up to 10 cm long.';
+    const rough = lathe.notRound();
+    return rough ? `Hand tools need a round, centred part: ${rough}.` : null;
   }
   function handStroke(stroke) {
     if (handWhy()) return {};

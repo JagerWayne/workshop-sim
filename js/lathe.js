@@ -456,6 +456,27 @@ export class LatheEngine {
     this.dirty = true;
     return true;
   }
+  // A grid part turned round everywhere (a square bar with its flats gone) becomes a plain round bar again, so it can be
+  // knurled, threaded and hand worked. Returns null when it is round, otherwise why not.
+  notRound() {
+    if (!this.bar) return null;
+    if (this.long) return 'bars over 10 cm long cannot';
+    if (this.offsetCm || this.indexed) return 'it is off-centre or indexed';
+    if (this.paint) return 'a coloured import cannot';
+    let lo = -1, hi = -1;
+    for (let i = 0; i < SLICES; i++) {
+      const [min, max] = this.bar.minMax(i);
+      if (max - min > 1e-3) { if (lo < 0) lo = i; hi = i; } // 0.01 mm
+    }
+    if (lo >= 0) return `flats left from Z ${mm(lo * DZ)} to ${mm((hi + 1) * DZ)} mm`;
+    for (let i = 0; i < SLICES; i++) {
+      const r = this.bar.minMax(i)[1];
+      this.radii[i] = r > 2e-4 ? r : 0; // the grid keeps a sliver where the bar was parted
+    }
+    this.bar = null; this.shaped = false; this.dirty = true;
+    this.stockMesh.rotation.z = -Math.PI / 2;
+    return null;
+  }
   // a shape with its cuts: the tool cuts the grid (turned about the spindle, or driven flats when indexed)
   cutShape(x, t, depth, dist) {
     let removed = 0;
@@ -529,8 +550,9 @@ export class LatheEngine {
       for (const [i, h] of under(poly, z)) if (this.radii[i] > x + h + 1e-6) return { why: 'tool holder hit the part' };
     }
     if (depth <= 1e-6 || (z === this.toolZ && x > this.toolX)) return { depth: 0 };
+    const rough = t.kind ? this.notRound() : null; // may turn a finished grid part back into a round bar
     const why = t.kind === 'thread' ? 'the threading tool only cuts with the Thread cycle'
-      : (this.shaped || this.bar) && t.kind ? 'thread and knurl need a round, centred part'
+      : t.kind && (rough || this.shaped) ? `thread and knurl need a round, centred part${rough ? `: ${rough}` : ''}`
       : this.rpm <= 50 && !this.indexed ? 'tool hit stationary stock'
       : t.kind === 'knurl' && depth > KNURL_PRESS + 1e-6 ? `knurl pressed more than ${mm(KNURL_PRESS)} mm`
       : t.kind === 'knurl' && this.rpm > KNURL_RPM ? `knurling needs ${KNURL_RPM} RPM or less`
@@ -689,7 +711,8 @@ export class LatheEngine {
     const no = msg => this.hooks.toast(msg);
     if (this.toolKey !== 'thread') return no('Select the threading tool first.');
     if (this.rpm <= 50 || this.rpm > THREAD_RPM) return no(`Thread at 100 to ${THREAD_RPM} RPM.`);
-    if (this.shaped || this.bar) return no('Threads need a round, centred part.');
+    const rough = this.notRound();
+    if (rough || this.shaped) return no(`Threads need a round, centred part${rough ? `: ${rough}` : ''}.`);
     const z0 = this.stopZ, z1 = this.toolZ;
     if (z1 <= z0 + .1) return no('Set the stop nearer the chuck, then move to the start of the thread.');
     if (z0 - LATHE_TOOLS.thread.block * K / 2 < CHUCK_Z * K) return no('The stop is too close to the chuck.');
