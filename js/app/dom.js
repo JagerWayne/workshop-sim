@@ -1,6 +1,7 @@
 // Small DOM helpers shared by the feature modules in js/app/.
 export const $ = s => document.querySelector(s);
-export const setPressed = (b, on) => { b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); };
+// role="switch" buttons carry aria-checked; every other toggle carries aria-pressed.
+export const setPressed = (b, on) => { b.setAttribute(b.getAttribute('role') === 'switch' ? 'aria-checked' : 'aria-pressed', on); b.classList.toggle('on', on); };
 export const vibrate = ms => navigator.vibrate?.(ms); // feature-detected: not on iOS or desktop
 
 export const button = (parent, text, onclick, label) => {

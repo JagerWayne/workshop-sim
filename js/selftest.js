@@ -295,6 +295,9 @@ export function selfTest({ levels, lathe, mill, sim, load }) {
   const stepBtn = v => [...document.querySelectorAll('#steps button')].find(b => +b.dataset.v === v);
   const jogBtn = d => document.querySelector(`[data-jog="${d}"]`);
   check(stepBtn(.1).getAttribute('aria-pressed') === 'true', 'default step is not 1 mm');
+  // menu switches: role=switch with aria-checked (never aria-pressed), and the on class follows the state
+  const switches = [...document.querySelectorAll('#menu [role=switch]')];
+  check(switches.length === 9 && switches.every(b => !b.hasAttribute('aria-pressed') && (b.getAttribute('aria-checked') === 'true') === b.classList.contains('on')), `menu switches: ${switches.length}`);
   check(['0.01', '0.1', '1', '10'].every((t, i) => document.querySelectorAll('[data-step]')[i]?.textContent === t), 'panel step switch labels');
   lathe.rpm = 0; lathe.reset(); lathe.toolZ = 4; lathe.toolX = 2; // outside the bar: nothing to cut
   stepBtn(.001).click();

@@ -40,6 +40,7 @@
     <div id="dro-panel" role="group" aria-label="Digital readout"></div>
     <meter id="heat" min="0" max="1" low=".5" high=".8" optimum="0" value="0" aria-label="Tool heat"></meter>
   </div>
+  <div id="toast" role="status"></div>
 </div>
 
 <aside id="side-panel" aria-label="Machine controls">
@@ -177,29 +178,48 @@
 
 <dialog id="menu" aria-labelledby="menu-title">
   <div class="dlg-head"><h2 id="menu-title">Menu</h2><button type="button" id="menu-close" class="icon" aria-label="Close menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-  <div class="menu-list">
-    <button type="button" id="blueprint-btn" data-close autofocus><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>Blueprint</button>
-    <button type="button" id="mesh-btn" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Mesh</button>
-    <button type="button" id="mute-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
-    <button type="button" id="lamp-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
-    <button type="button" id="top-btn" aria-pressed="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Top view</button>
-    <button type="button" id="zoom-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>Zoom top view</button>
-    <button type="button" id="free-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg>Free stock (any size, SVG)</button>
-    <button type="button" id="chuck-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/></svg>Chuck the stock</button>
+  <section class="menu-sec" aria-labelledby="menu-sec-work">
+    <h2 id="menu-sec-work">Workshop</h2>
+    <div class="menu-list">
+    <button type="button" id="chuck-btn" data-close autofocus><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/></svg>Chuck the stock</button>
     <button type="button" id="next-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></svg>Next order</button>
+    <button type="button" id="free-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/></svg>Free stock (any size, SVG)</button>
+    <button type="button" id="menu-reset" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset stock</button>
+    </div>
+  </section>
+  <section class="menu-sec" aria-labelledby="menu-sec-view">
+    <h2 id="menu-sec-view">View</h2>
+    <div class="menu-list">
+    <button type="button" id="blueprint-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>Blueprint</button>
+    <button type="button" id="zoom-btn" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>Zoom top view</button>
+    <button type="button" id="mesh-btn" role="switch" aria-checked="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Mesh</button>
+    <button type="button" id="top-btn" role="switch" aria-checked="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Top view</button>
+    </div>
+  </section>
+  <section class="menu-sec" aria-labelledby="menu-sec-out">
+    <h2 id="menu-sec-out">Output</h2>
+    <div class="menu-list">
     <button type="button" id="save-part" data-close><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></svg>Export part…</button>
-  </div>
+    </div>
+  </section>
+  <section class="menu-sec" aria-labelledby="menu-sec-set">
+    <h2 id="menu-sec-set">Settings</h2>
+    <div class="menu-list">
+    <button type="button" id="mute-btn" role="switch" aria-checked="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Sound</button>
+    <button type="button" id="lamp-btn" role="switch" aria-checked="true" class="on"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/></svg>Work lamp</button>
+    </div>
   <fieldset class="gfx" id="gfx">
     <legend>Graphics</legend>
     <div class="seg" role="group" aria-label="Quality"><button type="button" data-level="low">Low</button><button type="button" data-level="medium">Medium</button><button type="button" data-level="high">High</button></div>
     <div class="gfx-toggles">
-      <button type="button" id="gfx-auto" aria-pressed="true" class="on">Auto quality (60 fps)</button>
-      <button type="button" id="gfx-fps" aria-pressed="true" class="on">FPS counter</button>
-      <button type="button" data-effect="ssao" aria-pressed="false">Ambient occlusion</button>
-      <button type="button" data-effect="reflection" aria-pressed="false">Bench reflection</button>
-      <button type="button" data-effect="bloom" aria-pressed="false">Glow</button>
+      <button type="button" id="gfx-auto" role="switch" aria-checked="true" class="on">Auto quality (60 fps)</button>
+      <button type="button" id="gfx-fps" role="switch" aria-checked="true" class="on">FPS counter</button>
+      <button type="button" data-effect="ssao" role="switch" aria-checked="false">Ambient occlusion</button>
+      <button type="button" data-effect="reflection" role="switch" aria-checked="false">Bench reflection</button>
+      <button type="button" data-effect="bloom" role="switch" aria-checked="false">Glow</button>
     </div>
   </fieldset>
+  </section>
   <p class="menu-note">Jog with the arrow keys or WASD too (not while a slider or dialog has focus).</p>
 </dialog>
 
@@ -210,7 +230,6 @@
   </form>
 </dialog>
 
-<div id="toast" role="status"></div>
 <div id="fatal" role="alert" hidden></div>
 <dialog id="free" aria-labelledby="free-title">
   <form method="dialog">

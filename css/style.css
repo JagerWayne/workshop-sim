@@ -132,6 +132,17 @@ dialog::backdrop{background:rgb(2 6 23 / 70%)}
 .menu-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .menu-list button{display:flex;align-items:center;gap:8px;justify-content:flex-start;min-height:52px;text-align:left}
 .menu-note{margin-top:10px;font-size:12px;color:var(--dim)}
+.menu-sec{margin-bottom:10px}
+.menu-sec h2{margin:0 0 6px}
+.menu-list>:only-child{grid-column:1/-1}
+#gfx .seg{grid-template-columns:repeat(3,1fr)}
+/* on/off items are switches: the track and knob show aria-checked; the button itself stays neutral */
+button[role=switch]{position:relative;padding-right:58px}
+button[role=switch]::before{content:'';position:absolute;right:10px;top:50%;width:38px;height:22px;margin-top:-11px;border:1px solid var(--btn-line);border-radius:11px;background:var(--well);transition:background var(--t) var(--ease),border-color var(--t) var(--ease)}
+button[role=switch]::after{content:'';position:absolute;right:14px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--dim);transform:translateX(-16px);transition:transform var(--t) var(--ease),background var(--t) var(--ease)}
+button[role=switch][aria-checked=true]::before{background:var(--acc);border-color:var(--acc)}
+button[role=switch][aria-checked=true]::after{background:var(--on-acc);transform:none}
+button[role=switch].on{background:var(--btn);border-color:var(--btn-line);color:var(--ink)}
 #confirm{width:min(360px,calc(100vw - 24px))}
 #confirm p{margin-bottom:12px}
 .dlg-actions{display:flex;gap:8px;justify-content:flex-end}
@@ -144,7 +155,8 @@ dialog::backdrop{background:rgb(2 6 23 / 70%)}
 #modal>form>button[value=close]{width:100%;min-height:48px}
 
 /* toast, loading, fatal */
-#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:10;max-width:92vw;background:var(--btn);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0 / 53%);pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease)}
+/* the toast sits inside #view: bottom:44px keeps it above the controls panel and clear of the readout */
+#toast{position:absolute;left:50%;bottom:44px;width:max-content;transform:translateX(-50%);z-index:3;max-width:92%;background:var(--btn);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0 / 53%);pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease)}
 #toast.show{opacity:1;pointer-events:auto} /* only a shown toast takes taps: a hidden one must not block the view */
 #toast[data-kind=ok]{border-left-color:var(--ok)}
 #toast[data-kind=warn]{border-left-color:var(--warn)}
@@ -181,15 +193,15 @@ dialog::backdrop{background:rgb(2 6 23 / 70%)}
    switches, tool, feed and spindle on the left five columns, the d-pad in the right three */
 #panel-top{display:flex;gap:6px;align-items:stretch;justify-content:center;margin-bottom:6px;user-select:none;-webkit-user-select:none}
 #lcd{display:block;flex:none;border:3px solid var(--frame);border-radius:8px;box-sizing:content-box}
-#panel-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(40px,auto));gap:4px;user-select:none;-webkit-user-select:none}
-#panel-grid>button,#panel-grid>.pg-axis,#panel-grid>.pg-step{min-height:40px;padding:0 2px;font-size:12px}
+#panel-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(44px,auto));gap:4px;user-select:none;-webkit-user-select:none}
+#panel-grid>button,#panel-grid>.pg-axis,#panel-grid>.pg-step{min-height:44px;padding:0 2px;font-size:12px}
 #panel-grid button{min-width:0}
 .pg-axis{grid-column:1/4;grid-row:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:2px;background:var(--well);border:1px solid var(--line);border-radius:10px}
-.pg-axis button{border:0;background:transparent;min-height:40px;padding:0;font-size:12px}
+.pg-axis button{border:0;background:transparent;min-height:44px;padding:0;font-size:12px}
 .pg-axis button.on{background:var(--acc);color:var(--on-acc)}
 .pg-tool{grid-column:4/6;grid-row:1;line-height:1.15}
 .pg-step{grid-column:1/5;grid-row:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:2px;background:var(--well);border:1px solid var(--line);border-radius:10px}
-.pg-step button{border:0;background:transparent;min-height:40px;padding:0;font-size:13px}
+.pg-step button{border:0;background:transparent;min-height:44px;padding:0;font-size:13px}
 .pg-step button.on{background:var(--acc);color:var(--on-acc)}
 .pg-feed{grid-column:5;grid-row:2}
 .pg-rpm{grid-row:3}
@@ -200,9 +212,9 @@ dialog::backdrop{background:rgb(2 6 23 / 70%)}
 #p-rpm-up{grid-column:3}
 .pg-reset,.pg-cool{font-size:11px}
 /* the d-pad: BACK in the top-left corner, SUBMIT in the bottom-right */
-.dpad{grid-column:6/9;grid-row:1/4;display:grid;grid-template:repeat(3,minmax(40px,1fr))/repeat(3,minmax(40px,1fr));gap:4px;min-height:0}
+.dpad{grid-column:6/9;grid-row:1/4;display:grid;grid-template:repeat(3,minmax(44px,1fr))/repeat(3,minmax(44px,1fr));gap:4px;min-height:0}
 /* raised keys that sink when pressed */
-.dpad .key{background:linear-gradient(#3b4a66,#243049);border:1px solid var(--bg);box-shadow:inset 0 1px 0 rgb(255 255 255 / 20%),0 3px 0 var(--bg),0 4px 6px rgb(0 0 0 / 40%);color:#e8eefc;font-weight:700;padding:0;display:grid;place-items:center;touch-action:manipulation;min-height:40px;font-size:11px}
+.dpad .key{background:linear-gradient(#3b4a66,#243049);border:1px solid var(--bg);box-shadow:inset 0 1px 0 rgb(255 255 255 / 20%),0 3px 0 var(--bg),0 4px 6px rgb(0 0 0 / 40%);color:#e8eefc;font-weight:700;padding:0;display:grid;place-items:center;touch-action:manipulation;min-height:44px;font-size:11px}
 .dpad .key:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgb(255 255 255 / 13%),0 1px 0 var(--bg)}
 .dpad svg{width:20px;height:20px;fill:currentColor}
 .dpad .up{grid-area:1/2;border-radius:12px 12px 6px 6px}

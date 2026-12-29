@@ -5,6 +5,7 @@ import { $, setPressed } from './dom.js';
 export function installMenu(app) {
   const { s } = app;
   $('#zoom-btn').onclick = () => app.topView.zoom();
+  $('#menu-reset').onclick = () => $('#reset').click(); // the menu's copy of the footer's Reset Stock (same confirm)
   $('#top-btn').onclick = e => {
     const box = $('#topscreen');
     box.hidden = !box.hidden;

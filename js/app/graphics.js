@@ -4,7 +4,7 @@ import { renderer, frame, keyLight, rimLight } from '../scene.js';
 import { setShadowSize } from '../render/shadows.js';
 import { loadGraphics, saveGraphics, effective, createGovernor } from '../render/settings.js';
 import { setSceneryLevel } from '../workshop.js';
-import { $ } from './dom.js';
+import { $, setPressed } from './dom.js';
 
 export function installGraphics(app) {
   const { s, testing, graphics, shop } = app;
@@ -28,11 +28,10 @@ export function installGraphics(app) {
     paintGraphics();
   }
   function paintGraphics() {
-    const on = (b, v) => { b.setAttribute('aria-pressed', v); b.classList.toggle('on', v); };
-    document.querySelectorAll('[data-level]').forEach(b => on(b, b.dataset.level === s.gfx.level));
-    document.querySelectorAll('[data-effect]').forEach(b => on(b, !!effective(s.liveLevel, s.gfx.overrides)[b.dataset.effect]));
-    on($('#gfx-auto'), s.gfx.auto);
-    on($('#gfx-fps'), s.gfx.fps);
+    document.querySelectorAll('[data-level]').forEach(b => setPressed(b, b.dataset.level === s.gfx.level));
+    document.querySelectorAll('[data-effect]').forEach(b => setPressed(b, !!effective(s.liveLevel, s.gfx.overrides)[b.dataset.effect]));
+    setPressed($('#gfx-auto'), s.gfx.auto);
+    setPressed($('#gfx-fps'), s.gfx.fps);
   }
   function saveAndApply() {
     if (!testing) saveGraphics(s.gfx);
